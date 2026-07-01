@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & caches
+.turbo/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local SQLite & env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.local
+.env.*.local
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Mobile / Native / Rust
+apps/mobile/.expo/
+apps/mobile/ios/build/
+apps/mobile/android/build/
+apps/desktop/src-tauri/target/
+target/
+*.log
