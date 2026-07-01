@@ -1,0 +1,133 @@
+# Spine — Release Milestones & Granular Versioning Roadmap
+
+## Versioning Convention (`SPINE-MAJOR.MINOR.PATCH`)
+- **`0.x.y`** — Pre-v1 vertical build-out (`0.1.0`–`0.9.2`, one minor series per module cluster, one patch per independently shippable & verifiable slice)
+- **`1.0.x`–`1.3.x`** — Self-hosted v1 mobile release, Autofill/Share hooks, Widgets/Live Timers & Deep OS Blocking Enforcement
+- **`2.0.x`–`2.2.x`** — Web App, Tauri Desktop Suite + Desktop Blocker, Browser Extensions & Standalone Hardened Browser
+- **`3.0.x`–`3.2.x`** — Deferred future expansion: AI Copilot & Intelligence Layer, External Webhooks/Connectors & Wearables
+
+---
+
+## `SPINE-0.1.x` — Core Foundation, Auth, Sync & OS Backbone
+- **`SPINE-0.1.0`:** Repo skeleton, workspace setup, `Makefile`, low-RAM `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy), CI lint/test harness.
+- **`SPINE-0.1.1`:** Local SQLite (`WAL` + `FTS5`) engine, schema migrations, common sync columns (UUIDv7, tombstones), and `local_sync_outbox`.
+- **`SPINE-0.1.2`:** Offline Sync Protocol (`/api/v1/sync/push` idempotent batching + optimistic `base_version`, `/api/v1/sync/pull?after_seq=N` cursor delta sync).
+- **`SPINE-0.1.3`:** Dual-Layer Auth (Account email/password Argon2id + TOTP + 8 single-use backup codes) & Zero-Knowledge Key Hierarchy (Vault Master Password, DEK wrapping, 24-word Recovery Key, biometric unlock).
+- **`SPINE-0.1.4`:** Universal Inbox (text, link, photo, voice capture + 1-tap triage) & Unified "Today" Command Center shell.
+- **`SPINE-0.1.5`:** Universal Linking (`entity_links` graph) & Internal Automation Engine (`automation_rules` Trigger → Condition → Action + `automation_runs`).
+- **`SPINE-0.1.6`:** Blocking Alerts & Enforced Action Gate core (non-dismissible in-app full-screen gate, severity tiers, snooze caps, high-friction emergency override).
+
+## `SPINE-0.2.x` — Vault (Passwords, Secrets & Personal Documents)
+- **`SPINE-0.2.0`:** Client-side Argon2id + AES-256-GCM Vault engine, Vaults/Tags/Favorites, auto-lock, anti-screenshot, clipboard auto-clear (15–30s).
+- **`SPINE-0.2.1`:** Core Vault Item CRUD: Logins (multi-URL, app IDs), Payment Cards, Bank Accounts (IFSC/UPI), Autofill Identities, Secure Notes, Recovery Codes, Wi-Fi QR.
+- **`SPINE-0.2.2`:** Built-in TOTP 2FA Authenticator (QR/`otpauth://`, 30s rotating codes, auto-copy TOTP) & Passkeys (WebAuthn/FIDO2) storage.
+- **`SPINE-0.2.3`:** Developer Secrets (SSH keys, API keys, `.env` bundles, DB creds, licenses), Password History versioning, and Encrypted File Attachments.
+- **`SPINE-0.2.4`:** Personal Documents & Expiry Tracking (Aadhaar, PAN, Passport, DL, resumes, tax docs, insurance, warranties; quick-copy metadata & expiry alerts).
+- **`SPINE-0.2.5`:** Watchtower & Vault Health (0–100 score, weekly/monthly audits: weak/reused/stale/HIBP k-anonymity/missing-2FA/insecure HTTP/expiring docs & cards, email breach checks).
+- **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Masked Email aliases, Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers).
+
+## `SPINE-0.3.x` — INR Double-Entry Finance Tracker
+- **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
+- **`SPINE-0.3.1`:** Primary Finance Email Ingestion (shared Gmail/IMAP App-Password worker + custom-domain webhook) & SHA-256 deduplication.
+- **`SPINE-0.3.2`:** Optional On-Device Ingestion: Android SMS/Notification parser (Canara, HDFC, GPay/UPI), iOS Shortcuts hook, and PDF/CSV statement importer.
+- **`SPINE-0.3.3`:** Rule-Based Auto-Categorization, merchant normalization, and fast untriaged transaction inbox.
+- **`SPINE-0.3.4`:** Monthly Category Budgets, rollover toggle, and live **Daily Safe-to-Spend** engine.
+- **`SPINE-0.3.5`:** Credit Card Tracker (statement cycle, due date, billed/unbilled, utilization %, due-date Blocking Alerts) & EMIs/Loans Tracker (principal, EMI, remaining tenure, payment calendar).
+- **`SPINE-0.3.6`:** Subscriptions/Recurring Bills calendar, IOUs/Split Expenses (linked to Contacts), cashflow/burn-rate charts, and Finance → Goal/Blocking Alert automations.
+
+## `SPINE-0.4.x` — Tasks, Projects, Calendar & Goals
+- **`SPINE-0.4.0`:** Tasks CRUD (Markdown, P1–P4, subtasks, flexible recurrence, Blocking Task flag) & Todoist-style NLP quick-add.
+- **`SPINE-0.4.1`:** Projects (List & Kanban Board views, `% complete` rollup, dependencies), Smart Filters (Today/Upcoming/Inbox), reusable templates, and overdue rollover/triage.
+- **`SPINE-0.4.2`:** Standalone Primary Calendar (Day/3-Day/Week/Month/Agenda views, recurring events, Blocking Alert reminders, no Google Calendar dependency).
+- **`SPINE-0.4.3`:** Native Time-Blocking (drag Tasks onto Calendar), toggleable module overlays (deadlines, EMI/CC due dates, Habits, Interviews), Day/Routine templates, and `.ics` Event Sharing & Import.
+- **`SPINE-0.4.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
+
+## `SPINE-0.5.x` — Habits, Reset Arcs, Focus & Digital Wellbeing
+- **`SPINE-0.5.0`:** Habit Engine (Daily, X/week, Weekdays, Quit/Avoid with relapse/trigger logs, binary & measurable targets, grace days, GitHub heatmaps, Morning/Afternoon/Evening routines).
+- **`SPINE-0.5.1`:** Reset Arcs (30/66/90-day sprints, Life Reset–inspired UI, daily quests, progress rings, daily discipline score 0–100%, hard-mode vs. skip tokens, cutoff Blocking Alerts, auto-check hooks).
+- **`SPINE-0.5.2`:** Deep-Work Focus Timer & Time Tracking (Pomodoro/custom/stopwatch, task/project time logging, strict focus lock).
+- **`SPINE-0.5.3`:** Allowlist (Default-Deny) App Blocker + Weekly/Daily Grace Allowance + optional Earn-to-Unlock tied to Reset Arcs/Habits.
+- **`SPINE-0.5.4`:** Screen Time & Reels/Shorts Counter/Blocker + System-Wide NSFW DNS & Keyword/Input Blocker + Anti-Tamper Lock (Regain-inspired UI).
+
+## `SPINE-0.6.x` — Knowledge Base & Daily Journal
+- **`SPINE-0.6.0`:** Nested Folders tree, `#tags`, pinned hubs/MOCs, customizable status pipeline, and Rich Markdown Editor (toggles, callouts, code, tables, LaTeX, Mermaid).
+- **`SPINE-0.6.1`:** `[[Bi-directional wiki-links]]`, backlinks panel, unlinked mentions detection, embeds/transclusion (`![[Note#Section]]`), and offline SQLite FTS5 search.
+- **`SPINE-0.6.2`:** Note Properties (frontmatter), filtered List/Table/Card/Board views, orphan/inbox triage, local connection graph, version history snapshots, and `.md` import/export.
+- **`SPINE-0.6.3`:** Bookmarks & Reading Queue (1-tap share-sheet capture, offline reader snapshot, reading status, progressive summarization/highlights, spaced resurfacing, optional inline flashcards).
+- **`SPINE-0.6.4`:** Built-in Daily Journal (date-anchored `YYYY-MM-DD` notes, calendar picker, Morning/Evening/Weekly templates, mood/energy `1–5`, per-entry/journal-wide AES-256-GCM encryption, photo/voice attachments, nightly Blocking Alert).
+
+## `SPINE-0.7.x` — Health & Fitness
+- **`SPINE-0.7.0`:** Offline `free-exercise-db` (~800+ exercises) + custom exercises, workout split templates, live set/rep/weight/RPE logging, PR detection, auto-start rest timer with haptics, and overload charts.
+- **`SPINE-0.7.1`:** Nutrition Tracker: daily calorie/macro targets, offline IFCT (Indian) + USDA food DB, 1-tap **My Meals** & custom foods (no barcode scanner).
+- **`SPINE-0.7.2`:** Smart Hydration Tracker & Interval Reminders (`+250 ml`/`+500 ml` notification quick-log + 3-hour `0 ml` Blocking Alert escalation).
+- **`SPINE-0.7.3`:** Sleep Log & `0–100` Sleep Quality Score (duration + consistency + 1-tap morning check-in + bedtime Blocking Alert), Body Metrics (weight 7-day moving average, measurements, encrypted progress photos), and Supplements/Medications checklist.
+
+## `SPINE-0.8.x` — Job Tracker, Email Tracker, Personal CRM & Reviews
+- **`SPINE-0.8.0`:** Lean Job Application CRM (Kanban/List pipeline, role/CTC/URL, offline JD snapshot, linked Vault resume, interview round logs, funnel analytics).
+- **`SPINE-0.8.1`:** Email Tracker & Follow-Ups (shared Gmail/IMAP App-Password sync + manual outreach + optional custom-domain SMTP/pixel/click tracking, "No reply in N days" auto-nudges & templates).
+- **`SPINE-0.8.2`:** Lightweight Personal CRM / Contacts (directory, interaction logs, "keep in touch" nudges, birthday calendar events, cross-module links to IOUs/Jobs/Email/Notes).
+- **`SPINE-0.8.3`:** Reviews & Analytics (auto-generated Weekly/Monthly/Yearly scorecards across all modules, saved into Knowledge Base → Journal, optional Sunday evening Blocking Alert).
+
+## `SPINE-0.9.x` — Pre-Release Hardening, Backup & Full QA
+- **`SPINE-0.9.0`:** `.spinebackup` full encrypted local + server export/restore archive & disaster-recovery drill.
+- **`SPINE-0.9.1`:** Performance & low-RAM VPS profiling (< 600 MB target), offline conflict-resolution stress tests, and security/crypto audit.
+- **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.
+
+## `SPINE-1.0.x` — Self-Hostable v1 Mobile Release & Deployment Hardening
+- **`SPINE-1.0.0`:** Production mobile app (iOS + Android) + hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS) & self-hosting setup guide.
+- **`SPINE-1.0.1`:** Automated nightly server DB snapshots, scheduled `.spinebackup` exports, and one-command VPS restore verification.
+- **`SPINE-1.0.2`:** Post-launch sync edge-case polish, offline queue diagnostics screen, and low-RAM memory watchdog/telemetry.
+
+## `SPINE-1.1.x` — Mobile System Autofill & Share/Capture Hooks
+- **`SPINE-1.1.0`:** Android Autofill Service (logins, passkeys, cards, identities, auto-copy TOTP, strict anti-phishing package/domain matching).
+- **`SPINE-1.1.1`:** iOS AutoFill Credential Provider (logins, passkeys, auto-copy TOTP, strict domain matching).
+- **`SPINE-1.1.2`:** OS Share Sheet & Text-Selection Actions (send links/text/images from any app to Universal Inbox, Knowledge Base, or Tasks).
+- **`SPINE-1.1.3`:** Android Quick Settings Tiles & iOS Action Button / Shortcuts / Siri Intents (1-tap Focus Mode, `+250 ml` water, Quick Capture, quick cash expense).
+
+## `SPINE-1.2.x` — Home/Lock Screen Widgets & Live Timers
+- **`SPINE-1.2.0`:** Today Command & Reset Arc Progress Ring Widgets (with 1-tap quest/habit check-off).
+- **`SPINE-1.2.1`:** Hydration & Macros Widget (`+250 ml` quick-log button) & Finance Daily Safe-to-Spend Widget.
+- **`SPINE-1.2.2`:** Focus & Weekly Grace Allowance Widget + Quick Capture Lock-Screen Widget.
+- **`SPINE-1.2.3`:** Live Timers — iOS Live Activities (Dynamic Island / Lock Screen) & Android Ongoing Notifications for active Focus sessions and Gym Rest timers.
+
+## `SPINE-1.3.x` — Deep OS-Level Blocking & Anti-Tamper Enforcement
+- **`SPINE-1.3.0`:** Android Accessibility + Overlay + UsageStats full Allowlist App Blocker & Blocking Alerts hard-lock.
+- **`SPINE-1.3.1`:** Android Reels/Shorts UI view-detection blocker & counter + real-time NSFW keyword/input blocker.
+- **`SPINE-1.3.2`:** On-device Local VPN/DNS adult domain filter & Android Device Admin anti-tamper cooldown lock.
+- **`SPINE-1.3.3`:** iOS Screen Time / FamilyControls shield, Safari Content Blocker, and Local DNS/VPN NSFW filter.
+
+## `SPINE-2.0.x` — Responsive Web App
+- **`SPINE-2.0.0`:** Web client shell with offline-first IndexedDB / SQLite-WASM local store, delta sync, and client-side WebCrypto/WASM Argon2id + AES-256-GCM Vault unlock.
+- **`SPINE-2.0.1`:** Web UI for Platform Core (Today Dashboard, Universal Inbox, Automation Builder), Vault, and INR Finance Tracker.
+- **`SPINE-2.0.2`:** Web UI for Tasks/Projects (full Kanban), Standalone Calendar (drag-and-drop time-blocking), Goals, Habits & Reset Arcs.
+- **`SPINE-2.0.3`:** Web UI for Knowledge Base & Daily Journal, Health & Fitness, Job CRM, Email Tracker, Personal CRM, and Reviews & Analytics.
+
+## `SPINE-2.1.x` — Desktop App (Tauri) & Desktop Power Tools
+- **`SPINE-2.1.0`:** Tauri desktop wrapper (macOS / Windows / Linux) with native SQLite, system tray icon, and OS keychain biometric unlock.
+- **`SPINE-2.1.1`:** Global Quick-Capture Launcher (`Cmd/Ctrl + Space`) & keyboard-first command palette across all modules.
+- **`SPINE-2.1.2`:** Multi-pane split Knowledge Base editor, full interactive Backlink Graph visualization, and local `.md` folder sync.
+- **`SPINE-2.1.3`:** Bulk PDF & CSV Bank/Card Statement drag-and-drop importer with side-by-side reconciliation view.
+- **`SPINE-2.1.4`:** Synced Desktop Allowlist & NSFW Blocker (local DNS/hosts filter + distracting app/process guard synced with mobile Weekly Grace rules).
+
+## `SPINE-2.2.x` — Browser Extensions & Standalone Hardened Browser
+- **`SPINE-2.2.0`:** Chrome / Brave / Firefox / Safari Extension core: Vault Autofill, auto-copy TOTP, autosave/auto-update prompts, and strict anti-phishing domain matching.
+- **`SPINE-2.2.1`:** Extension Web Clipper (1-click clip articles/highlights into Knowledge Base) & Job Clipper (1-click clip JD/company/URL into Job CRM).
+- **`SPINE-2.2.2`:** Extension Distraction, Reels/Shorts & NSFW Site/Keyword Blocker synced with Spine Focus & Allowlist rules.
+- **`SPINE-2.2.3`:** Standalone Hardened Browser Shell with built-in NSFW/keyword input blocking and native Vault autofill.
+
+## `SPINE-3.0.x` — Opt-In AI Copilot & Intelligence Layer (BYOK / Local Ollama)
+- **`SPINE-3.0.0`:** Provider-agnostic AI Gateway (BYOK: Gemini / OpenAI / Anthropic / OpenRouter + local Ollama/llama.cpp), per-module permission toggles, and hard Zero-Knowledge Firewall (Vault & encrypted notes strictly off-limits).
+- **`SPINE-3.0.1`:** Natural-Language Multi-Action Capture, Voice-to-Structured-Data, and Universal Inbox Auto-Triage.
+- **`SPINE-3.0.2`:** Second Brain RAG Chat (citations to Knowledge Base notes), semantic search, auto-summarize/TL;DR, auto-tagging/`[[wiki-link]]` suggestions, and flashcard generation.
+- **`SPINE-3.0.3`:** Smart Fallback Parsers — Natural-language/photo meal calorie & macro logging (Health) + unmatched bank email parser that auto-generates offline regex rules (Finance).
+- **`SPINE-3.0.4`:** Plain-English Automation Rule Compiler (compiles English prompts into offline `automation_rules`), Auto Time-Blocking planner, and Smart Goal/Project breakdown.
+- **`SPINE-3.0.5`:** Weekly/Monthly Cross-Domain Correlation Coach (sleep ↔ discipline ↔ focus ↔ spending ↔ mood), Relapse/Distraction pattern analysis, and Job/Email drafting helpers.
+
+## `SPINE-3.1.x` — External Webhooks & Third-Party Connectors
+- **`SPINE-3.1.0`:** Inbound & Outbound Webhook Engine (authenticated signed webhooks triggering `automation_rules`).
+- **`SPINE-3.1.1`:** Optional External Connectors (Telegram/Discord bot notifications & capture, GitHub issues/PRs sync, RSS feed ingestion into Knowledge Base).
+
+## `SPINE-3.2.x` — Wearables Ecosystem
+- **`SPINE-3.2.0`:** Tier 1 Wearable Bridge — Android Health Connect & Apple HealthKit on-device sync (steps, sleep stages/duration, heart rate, cardio workouts) + rich wrist notification actions.
+- **`SPINE-3.2.1`:** Tier 2 Native Watch Companion App (Wear OS / watchOS) — Watch face tiles/complications, 1-tap `+250 ml` water & habit check-off, and voice capture to Universal Inbox.
+- **`SPINE-3.2.2`:** Watch Gym Mode (phone-free set/rep logging + wrist haptic rest timer), Focus Timer controls, and opt-in PIN-protected Vault TOTP 2FA on wrist.
