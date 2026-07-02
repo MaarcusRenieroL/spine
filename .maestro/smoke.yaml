@@ -1,0 +1,4 @@
+appId: com.spine.app
+---
+- launchApp
+- assertVisible: "Spine"

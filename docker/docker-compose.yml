@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spine-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spine}
+      POSTGRES_USER: ${POSTGRES_USER:-spine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spine_dev_password}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=30
+    volumes:
+      - spine_pgdata:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spine}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  spine-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.server
+    container_name: spine-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@postgres:5432/${POSTGRES_DB:-spine}
+      SPINE_STORAGE_DIR: /data/blobs
+      SPINE_JWT_SECRET: ${SPINE_JWT_SECRET:-change_me_in_production}
+    volumes:
+      - spine_blobs:/data/blobs
+    ports:
+      - "${SPINE_PORT:-3000}:3000"
+    mem_limit: 256m
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: spine-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - spine-server
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 64m
+
+  redis:
+    image: redis:7-alpine
+    container_name: spine-redis
+    profiles: ["cache"]
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    mem_limit: 48m
+
+volumes:
+  spine_pgdata:
+  spine_blobs:
+  caddy_data:
+  caddy_config:
