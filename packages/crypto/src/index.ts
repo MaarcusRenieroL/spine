@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2";
 
-export const CRYPTO_SUITE = "Argon2id + AES-256-GCM";
+export const CRYPTO_SUITE = "Argon2id + HKDF-SHA-512 + AES-256-GCM + XChaCha20-Poly1305";
 
 export interface EncryptedEnvelope {
   iv_b64: string;
@@ -15,3 +15,8 @@ export function sha256Hex(input: string | Uint8Array): string {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
+
+export * from "./aead.js";
+export * from "./kdf.js";
+export * from "./recovery-key.js";
+export * from "./totp.js";
