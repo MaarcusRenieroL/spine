@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Spine",
+    "slug": "spine",
+    "version": "0.1.0",
+    "scheme": "spine",
+    "orientation": "portrait",
+    "ios": {
+      "bundleIdentifier": "com.spine.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.spine.app"
+    }
+  }
+}
