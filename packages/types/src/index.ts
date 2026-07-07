@@ -84,4 +84,7 @@ export interface ApiResponse<T> {
   ok: boolean;
   data?: T;
   error?: string;
+  code?: string;
 }
+
+export * from "./auth.js";
