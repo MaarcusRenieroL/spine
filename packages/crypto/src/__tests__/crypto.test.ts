@@ -1,9 +1,63 @@
 import { describe, expect, it } from "vitest";
-import { CRYPTO_SUITE, sha256Hex } from "../index.js";
+import {
+  ARGON2ID_TEST_PARAMS,
+  buildOtpAuthUri,
+  decryptDualLayerUtf8,
+  encryptDualLayer,
+  generateBackupCodes,
+  generateRecoveryKey,
+  generateTotpCode,
+  generateTotpSecret,
+  hashBackupCode,
+  hashPasswordArgon2id,
+  parseRecoveryKey,
+  randomBytes,
+  sha256Hex,
+  verifyAndConsumeBackupCode,
+  verifyPasswordArgon2id,
+  verifyTotpCode,
+} from "../index.js";
 
 describe("@spine/crypto", () => {
-  it("computes deterministic SHA-256 hashes", () => {
-    expect(CRYPTO_SUITE).toBe("Argon2id + AES-256-GCM");
+  it("hashes and verifies passwords with Argon2id + HMAC-SHA-512 pepper", () => {
+    const pepper = "test-pepper";
+    const hash = hashPasswordArgon2id("StrongPass#1", pepper, ARGON2ID_TEST_PARAMS);
+    expect(hash.startsWith("$argon2id$v=19$")).toBe(true);
+    expect(verifyPasswordArgon2id("StrongPass#1", hash, pepper)).toBe(true);
+    expect(verifyPasswordArgon2id("WrongPass#1", hash, pepper)).toBe(false);
+    expect(verifyPasswordArgon2id("StrongPass#1", hash, "other-pepper")).toBe(false);
+  });
+
+  it("encrypts and decrypts via dual-layer AEAD with AAD binding", () => {
+    const key = randomBytes(64);
+    const env = encryptDualLayer(key, "JBSWY3DPEHPK3PXP", "two_factor:u1");
+    expect(decryptDualLayerUtf8(key, env)).toBe("JBSWY3DPEHPK3PXP");
+    expect(() => decryptDualLayerUtf8(key, { ...env, aad_context: "tampered" })).toThrow();
+  });
+
+  it("generates and validates 24-word checksummed recovery keys", () => {
+    const key = generateRecoveryKey();
+    expect(key.split(" ")).toHaveLength(24);
+    expect(parseRecoveryKey(key)).toHaveLength(23);
+
+    const words = key.split(" ");
+    words[0] = words[0] === "acorn" ? "adobe" : "acorn";
+    expect(() => parseRecoveryKey(words.join(" "))).toThrow();
+  });
+
+  it("generates and verifies TOTP and single-use backup codes", () => {
+    const secret = generateTotpSecret();
+    expect(buildOtpAuthUri({ issuer: "Spine", accountName: "a@b.c", secret })).toContain(secret);
+    const now = 1_700_000_000_000;
+    const code = generateTotpCode(secret, now);
+    expect(verifyTotpCode(secret, code, now)).toBe(true);
+
+    const codes = generateBackupCodes(8);
+    expect(codes).toHaveLength(8);
+    const hashed = codes.map(hashBackupCode);
+    const first = verifyAndConsumeBackupCode(codes[0] as string, hashed);
+    expect(first.valid).toBe(true);
+    expect(verifyAndConsumeBackupCode(codes[0] as string, first.updatedCodes).valid).toBe(false);
     expect(sha256Hex("spine")).toHaveLength(64);
   });
 });
