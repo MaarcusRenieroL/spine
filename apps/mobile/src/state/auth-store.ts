@@ -1,0 +1,726 @@
+import { SpineApiClient } from "@spine/api-client";
+import type { ActiveSessionItem, AppearanceTheme, AuthTokens, AuthUser } from "@spine/types";
+import { create } from "zustand";
+import { authenticateBiometric, isBiometricAvailable } from "../lib/biometrics";
+import {
+  clearTokens,
+  loadServerUrl,
+  loadTokens,
+  saveServerUrl,
+  saveTokens,
+} from "../lib/secure-storage";
+
+export type AuthRoute =
+  | "welcome"
+  | "owner_setup"
+  | "two_factor_setup"
+  | "recovery_key"
+  | "biometrics_setup"
+  | "module_onboarding"
+  | "sign_in"
+  | "two_factor"
+  | "forgot_password"
+  | "reset_password"
+  | "authenticated"
+  | "settings"
+  | "two_factor_settings"
+  | "biometric_lock"
+  | "change_password"
+  | "sessions_settings";
+
+export interface BackupCodeItem {
+  code: string;
+  used: boolean;
+}
+
+interface AppState {
+  route: AuthRoute;
+  hydrating: boolean;
+  ownerExists: boolean | null;
+  sessions: ActiveSessionItem[];
+  returnRouteAfterModules: "authenticated" | "settings";
+  serverUrl: string;
+  serverReachable: boolean;
+  loading: boolean;
+  apiError: string | null;
+
+  user: AuthUser | null;
+  tokens: AuthTokens | null;
+  twoFactorTicket: string | null;
+  resetTicket: string | null;
+  resetEmail: string;
+
+  email: string;
+  displayName: string;
+  recoveryWords: string[];
+  biometricEnabled: boolean;
+  twoFactorEnabled: boolean;
+  enabledModules: string[];
+  appearanceTheme: AppearanceTheme;
+  totpSecret: string;
+  totpUri: string;
+  backupCodes: BackupCodeItem[];
+
+  setRoute: (route: AuthRoute) => void;
+  setReturnRouteAfterModules: (route: "authenticated" | "settings") => void;
+  clearError: () => void;
+  setServerUrl: (url: string) => void;
+  hydrateSession: () => Promise<void>;
+  checkConnection: () => Promise<boolean>;
+
+  createAccount: (params: {
+    email: string;
+    name: string;
+    accountPassword: string;
+  }) => Promise<boolean>;
+  completeTwoFactorSetup: (code: string) => Promise<boolean>;
+  skipTwoFactorSetup: () => void;
+  startTwoFactorSetup: () => Promise<boolean>;
+  confirmTwoFactorInSettings: (code: string) => Promise<boolean>;
+  disableTwoFactor: (password: string) => Promise<boolean>;
+  finishRecoveryKeyAck: () => void;
+  completeBiometricsSetup: (enabled: boolean) => Promise<void>;
+  toggleModule: (id: string) => void;
+  setEnabledModules: (ids: string[]) => void;
+  completeModuleOnboarding: () => Promise<void>;
+
+  signIn: (email: string, password: string) => Promise<boolean>;
+  verifyTwoFactor: (mode: "totp" | "backup", code: string) => Promise<boolean>;
+  startPasswordReset: (
+    email: string,
+    method: "recovery" | "backup",
+    credential: string,
+  ) => Promise<boolean>;
+  completePasswordReset: (newPassword: string) => Promise<boolean>;
+  finishPasswordReset: () => void;
+  updateSettings: (patch: {
+    name?: string;
+    biometric_enabled?: boolean;
+    enabled_modules?: string[];
+    appearance_theme?: AppearanceTheme;
+  }) => Promise<boolean>;
+  unlockBiometric: () => Promise<boolean>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  loadSessions: () => Promise<void>;
+  revokeSession: (sessionId: string) => Promise<boolean>;
+  revokeOtherSessions: () => Promise<boolean>;
+  deleteAccount: (password: string) => Promise<boolean>;
+  signOut: () => Promise<void>;
+}
+
+function makeClient(
+  getState: () => AppState,
+  setState: (partial: Partial<AppState>) => void,
+): SpineApiClient {
+  return new SpineApiClient({
+    baseUrl: getState().serverUrl.replace(/\/+$/, ""),
+    getAccessToken: () => getState().tokens?.access_token ?? null,
+    getRefreshToken: () => getState().tokens?.refresh_token ?? null,
+    onTokensUpdated: (tokens) => {
+      setState({ tokens });
+      if (tokens) {
+        void saveTokens(tokens);
+      } else {
+        void clearTokens();
+      }
+    },
+  });
+}
+
+export const useAuthStore = create<AppState>((set, get) => ({
+  route: "welcome",
+  hydrating: true,
+  ownerExists: null,
+  sessions: [],
+  returnRouteAfterModules: "authenticated",
+  serverUrl: "http://127.0.0.1:3000",
+  serverReachable: false,
+  loading: false,
+  apiError: null,
+
+  user: null,
+  tokens: null,
+  twoFactorTicket: null,
+  resetTicket: null,
+  resetEmail: "",
+
+  email: "",
+  displayName: "",
+  recoveryWords: [],
+  biometricEnabled: true,
+  twoFactorEnabled: false,
+  enabledModules: ["today", "tasks", "calendar", "habits", "knowledge", "finance"],
+  appearanceTheme: "light",
+  totpSecret: "",
+  totpUri: "",
+  backupCodes: [],
+
+  setRoute: (route) => set({ route, apiError: null }),
+  setReturnRouteAfterModules: (returnRouteAfterModules) => set({ returnRouteAfterModules }),
+  clearError: () => set({ apiError: null }),
+  setServerUrl: (serverUrl) => {
+    set({ serverUrl });
+    void saveServerUrl(serverUrl);
+  },
+
+  hydrateSession: async () => {
+    set({ hydrating: true });
+    try {
+      const [savedUrl, savedTokens] = await Promise.all([loadServerUrl(), loadTokens()]);
+      if (savedUrl) {
+        set({ serverUrl: savedUrl });
+      }
+      if (savedTokens) {
+        set({ tokens: savedTokens });
+      }
+
+      const client = makeClient(get, set);
+      try {
+        const statusRes = await client.getAuthStatus();
+        if (statusRes.ok && statusRes.data) {
+          set({
+            serverReachable: true,
+            ownerExists: statusRes.data.owner_exists,
+          });
+        }
+      } catch {
+        set({ serverReachable: false });
+      }
+
+      if (savedTokens) {
+        try {
+          const sessionRes = await client.getSession();
+          if (sessionRes.ok && sessionRes.data) {
+            const u = sessionRes.data.user;
+            set({
+              user: u,
+              email: u.email,
+              displayName: u.name ?? "Owner",
+              twoFactorEnabled: u.two_factor_enabled,
+              biometricEnabled: u.biometric_enabled,
+              enabledModules: u.enabled_modules,
+              appearanceTheme: u.appearance_theme,
+              route: u.biometric_enabled ? "biometric_lock" : "authenticated",
+            });
+            return;
+          }
+        } catch {
+          // Fall through to clearing invalid tokens.
+        }
+        await clearTokens();
+        set({ tokens: null, user: null, route: "welcome" });
+      }
+    } finally {
+      set({ hydrating: false });
+    }
+  },
+
+  checkConnection: async () => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.health();
+      const reachable = Boolean(res.ok && res.data?.status === "ok");
+      let ownerExists = get().ownerExists;
+      if (reachable) {
+        const statusRes = await client.getAuthStatus();
+        if (statusRes.ok && statusRes.data) {
+          ownerExists = statusRes.data.owner_exists;
+        }
+      }
+      set({
+        serverReachable: reachable,
+        ownerExists,
+        apiError: reachable ? null : (res.error ?? "Unable to reach server"),
+      });
+      return reachable;
+    } catch {
+      set({ serverReachable: false, apiError: "Unable to reach server" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  createAccount: async ({ email, name, accountPassword }) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.signUpEmail({
+        name,
+        email,
+        password: accountPassword,
+      });
+      if (!res.ok || !res.data) {
+        set({
+          apiError:
+            res.code === "OWNER_ALREADY_REGISTERED"
+              ? "This server is already claimed by an owner. Please Sign In."
+              : (res.error ?? "Sign up failed"),
+        });
+        return false;
+      }
+
+      const data = res.data;
+      await saveTokens(data.tokens);
+      set({
+        user: data.user,
+        tokens: data.tokens,
+        ownerExists: true,
+        email: data.user.email,
+        displayName: data.user.name ?? name,
+        biometricEnabled: data.user.biometric_enabled,
+        twoFactorEnabled: data.user.two_factor_enabled,
+        enabledModules: data.user.enabled_modules,
+        appearanceTheme: data.user.appearance_theme,
+        recoveryWords: data.recovery_key.split(" "),
+        backupCodes: data.backup_codes.map((code) => ({ code, used: false })),
+        totpSecret: data.totp_setup.secret,
+        totpUri: data.totp_setup.otpauth_uri,
+        route: "two_factor_setup",
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  completeTwoFactorSetup: async (code) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.confirmTwoFactor({ code });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Invalid 6-digit code" });
+        return false;
+      }
+      set((s) => ({
+        twoFactorEnabled: true,
+        user: s.user ? { ...s.user, two_factor_enabled: true } : null,
+        route: "recovery_key",
+      }));
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  skipTwoFactorSetup: () => set({ twoFactorEnabled: false, apiError: null, route: "recovery_key" }),
+
+  startTwoFactorSetup: async () => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.setupTwoFactor();
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Could not start 2FA setup" });
+        return false;
+      }
+      set({
+        totpSecret: res.data.secret,
+        totpUri: res.data.otpauth_uri,
+        backupCodes: res.data.backup_codes.map((code) => ({ code, used: false })),
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  confirmTwoFactorInSettings: async (code) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.confirmTwoFactor({ code });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Invalid 6-digit code" });
+        return false;
+      }
+      set((s) => ({
+        twoFactorEnabled: true,
+        user: s.user ? { ...s.user, two_factor_enabled: true } : null,
+      }));
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  disableTwoFactor: async (password) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.disableTwoFactor({ password });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Could not disable 2FA" });
+        return false;
+      }
+      set((s) => ({
+        twoFactorEnabled: false,
+        totpSecret: "",
+        totpUri: "",
+        user: s.user ? { ...s.user, two_factor_enabled: false } : null,
+      }));
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  finishRecoveryKeyAck: () => set({ apiError: null, route: "biometrics_setup" }),
+
+  completeBiometricsSetup: async (enabled) => {
+    await get().updateSettings({ biometric_enabled: enabled });
+    set({ biometricEnabled: enabled, route: "module_onboarding" });
+  },
+
+  toggleModule: (id) =>
+    set((s) => {
+      const exists = s.enabledModules.includes(id);
+      return {
+        enabledModules: exists
+          ? s.enabledModules.filter((m) => m !== id)
+          : [...s.enabledModules, id],
+      };
+    }),
+
+  setEnabledModules: (enabledModules) => set({ enabledModules }),
+
+  completeModuleOnboarding: async () => {
+    const { enabledModules, returnRouteAfterModules } = get();
+    await get().updateSettings({ enabled_modules: enabledModules });
+    set({ route: returnRouteAfterModules, returnRouteAfterModules: "authenticated" });
+  },
+
+  signIn: async (email, password) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.signInEmail({ email, password });
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Invalid email or password" });
+        return false;
+      }
+      if (res.data.two_factor_required) {
+        set({
+          email,
+          twoFactorTicket: res.data.two_factor_ticket,
+          route: "two_factor",
+        });
+        return true;
+      }
+      await saveTokens(res.data.tokens);
+      set({
+        user: res.data.user,
+        tokens: res.data.tokens,
+        ownerExists: true,
+        email: res.data.user.email,
+        displayName: res.data.user.name ?? "Owner",
+        twoFactorEnabled: res.data.user.two_factor_enabled,
+        biometricEnabled: res.data.user.biometric_enabled,
+        enabledModules: res.data.user.enabled_modules,
+        appearanceTheme: res.data.user.appearance_theme,
+        route: "authenticated",
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  verifyTwoFactor: async (mode, code) => {
+    const ticket = get().twoFactorTicket;
+    if (!ticket) return false;
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res =
+        mode === "totp"
+          ? await client.verifyTotp({ two_factor_ticket: ticket, code })
+          : await client.verifyBackupCode({ two_factor_ticket: ticket, code });
+
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Verification failed" });
+        return false;
+      }
+      await saveTokens(res.data.tokens);
+      set({
+        user: res.data.user,
+        tokens: res.data.tokens,
+        twoFactorTicket: null,
+        ownerExists: true,
+        email: res.data.user.email,
+        displayName: res.data.user.name ?? "Owner",
+        twoFactorEnabled: res.data.user.two_factor_enabled,
+        biometricEnabled: res.data.user.biometric_enabled,
+        enabledModules: res.data.user.enabled_modules,
+        appearanceTheme: res.data.user.appearance_theme,
+        route: "authenticated",
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  startPasswordReset: async (email, method, credential) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.forgotPasswordVerify({ email, method, credential });
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Verification failed" });
+        return false;
+      }
+      set({
+        resetEmail: email,
+        resetTicket: res.data.reset_ticket,
+        route: "reset_password",
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  completePasswordReset: async (newPassword) => {
+    const ticket = get().resetTicket;
+    if (!ticket) return false;
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.resetPassword({
+        reset_ticket: ticket,
+        new_password: newPassword,
+      });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Failed to update password" });
+        return false;
+      }
+      set({ resetTicket: null });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  finishPasswordReset: () => set({ resetEmail: "", apiError: null, route: "sign_in" }),
+
+  updateSettings: async (patch) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.updateSettings(patch);
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Failed to update settings" });
+        return false;
+      }
+      const u = res.data.user;
+      set({
+        user: u,
+        displayName: u.name ?? "Owner",
+        biometricEnabled: u.biometric_enabled,
+        enabledModules: u.enabled_modules,
+        appearanceTheme: u.appearance_theme,
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  unlockBiometric: async () => {
+    set({ loading: true, apiError: null });
+    try {
+      const available = await isBiometricAvailable();
+      if (!available) {
+        set({ route: "authenticated" });
+        return true;
+      }
+      const res = await authenticateBiometric("Unlock Spine");
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Biometric authentication failed" });
+        return false;
+      }
+      set({ route: "authenticated" });
+      return true;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  changePassword: async (currentPassword, newPassword) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Failed to update password" });
+        return false;
+      }
+      set({ route: "settings" });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  loadSessions: async () => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.listSessions();
+      if (!res.ok || !res.data) {
+        set({ apiError: res.error ?? "Failed to load sessions" });
+        return;
+      }
+      set({ sessions: res.data.sessions });
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  revokeSession: async (sessionId) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const target = get().sessions.find((s) => s.id === sessionId);
+      const res = await client.revokeSession(sessionId);
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Failed to revoke session" });
+        return false;
+      }
+      if (target?.is_current) {
+        await clearTokens();
+        set({
+          user: null,
+          tokens: null,
+          sessions: [],
+          route: "welcome",
+        });
+        return true;
+      }
+      set((s) => ({ sessions: s.sessions.filter((item) => item.id !== sessionId) }));
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  revokeOtherSessions: async () => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.revokeOtherSessions();
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Failed to revoke other sessions" });
+        return false;
+      }
+      set((s) => ({ sessions: s.sessions.filter((item) => item.is_current) }));
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  deleteAccount: async (password) => {
+    set({ loading: true, apiError: null });
+    try {
+      const client = makeClient(get, set);
+      const res = await client.deleteAccount({ password });
+      if (!res.ok) {
+        set({ apiError: res.error ?? "Failed to delete account" });
+        return false;
+      }
+      await clearTokens();
+      set({
+        user: null,
+        tokens: null,
+        ownerExists: false,
+        sessions: [],
+        twoFactorTicket: null,
+        resetTicket: null,
+        totpSecret: "",
+        totpUri: "",
+        recoveryWords: [],
+        backupCodes: [],
+        email: "",
+        displayName: "",
+        twoFactorEnabled: false,
+        apiError: null,
+        route: "welcome",
+      });
+      return true;
+    } catch {
+      set({ apiError: "Network error — check server connection" });
+      return false;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  signOut: async () => {
+    try {
+      const client = makeClient(get, set);
+      await client.signOut();
+    } catch {
+      // Ignore network errors on sign out
+    }
+    await clearTokens();
+    set({
+      user: null,
+      tokens: null,
+      sessions: [],
+      twoFactorTicket: null,
+      resetTicket: null,
+      totpSecret: "",
+      totpUri: "",
+      apiError: null,
+      route: "welcome",
+    });
+  },
+}));
