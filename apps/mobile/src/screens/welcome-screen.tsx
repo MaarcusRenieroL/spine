@@ -1,0 +1,142 @@
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FadeSlideIn, SpringScale, animateLayout } from "../components/motion";
+import { Button, Card, Input, Screen } from "../components/primitives";
+import { useAuthStore } from "../state/auth-store";
+import { BW, MONO_FONT } from "../theme/bw";
+
+export function WelcomeScreen() {
+  const {
+    serverUrl,
+    serverReachable,
+    ownerExists,
+    loading,
+    setServerUrl,
+    checkConnection,
+    setRoute,
+  } = useAuthStore();
+  const [editingServer, setEditingServer] = useState(false);
+
+  useEffect(() => {
+    void checkConnection();
+  }, [checkConnection]);
+
+  return (
+    <Screen
+      scroll={false}
+      contentStyle={styles.container}
+      footer={
+        <View style={styles.footerStack}>
+          {ownerExists ? (
+            <>
+              <Button label="Sign In" onPress={() => setRoute("sign_in")} />
+              <Text style={styles.ownerHint}>An owner account already exists on this server.</Text>
+            </>
+          ) : (
+            <>
+              <Button label="Get Started" onPress={() => setRoute("owner_setup")} />
+              <Button label="Sign In" variant="secondary" onPress={() => setRoute("sign_in")} />
+            </>
+          )}
+        </View>
+      }
+    >
+      <View style={styles.centerBlock}>
+        <SpringScale>
+          <View style={styles.logoBox}>
+            <Text style={styles.logoText}>S</Text>
+          </View>
+        </SpringScale>
+        <FadeSlideIn delay={60} offsetY={10}>
+          <Text style={styles.title}>Spine</Text>
+        </FadeSlideIn>
+        <FadeSlideIn delay={110} offsetY={10}>
+          <Text style={styles.subtitle}>
+            Your private, offline-first personal operating system. Built for clarity, control, and
+            zero-knowledge security.
+          </Text>
+        </FadeSlideIn>
+
+        <Pressable
+          onPress={() => {
+            animateLayout();
+            setEditingServer((v) => !v);
+          }}
+          style={styles.serverPill}
+        >
+          <View style={[styles.dot, serverReachable && styles.dotActive]} />
+          <Text style={styles.serverPillText} numberOfLines={1}>
+            {serverUrl}
+          </Text>
+          <Text style={styles.serverEdit}>{editingServer ? "Done" : "Edit"}</Text>
+        </Pressable>
+
+        {editingServer ? (
+          <Card style={styles.serverCard}>
+            <Input
+              label="Server Address"
+              value={serverUrl}
+              onChangeText={setServerUrl}
+              placeholder="http://127.0.0.1:3000"
+              mono
+            />
+            <Button
+              label={loading ? "Checking..." : serverReachable ? "Connected" : "Verify Connection"}
+              variant="secondary"
+              compact
+              disabled={loading}
+              onPress={() => void checkConnection()}
+            />
+          </Card>
+        ) : null}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { justifyContent: "center" },
+  centerBlock: { alignItems: "center", gap: 14, paddingHorizontal: 8 },
+  logoBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    backgroundColor: BW.invertedBg,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  logoText: { color: BW.invertedFg, fontSize: 28, fontWeight: "800" },
+  title: { color: BW.fg, fontSize: 34, fontWeight: "700", letterSpacing: -0.8 },
+  subtitle: {
+    color: BW.fgMuted,
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: "center",
+    maxWidth: 300,
+  },
+  serverPill: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: BW.surface,
+    borderWidth: 1,
+    borderColor: BW.border,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    maxWidth: "100%",
+  },
+  dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: BW.danger },
+  dotActive: { backgroundColor: BW.fg },
+  serverPillText: { color: BW.fgMuted, fontFamily: MONO_FONT, fontSize: 12, maxWidth: 200 },
+  serverEdit: { color: BW.fg, fontSize: 12, fontWeight: "600" },
+  serverCard: { width: "100%", marginTop: 4 },
+  footerStack: { gap: 10 },
+  ownerHint: {
+    color: BW.fgMuted,
+    fontSize: 12.5,
+    textAlign: "center",
+  },
+});
