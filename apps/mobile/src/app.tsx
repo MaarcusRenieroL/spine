@@ -1,0 +1,88 @@
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { FadeSlideIn } from "./components/motion";
+import { AuthenticatedShell } from "./screens/authenticated-shell";
+import { BiometricLockScreen } from "./screens/biometric-lock-screen";
+import { BiometricsSetupScreen } from "./screens/biometrics-setup-screen";
+import { ChangePasswordScreen } from "./screens/change-password-screen";
+import { ForgotPasswordScreen } from "./screens/forgot-password-screen";
+import { ModuleOnboardingScreen } from "./screens/module-onboarding-screen";
+import { OwnerSetupScreen } from "./screens/owner-setup-screen";
+import { RecoveryKeyScreen } from "./screens/recovery-key-screen";
+import { ResetPasswordScreen } from "./screens/reset-password-screen";
+import { SessionsScreen } from "./screens/sessions-screen";
+import { SettingsScreen } from "./screens/settings-screen";
+import { SignInScreen } from "./screens/sign-in-screen";
+import { TwoFactorScreen } from "./screens/two-factor-screen";
+import { TwoFactorSettingsScreen } from "./screens/two-factor-settings-screen";
+import { TwoFactorSetupScreen } from "./screens/two-factor-setup-screen";
+import { WelcomeScreen } from "./screens/welcome-screen";
+import { useAuthStore } from "./state/auth-store";
+import { BW } from "./theme/bw";
+
+export function App() {
+  const route = useAuthStore((s) => s.route);
+  const hydrating = useAuthStore((s) => s.hydrating);
+  const hydrateSession = useAuthStore((s) => s.hydrateSession);
+
+  useEffect(() => {
+    void hydrateSession();
+  }, [hydrateSession]);
+
+  if (hydrating) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <View style={styles.splash}>
+          <View style={styles.logoBox}>
+            <Text style={styles.logoText}>S</Text>
+          </View>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <FadeSlideIn key={route} offsetY={10} duration={220} style={{ flex: 1 }}>
+        {route === "welcome" ? <WelcomeScreen /> : null}
+        {route === "owner_setup" ? <OwnerSetupScreen /> : null}
+        {route === "two_factor_setup" ? <TwoFactorSetupScreen /> : null}
+        {route === "recovery_key" ? <RecoveryKeyScreen /> : null}
+        {route === "biometrics_setup" ? <BiometricsSetupScreen /> : null}
+        {route === "module_onboarding" ? <ModuleOnboardingScreen /> : null}
+        {route === "sign_in" ? <SignInScreen /> : null}
+        {route === "two_factor" ? <TwoFactorScreen /> : null}
+        {route === "forgot_password" ? <ForgotPasswordScreen /> : null}
+        {route === "reset_password" ? <ResetPasswordScreen /> : null}
+        {route === "biometric_lock" ? <BiometricLockScreen /> : null}
+        {route === "authenticated" ? <AuthenticatedShell /> : null}
+        {route === "settings" ? <SettingsScreen /> : null}
+        {route === "two_factor_settings" ? <TwoFactorSettingsScreen /> : null}
+        {route === "change_password" ? <ChangePasswordScreen /> : null}
+        {route === "sessions_settings" ? <SessionsScreen /> : null}
+      </FadeSlideIn>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  splash: {
+    flex: 1,
+    backgroundColor: BW.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    backgroundColor: BW.invertedBg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoText: { color: BW.invertedFg, fontSize: 28, fontWeight: "800" },
+});
