@@ -88,3 +88,4 @@ export interface ApiResponse<T> {
 }
 
 export * from "./auth.js";
+export * from "./sync.js";
