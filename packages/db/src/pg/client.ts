@@ -82,19 +82,64 @@ CREATE TABLE IF NOT EXISTS verifications (
 CREATE INDEX IF NOT EXISTS idx_verifications_identifier ON verifications(identifier);
 `;
 
+const PG_MIGRATION_002 = `
+CREATE TABLE IF NOT EXISTS sync_sequences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_seq BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS processed_mutations (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mutation_id TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  result_status TEXT NOT NULL,
+  server_version INTEGER,
+  server_seq BIGINT,
+  processed_at_ms BIGINT NOT NULL,
+  PRIMARY KEY (user_id, mutation_id)
+);
+
+CREATE TABLE IF NOT EXISTS universal_inbox_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content_type TEXT NOT NULL,
+  raw_text TEXT,
+  url TEXT,
+  media_ref TEXT,
+  triaged_to_type TEXT,
+  triaged_to_id TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  deleted_at_ms BIGINT,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_universal_inbox_items_user_seq
+  ON universal_inbox_items(user_id, server_seq);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(PG_MIGRATION_001);
-    const existing = await client.query("SELECT 1 FROM _spine_migrations WHERE name = $1", [
-      "001_auth_settings",
-    ]);
-    if (existing.rowCount === 0) {
-      await client.query("INSERT INTO _spine_migrations (name, applied_at_ms) VALUES ($1, $2)", [
-        "001_auth_settings",
-        Date.now(),
+    const migrations: ReadonlyArray<[string, string]> = [
+      ["001_auth_settings", PG_MIGRATION_001],
+      ["002_sync_engine", PG_MIGRATION_002],
+    ];
+    for (const [name, sql] of migrations) {
+      await client.query(sql);
+      const existing = await client.query("SELECT 1 FROM _spine_migrations WHERE name = $1", [
+        name,
       ]);
+      if (existing.rowCount === 0) {
+        await client.query("INSERT INTO _spine_migrations (name, applied_at_ms) VALUES ($1, $2)", [
+          name,
+          Date.now(),
+        ]);
+      }
     }
     await client.query("COMMIT");
   } catch (err) {
