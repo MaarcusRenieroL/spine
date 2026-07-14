@@ -8,4 +8,8 @@ export interface SyncOutboxMutation {
   payload_json: string;
   base_version: number;
   created_at_ms: number;
+  retry_count?: number;
+  last_error?: string | null;
 }
+
+export * from "./engine.js";
