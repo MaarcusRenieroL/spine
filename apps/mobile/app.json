@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.spine.app"
-    }
+    },
+    "plugins": ["expo-secure-store"]
   }
 }
