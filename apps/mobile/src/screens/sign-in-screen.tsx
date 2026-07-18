@@ -1,0 +1,102 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
+import { Text as RNText, StyleSheet, View } from "react-native";
+import { NavHeader, Screen } from "../components/primitives";
+import { Button, Card, Input, Text } from "../components/ui";
+import { type SignInValues, signInSchema } from "../schemas/auth-schemas";
+import { useAuthStore } from "../state/auth-store";
+import { BW } from "../theme/bw";
+
+export function SignInScreen() {
+  const { email: storedEmail, serverUrl, loading, apiError, signIn, setRoute } = useAuthStore();
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors, isValid, touchedFields, isSubmitted },
+  } = useForm<SignInValues>({
+    resolver: zodResolver(signInSchema),
+    defaultValues: {
+      email: storedEmail,
+      password: "",
+    },
+    mode: "onTouched",
+  });
+
+  return (
+    <Screen
+      header={<NavHeader onBack={() => setRoute("welcome")} />}
+      footer={
+        <View style={styles.footerStack}>
+          <Button
+            label={loading ? "Signing In..." : "Sign In"}
+            disabled={!isValid || loading}
+            onPress={handleSubmit((vals) => void signIn(vals.email, vals.password))}
+          />
+          <Button
+            label="Forgot Password?"
+            variant="ghost"
+            onPress={() => setRoute("forgot_password")}
+          />
+        </View>
+      }
+    >
+      <View style={styles.intro}>
+        <Text variant="title">Welcome back</Text>
+        <Text variant="muted">Signing in to {serverUrl}</Text>
+      </View>
+
+      {apiError ? (
+        <View style={styles.errorBanner}>
+          <RNText style={styles.errorBannerText}>{apiError}</RNText>
+        </View>
+      ) : null}
+
+      <Card>
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Email"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              keyboardType="email-address"
+              placeholder="you@domain.com"
+              error={touchedFields.email || isSubmitted ? errors.email?.message : undefined}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Account Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Enter your password"
+              secureTextEntry
+              error={touchedFields.password || isSubmitted ? errors.password?.message : undefined}
+            />
+          )}
+        />
+      </Card>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  intro: { gap: 4, marginBottom: 4 },
+  errorBanner: {
+    backgroundColor: BW.dangerSurface,
+    borderWidth: 1,
+    borderColor: BW.danger,
+    borderRadius: 10,
+    padding: 12,
+  },
+  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
+  footerStack: { gap: 4 },
+});

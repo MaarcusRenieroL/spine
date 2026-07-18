@@ -1,0 +1,149 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
+import { Text as RNText, StyleSheet, View } from "react-native";
+import { NavHeader, Screen, SectionLabel } from "../components/primitives";
+import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { type CreateAccountValues, createAccountSchema } from "../schemas/auth-schemas";
+import { useAuthStore } from "../state/auth-store";
+import { BW } from "../theme/bw";
+
+export function OwnerSetupScreen() {
+  const { loading, apiError, createAccount, setRoute } = useAuthStore();
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors, isValid, touchedFields, isSubmitted },
+  } = useForm<CreateAccountValues>({
+    resolver: zodResolver(createAccountSchema),
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
+    mode: "onTouched",
+  });
+
+  async function onSubmit(values: CreateAccountValues) {
+    await createAccount({
+      name: values.name,
+      email: values.email,
+      accountPassword: values.password,
+    });
+  }
+
+  return (
+    <Screen
+      header={
+        <NavHeader
+          title="Create Account"
+          onBack={() => setRoute("welcome")}
+          right={<Text style={styles.stepText}>Step 1 of 4</Text>}
+        />
+      }
+      footer={
+        <Button
+          label={loading ? "Creating Account..." : "Create Account"}
+          disabled={!isValid || loading}
+          onPress={handleSubmit(onSubmit)}
+        />
+      }
+    >
+      <View style={styles.intro}>
+        <Text variant="title">Create your Spine account</Text>
+        <Text variant="muted">
+          Your server locks to a single owner. Next, secure your account with 2FA.
+        </Text>
+      </View>
+
+      {apiError ? (
+        <View style={styles.errorBanner}>
+          <RNText style={styles.errorBannerText}>{apiError}</RNText>
+        </View>
+      ) : null}
+
+      <SectionLabel label="Account Details" />
+      <Card>
+        <Controller
+          control={control}
+          name="name"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Name"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Your name"
+              error={touchedFields.name || isSubmitted ? errors.name?.message : undefined}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Email"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              keyboardType="email-address"
+              placeholder="you@domain.com"
+              error={touchedFields.email || isSubmitted ? errors.email?.message : undefined}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <PasswordStrengthInput
+              label="Account Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Create a strong password"
+              error={touchedFields.password || isSubmitted ? errors.password?.message : undefined}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="confirmPassword"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Confirm Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Re-enter your password"
+              secureTextEntry
+              error={
+                touchedFields.confirmPassword || isSubmitted
+                  ? errors.confirmPassword?.message
+                  : undefined
+              }
+            />
+          )}
+        />
+      </Card>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
+  intro: { gap: 4, marginBottom: 4 },
+  errorBanner: {
+    backgroundColor: BW.dangerSurface,
+    borderWidth: 1,
+    borderColor: BW.danger,
+    borderRadius: 10,
+    padding: 12,
+  },
+  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
+});
