@@ -1,0 +1,181 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { Text as RNText, StyleSheet, View } from "react-native";
+import { NavHeader, Screen, SegmentedControl } from "../components/primitives";
+import { Button, Card, Input, Text } from "../components/ui";
+import {
+  forgotPasswordBackupCodeSchema,
+  forgotPasswordRecoveryKeySchema,
+} from "../schemas/auth-schemas";
+import { useAuthStore } from "../state/auth-store";
+import { BW } from "../theme/bw";
+
+export function ForgotPasswordScreen() {
+  const { email: storedEmail, loading, apiError, startPasswordReset, setRoute } = useAuthStore();
+  const [method, setMethod] = useState<"recovery" | "backup">("recovery");
+
+  const recoveryForm = useForm<{ email: string; recoveryKey: string }>({
+    resolver: zodResolver(forgotPasswordRecoveryKeySchema),
+    defaultValues: { email: storedEmail, recoveryKey: "" },
+    mode: "onTouched",
+  });
+
+  const backupForm = useForm<{ email: string; backupCode: string }>({
+    resolver: zodResolver(forgotPasswordBackupCodeSchema),
+    defaultValues: { email: storedEmail, backupCode: "" },
+    mode: "onTouched",
+  });
+
+  const isValid =
+    method === "recovery" ? recoveryForm.formState.isValid : backupForm.formState.isValid;
+
+  const handleVerify =
+    method === "recovery"
+      ? recoveryForm.handleSubmit(
+          (vals) => void startPasswordReset(vals.email, "recovery", vals.recoveryKey),
+        )
+      : backupForm.handleSubmit(
+          (vals) => void startPasswordReset(vals.email, "backup", vals.backupCode),
+        );
+
+  return (
+    <Screen
+      header={
+        <NavHeader
+          title="Reset Access"
+          onBack={() => setRoute("sign_in")}
+          right={<Text style={styles.stepText}>Step 1 of 2</Text>}
+        />
+      }
+      footer={
+        <Button
+          label={loading ? "Verifying..." : "Verify Identity"}
+          disabled={!isValid || loading}
+          onPress={handleVerify}
+        />
+      }
+    >
+      <View style={styles.intro}>
+        <Text variant="title">Forgot password?</Text>
+        <Text variant="muted">
+          Verify ownership using your 24-word recovery key or a single-use backup code.
+        </Text>
+      </View>
+
+      {apiError ? (
+        <View style={styles.errorBanner}>
+          <RNText style={styles.errorBannerText}>{apiError}</RNText>
+        </View>
+      ) : null}
+
+      <SegmentedControl
+        value={method}
+        onChange={setMethod}
+        options={[
+          { value: "recovery", label: "24-Word Key" },
+          { value: "backup", label: "Backup Code" },
+        ]}
+      />
+
+      {method === "recovery" ? (
+        <Card>
+          <Controller
+            control={recoveryForm.control}
+            name="email"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="Account Email"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                keyboardType="email-address"
+                placeholder="you@domain.com"
+                error={
+                  recoveryForm.formState.touchedFields.email || recoveryForm.formState.isSubmitted
+                    ? recoveryForm.formState.errors.email?.message
+                    : undefined
+                }
+              />
+            )}
+          />
+          <Controller
+            control={recoveryForm.control}
+            name="recoveryKey"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="24-Word Recovery Key"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Enter all 24 words separated by spaces"
+                multiline
+                mono
+                error={
+                  recoveryForm.formState.touchedFields.recoveryKey ||
+                  recoveryForm.formState.isSubmitted
+                    ? recoveryForm.formState.errors.recoveryKey?.message
+                    : undefined
+                }
+              />
+            )}
+          />
+        </Card>
+      ) : (
+        <Card>
+          <Controller
+            control={backupForm.control}
+            name="email"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="Account Email"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                keyboardType="email-address"
+                placeholder="you@domain.com"
+                error={
+                  backupForm.formState.touchedFields.email || backupForm.formState.isSubmitted
+                    ? backupForm.formState.errors.email?.message
+                    : undefined
+                }
+              />
+            )}
+          />
+          <Controller
+            control={backupForm.control}
+            name="backupCode"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="Single-Use Backup Code"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="XXXX-XXXX"
+                mono
+                error={
+                  backupForm.formState.touchedFields.backupCode || backupForm.formState.isSubmitted
+                    ? backupForm.formState.errors.backupCode?.message
+                    : undefined
+                }
+              />
+            )}
+          />
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
+  intro: { gap: 4 },
+  errorBanner: {
+    backgroundColor: BW.dangerSurface,
+    borderWidth: 1,
+    borderColor: BW.danger,
+    borderRadius: 10,
+    padding: 12,
+  },
+  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
+});
