@@ -9,6 +9,7 @@ import {
   saveServerUrl,
   saveTokens,
 } from "../lib/secure-storage";
+import { useSyncStore } from "./sync-store";
 
 export type AuthRoute =
   | "welcome"
@@ -202,6 +203,10 @@ export const useAuthStore = create<AppState>((set, get) => ({
               appearanceTheme: u.appearance_theme,
               route: u.biometric_enabled ? "biometric_lock" : "authenticated",
             });
+            void useSyncStore
+              .getState()
+              .hydrateSyncStatus()
+              .then(() => useSyncStore.getState().syncNow());
             return;
           }
         } catch {
@@ -437,6 +442,10 @@ export const useAuthStore = create<AppState>((set, get) => ({
         appearanceTheme: res.data.user.appearance_theme,
         route: "authenticated",
       });
+      void useSyncStore
+        .getState()
+        .hydrateSyncStatus()
+        .then(() => useSyncStore.getState().syncNow());
       return true;
     } catch {
       set({ apiError: "Network error — check server connection" });
@@ -475,6 +484,10 @@ export const useAuthStore = create<AppState>((set, get) => ({
         appearanceTheme: res.data.user.appearance_theme,
         route: "authenticated",
       });
+      void useSyncStore
+        .getState()
+        .hydrateSyncStatus()
+        .then(() => useSyncStore.getState().syncNow());
       return true;
     } catch {
       set({ apiError: "Network error — check server connection" });
