@@ -1,6 +1,14 @@
-import type { DatabaseSync } from "node:sqlite";
-import type { AppearanceTheme } from "@spine/types";
-import type { Pool } from "pg";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type {
+  AppearanceTheme,
+  SyncMutationInput,
+  SyncPullResponse,
+  SyncPushMutationResult,
+  SyncPushResponse,
+  SyncRecord,
+} from "@spine/types";
+import type { Pool, PoolClient } from "pg";
+import { SERVER_SYNC_REGISTRY, getServerSyncTableSpec, rowToSyncRecord } from "./sync-registry.js";
 
 export class OwnerAlreadyExistsError extends Error {
   constructor() {
@@ -138,6 +146,13 @@ export interface ServerDbAdapter {
   ): Promise<DbVerificationRecord | null>;
 
   deleteUser(userId: string): Promise<void>;
+
+  applySyncMutations(
+    userId: string,
+    mutations: SyncMutationInput[],
+    nowMs: number,
+  ): Promise<SyncPushResponse>;
+  pullSyncChanges(userId: string, afterSeq: number, limit: number): Promise<SyncPullResponse>;
 
   close(): Promise<void>;
 }
@@ -580,6 +595,294 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     });
   }
 
+  private nextSeqSqlite(userId: string): number {
+    this.db
+      .prepare(
+        `INSERT INTO sync_sequences (user_id, last_seq) VALUES (?, 1)
+         ON CONFLICT(user_id) DO UPDATE SET last_seq = sync_sequences.last_seq + 1`,
+      )
+      .run(userId);
+    const row = this.db
+      .prepare("SELECT last_seq FROM sync_sequences WHERE user_id = ?")
+      .get(userId) as { last_seq: number } | undefined;
+    return Number(row?.last_seq ?? 1);
+  }
+
+  private currentSeqSqlite(userId: string): number {
+    const row = this.db
+      .prepare("SELECT last_seq FROM sync_sequences WHERE user_id = ?")
+      .get(userId) as { last_seq: number } | undefined;
+    return Number(row?.last_seq ?? 0);
+  }
+
+  async applySyncMutations(
+    userId: string,
+    mutations: SyncMutationInput[],
+    nowMs: number,
+  ): Promise<SyncPushResponse> {
+    return this.withTx(() => {
+      const results: SyncPushMutationResult[] = [];
+      for (const mutation of mutations) {
+        const prev = this.db
+          .prepare(
+            "SELECT result_status, server_version, server_seq FROM processed_mutations WHERE user_id = ? AND mutation_id = ?",
+          )
+          .get(userId, mutation.mutation_id) as
+          | { result_status: string; server_version: number | null; server_seq: number | null }
+          | undefined;
+
+        if (prev) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "DUPLICATE",
+            server_version: prev.server_version ?? undefined,
+            server_seq: prev.server_seq ?? undefined,
+          });
+          continue;
+        }
+
+        const spec = getServerSyncTableSpec(mutation.entity_type);
+        if (!spec) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "REJECTED",
+            error: `Unsupported entity_type: ${mutation.entity_type}`,
+          });
+          continue;
+        }
+
+        const existing = this.db
+          .prepare(`SELECT * FROM ${spec.tableName} WHERE id = ? AND user_id = ?`)
+          .get(mutation.entity_id, userId) as Record<string, unknown> | undefined;
+
+        if (mutation.op === "UPSERT") {
+          const validated = spec.validatePayload(mutation.payload);
+          if (!validated.ok) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "REJECTED",
+              error: validated.error,
+            });
+            continue;
+          }
+
+          if (!existing) {
+            if (mutation.base_version !== 0) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "CONFLICT",
+                error: "Entity does not exist on server",
+              });
+              continue;
+            }
+            const nextSeq = this.nextSeqSqlite(userId);
+            const nextVersion = 1;
+            const cols = [
+              "id",
+              "user_id",
+              ...spec.domainColumns,
+              "created_at_ms",
+              "updated_at_ms",
+              "deleted_at_ms",
+              "version",
+              "server_seq",
+            ];
+            const placeholders = cols.map(() => "?").join(", ");
+            const values: SQLInputValue[] = [
+              mutation.entity_id,
+              userId,
+              ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+              mutation.created_at_ms,
+              nowMs,
+              null,
+              nextVersion,
+              nextSeq,
+            ];
+            this.db
+              .prepare(
+                `INSERT INTO ${spec.tableName} (${cols.join(", ")}) VALUES (${placeholders})`,
+              )
+              .run(...values);
+            this.db
+              .prepare(
+                `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+                 VALUES (?, ?, ?, ?, 'APPLIED', ?, ?, ?)`,
+              )
+              .run(
+                userId,
+                mutation.mutation_id,
+                mutation.entity_type,
+                mutation.entity_id,
+                nextVersion,
+                nextSeq,
+                nowMs,
+              );
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "APPLIED",
+              server_version: nextVersion,
+              server_seq: nextSeq,
+            });
+            continue;
+          }
+
+          const currentVersion = Number(existing.version);
+          if (mutation.base_version !== currentVersion) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "CONFLICT",
+              server_version: currentVersion,
+              server_seq: Number(existing.server_seq),
+              server_record: rowToSyncRecord(spec, existing),
+            });
+            continue;
+          }
+
+          const nextSeq = this.nextSeqSqlite(userId);
+          const nextVersion = currentVersion + 1;
+          const setClauses = [
+            ...spec.domainColumns.map((col) => `${col} = ?`),
+            "updated_at_ms = ?",
+            "deleted_at_ms = NULL",
+            "version = ?",
+            "server_seq = ?",
+          ].join(", ");
+          const values: SQLInputValue[] = [
+            ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+            nowMs,
+            nextVersion,
+            nextSeq,
+            mutation.entity_id,
+            userId,
+          ];
+          this.db
+            .prepare(`UPDATE ${spec.tableName} SET ${setClauses} WHERE id = ? AND user_id = ?`)
+            .run(...values);
+          this.db
+            .prepare(
+              `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+               VALUES (?, ?, ?, ?, 'APPLIED', ?, ?, ?)`,
+            )
+            .run(
+              userId,
+              mutation.mutation_id,
+              mutation.entity_type,
+              mutation.entity_id,
+              nextVersion,
+              nextSeq,
+              nowMs,
+            );
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "APPLIED",
+            server_version: nextVersion,
+            server_seq: nextSeq,
+          });
+          continue;
+        }
+
+        // DELETE
+        if (!existing) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: mutation.base_version > 0 ? "CONFLICT" : "REJECTED",
+            error: "Entity does not exist on server",
+          });
+          continue;
+        }
+
+        const currentVersion = Number(existing.version);
+        if (mutation.base_version !== currentVersion) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "CONFLICT",
+            server_version: currentVersion,
+            server_seq: Number(existing.server_seq),
+            server_record: rowToSyncRecord(spec, existing),
+          });
+          continue;
+        }
+
+        const nextSeq = this.nextSeqSqlite(userId);
+        const nextVersion = currentVersion + 1;
+        this.db
+          .prepare(
+            `UPDATE ${spec.tableName} SET deleted_at_ms = ?, updated_at_ms = ?, version = ?, server_seq = ? WHERE id = ? AND user_id = ?`,
+          )
+          .run(nowMs, nowMs, nextVersion, nextSeq, mutation.entity_id, userId);
+        this.db
+          .prepare(
+            `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+             VALUES (?, ?, ?, ?, 'APPLIED', ?, ?, ?)`,
+          )
+          .run(
+            userId,
+            mutation.mutation_id,
+            mutation.entity_type,
+            mutation.entity_id,
+            nextVersion,
+            nextSeq,
+            nowMs,
+          );
+        results.push({
+          mutation_id: mutation.mutation_id,
+          entity_type: mutation.entity_type,
+          entity_id: mutation.entity_id,
+          status: "APPLIED",
+          server_version: nextVersion,
+          server_seq: nextSeq,
+        });
+      }
+
+      return {
+        results,
+        latest_seq: this.currentSeqSqlite(userId),
+      };
+    });
+  }
+
+  async pullSyncChanges(
+    userId: string,
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncPullResponse> {
+    const fetchLimit = limit + 1;
+    const allRecords: SyncRecord[] = [];
+    for (const spec of SERVER_SYNC_REGISTRY.values()) {
+      const rows = this.db
+        .prepare(
+          `SELECT * FROM ${spec.tableName} WHERE user_id = ? AND server_seq > ? ORDER BY server_seq ASC LIMIT ?`,
+        )
+        .all(userId, afterSeq, fetchLimit) as Record<string, unknown>[];
+      for (const row of rows) {
+        allRecords.push(rowToSyncRecord(spec, row));
+      }
+    }
+    allRecords.sort((a, b) => a.server_seq - b.server_seq);
+    const hasMore = allRecords.length > limit;
+    const records = allRecords.slice(0, limit);
+    const nextSeq = records.length > 0 ? records[records.length - 1]!.server_seq : afterSeq;
+    return { records, next_seq: nextSeq, has_more: hasMore };
+  }
+
   async close(): Promise<void> {
     this.db.close();
   }
@@ -982,6 +1285,298 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     } finally {
       client.release();
     }
+  }
+
+  private async nextSeqPg(client: PoolClient, userId: string): Promise<number> {
+    const res = await client.query(
+      `INSERT INTO sync_sequences (user_id, last_seq) VALUES ($1, 1)
+       ON CONFLICT(user_id) DO UPDATE SET last_seq = sync_sequences.last_seq + 1
+       RETURNING last_seq`,
+      [userId],
+    );
+    return Number((res.rows[0] as { last_seq: string | number }).last_seq);
+  }
+
+  private async currentSeqPg(client: PoolClient, userId: string): Promise<number> {
+    const res = await client.query("SELECT last_seq FROM sync_sequences WHERE user_id = $1", [
+      userId,
+    ]);
+    const row = res.rows[0] as { last_seq: string | number } | undefined;
+    return row ? Number(row.last_seq) : 0;
+  }
+
+  async applySyncMutations(
+    userId: string,
+    mutations: SyncMutationInput[],
+    nowMs: number,
+  ): Promise<SyncPushResponse> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const results: SyncPushMutationResult[] = [];
+
+      for (const mutation of mutations) {
+        const prevRes = await client.query(
+          "SELECT result_status, server_version, server_seq FROM processed_mutations WHERE user_id = $1 AND mutation_id = $2",
+          [userId, mutation.mutation_id],
+        );
+        const prev = prevRes.rows[0] as
+          | { server_version: number | null; server_seq: string | number | null }
+          | undefined;
+
+        if (prev) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "DUPLICATE",
+            server_version: prev.server_version ?? undefined,
+            server_seq: prev.server_seq === null ? undefined : Number(prev.server_seq),
+          });
+          continue;
+        }
+
+        const spec = getServerSyncTableSpec(mutation.entity_type);
+        if (!spec) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "REJECTED",
+            error: `Unsupported entity_type: ${mutation.entity_type}`,
+          });
+          continue;
+        }
+
+        const existingRes = await client.query(
+          `SELECT * FROM ${spec.tableName} WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+          [mutation.entity_id, userId],
+        );
+        const existing = existingRes.rows[0] as Record<string, unknown> | undefined;
+
+        if (mutation.op === "UPSERT") {
+          const validated = spec.validatePayload(mutation.payload);
+          if (!validated.ok) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "REJECTED",
+              error: validated.error,
+            });
+            continue;
+          }
+
+          if (!existing) {
+            if (mutation.base_version !== 0) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "CONFLICT",
+                error: "Entity does not exist on server",
+              });
+              continue;
+            }
+            const nextSeq = await this.nextSeqPg(client, userId);
+            const nextVersion = 1;
+            const cols = [
+              "id",
+              "user_id",
+              ...spec.domainColumns,
+              "created_at_ms",
+              "updated_at_ms",
+              "deleted_at_ms",
+              "version",
+              "server_seq",
+            ];
+            const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(", ");
+            const values = [
+              mutation.entity_id,
+              userId,
+              ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+              mutation.created_at_ms,
+              nowMs,
+              null,
+              nextVersion,
+              nextSeq,
+            ];
+            await client.query(
+              `INSERT INTO ${spec.tableName} (${cols.join(", ")}) VALUES (${placeholders})`,
+              values,
+            );
+            await client.query(
+              `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+               VALUES ($1, $2, $3, $4, 'APPLIED', $5, $6, $7)`,
+              [
+                userId,
+                mutation.mutation_id,
+                mutation.entity_type,
+                mutation.entity_id,
+                nextVersion,
+                nextSeq,
+                nowMs,
+              ],
+            );
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "APPLIED",
+              server_version: nextVersion,
+              server_seq: nextSeq,
+            });
+            continue;
+          }
+
+          const currentVersion = Number(existing.version);
+          if (mutation.base_version !== currentVersion) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "CONFLICT",
+              server_version: currentVersion,
+              server_seq: Number(existing.server_seq),
+              server_record: rowToSyncRecord(spec, existing),
+            });
+            continue;
+          }
+
+          const nextSeq = await this.nextSeqPg(client, userId);
+          const nextVersion = currentVersion + 1;
+          const setClauses = [
+            ...spec.domainColumns.map((col, idx) => `${col} = $${idx + 1}`),
+            `updated_at_ms = $${spec.domainColumns.length + 1}`,
+            "deleted_at_ms = NULL",
+            `version = $${spec.domainColumns.length + 2}`,
+            `server_seq = $${spec.domainColumns.length + 3}`,
+          ].join(", ");
+          const idParam = `$${spec.domainColumns.length + 4}`;
+          const userParam = `$${spec.domainColumns.length + 5}`;
+          const values = [
+            ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+            nowMs,
+            nextVersion,
+            nextSeq,
+            mutation.entity_id,
+            userId,
+          ];
+          await client.query(
+            `UPDATE ${spec.tableName} SET ${setClauses} WHERE id = ${idParam} AND user_id = ${userParam}`,
+            values,
+          );
+          await client.query(
+            `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+             VALUES ($1, $2, $3, $4, 'APPLIED', $5, $6, $7)`,
+            [
+              userId,
+              mutation.mutation_id,
+              mutation.entity_type,
+              mutation.entity_id,
+              nextVersion,
+              nextSeq,
+              nowMs,
+            ],
+          );
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "APPLIED",
+            server_version: nextVersion,
+            server_seq: nextSeq,
+          });
+          continue;
+        }
+
+        // DELETE
+        if (!existing) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: mutation.base_version > 0 ? "CONFLICT" : "REJECTED",
+            error: "Entity does not exist on server",
+          });
+          continue;
+        }
+
+        const currentVersion = Number(existing.version);
+        if (mutation.base_version !== currentVersion) {
+          results.push({
+            mutation_id: mutation.mutation_id,
+            entity_type: mutation.entity_type,
+            entity_id: mutation.entity_id,
+            status: "CONFLICT",
+            server_version: currentVersion,
+            server_seq: Number(existing.server_seq),
+            server_record: rowToSyncRecord(spec, existing),
+          });
+          continue;
+        }
+
+        const nextSeq = await this.nextSeqPg(client, userId);
+        const nextVersion = currentVersion + 1;
+        await client.query(
+          `UPDATE ${spec.tableName} SET deleted_at_ms = $1, updated_at_ms = $2, version = $3, server_seq = $4 WHERE id = $5 AND user_id = $6`,
+          [nowMs, nowMs, nextVersion, nextSeq, mutation.entity_id, userId],
+        );
+        await client.query(
+          `INSERT INTO processed_mutations (user_id, mutation_id, entity_type, entity_id, result_status, server_version, server_seq, processed_at_ms)
+           VALUES ($1, $2, $3, $4, 'APPLIED', $5, $6, $7)`,
+          [
+            userId,
+            mutation.mutation_id,
+            mutation.entity_type,
+            mutation.entity_id,
+            nextVersion,
+            nextSeq,
+            nowMs,
+          ],
+        );
+        results.push({
+          mutation_id: mutation.mutation_id,
+          entity_type: mutation.entity_type,
+          entity_id: mutation.entity_id,
+          status: "APPLIED",
+          server_version: nextVersion,
+          server_seq: nextSeq,
+        });
+      }
+
+      const latestSeq = await this.currentSeqPg(client, userId);
+      await client.query("COMMIT");
+      return { results, latest_seq: latestSeq };
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async pullSyncChanges(
+    userId: string,
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncPullResponse> {
+    const fetchLimit = limit + 1;
+    const allRecords: SyncRecord[] = [];
+    for (const spec of SERVER_SYNC_REGISTRY.values()) {
+      const res = await this.pool.query(
+        `SELECT * FROM ${spec.tableName} WHERE user_id = $1 AND server_seq > $2 ORDER BY server_seq ASC LIMIT $3`,
+        [userId, afterSeq, fetchLimit],
+      );
+      for (const row of res.rows as Record<string, unknown>[]) {
+        allRecords.push(rowToSyncRecord(spec, row));
+      }
+    }
+    allRecords.sort((a, b) => a.server_seq - b.server_seq);
+    const hasMore = allRecords.length > limit;
+    const records = allRecords.slice(0, limit);
+    const nextSeq = records.length > 0 ? records[records.length - 1]!.server_seq : afterSeq;
+    return { records, next_seq: nextSeq, has_more: hasMore };
   }
 
   async close(): Promise<void> {

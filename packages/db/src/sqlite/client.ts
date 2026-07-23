@@ -88,15 +88,57 @@ CREATE TABLE IF NOT EXISTS verifications (
 CREATE INDEX IF NOT EXISTS idx_verifications_identifier ON verifications(identifier);
 `;
 
-export function runSqliteMigrations(db: DatabaseSync): void {
-  db.exec(SQLITE_MIGRATION_001);
-  const existing = db
-    .prepare("SELECT 1 FROM _spine_migrations WHERE name = ?")
-    .get("001_auth_settings");
+const SQLITE_MIGRATION_002 = `
+CREATE TABLE IF NOT EXISTS sync_sequences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_seq INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS processed_mutations (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mutation_id TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  result_status TEXT NOT NULL,
+  server_version INTEGER,
+  server_seq INTEGER,
+  processed_at_ms INTEGER NOT NULL,
+  PRIMARY KEY (user_id, mutation_id)
+);
+
+CREATE TABLE IF NOT EXISTS universal_inbox_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content_type TEXT NOT NULL,
+  raw_text TEXT,
+  url TEXT,
+  media_ref TEXT,
+  triaged_to_type TEXT,
+  triaged_to_id TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_universal_inbox_items_user_seq
+  ON universal_inbox_items(user_id, server_seq);
+`;
+
+function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void {
+  db.exec(sql);
+  const existing = db.prepare("SELECT 1 FROM _spine_migrations WHERE name = ?").get(name);
   if (!existing) {
     db.prepare("INSERT INTO _spine_migrations (name, applied_at_ms) VALUES (?, ?)").run(
-      "001_auth_settings",
+      name,
       Date.now(),
     );
   }
+}
+
+export function runSqliteMigrations(db: DatabaseSync): void {
+  applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
+  applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
 }
