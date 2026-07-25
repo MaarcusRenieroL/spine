@@ -45,6 +45,12 @@
 2. **Push (`POST /api/v1/sync/push`):** Client sends batched outbox mutations. Server checks `processed_mutations(mutation_id)` for idempotency, validates `base_version == current_version` (or applies deterministic field merge), increments `version`, and assigns a monotonic `server_seq`.
 3. **Pull (`GET /api/v1/sync/pull?after_seq=N`):** Server returns all rows with `server_seq > N` (including tombstones `deleted_at_ms != null`). Client upserts into SQLite and advances `last_pulled_seq`.
 
-## 5. Token-Efficient Verification Policy
+## 5. Data Views, Search, Sort & Filter Standard (`tablecn`)
+- Every record list and table across Spine (Web, Desktop, and Mobile) must support advanced searching, multi-facet filtering, and sorting modeled on **tablecn.com**:
+  - **Web / Desktop:** Full `tablecn`-style data table with instant search, faceted multi-select filter popovers, column sort toggles, removable active filter chips, and clear-all reset.
+  - **Mobile:** Thumb-friendly **`DataToolbar`** pattern — a compact single-line search bar paired with **Filter** (with active count badge) and **Sort** controls, horizontal removable active filter chips, and a Filter & Sort bottom-sheet modal (never cramped multi-column tables on small screens).
+  - **Backend / Local Store:** Powered by SQLite `FTS5` for search and deterministic multi-facet + sort queries in `@spine/core` services.
+
+## 6. Token-Efficient Verification Policy
 - Implement each module completely before running full unit/integration test suites, linters, and browser/app UI tests.
 - Keep agent logs concise—report changed files, pass/fail summaries, and actionable errors without line-by-line step chatter.

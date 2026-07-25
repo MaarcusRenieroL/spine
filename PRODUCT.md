@@ -32,3 +32,4 @@ Daily mobile and desktop check-ins, offline-capable capture & triage, Indian per
 - Local-first and offline-capable across every module.
 - Zero-knowledge privacy for Vault and encrypted journal entries.
 - Clear scanability, keyboard/thumb ergonomics, and honest state feedback.
+- Advanced `tablecn`-style search, sorting, and multi-facet filtering across all record views (full data tables on Web/Desktop; `DataToolbar` + bottom-sheet facets + removable chips on Mobile).
