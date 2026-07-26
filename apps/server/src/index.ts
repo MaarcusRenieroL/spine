@@ -14,6 +14,7 @@ import { cors } from "hono/cors";
 import { type ServerConfig, loadServerConfig } from "./config.js";
 import { createAuthRoutes } from "./modules/auth/routes.js";
 import { createSettingsRoutes } from "./modules/settings/routes.js";
+import { createSyncRoutes } from "./modules/sync/routes.js";
 
 export * from "./config.js";
 
@@ -58,6 +59,7 @@ export function createApp(options: CreateAppOptions = {}): Hono {
 
   app.route("/api/v1/auth", createAuthRoutes(db, config));
   app.route("/api/v1/settings", createSettingsRoutes(db, config));
+  app.route("/api/v1/sync", createSyncRoutes(db, config));
 
   return app;
 }
