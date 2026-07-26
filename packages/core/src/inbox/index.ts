@@ -8,6 +8,18 @@ import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 import { uuidv7 } from "../utils/index.js";
 
 export type InboxFilterStatus = UniversalInboxStatus | "ALL";
+export type InboxSortField = "updated_at_ms" | "created_at_ms";
+export type SortDirection = "asc" | "desc";
+
+export interface InboxListOptions {
+  status?: InboxFilterStatus;
+  statuses?: UniversalInboxStatus[];
+  contentTypes?: UniversalInboxContentType[];
+  query?: string;
+  sortBy?: InboxSortField;
+  sortDir?: SortDirection;
+  limit?: number;
+}
 
 export type InboxTriageTarget = "task" | "note" | "ledger_entry" | "job_app" | "calendar_event";
 
@@ -125,10 +137,12 @@ export class InboxService {
     return toInboxRecord(entity);
   }
 
-  async list(
-    options: { status?: InboxFilterStatus; query?: string; limit?: number } = {},
-  ): Promise<UniversalInboxItemRecord[]> {
+  async list(options: InboxListOptions = {}): Promise<UniversalInboxItemRecord[]> {
     const status = options.status ?? "PENDING";
+    const statuses = options.statuses;
+    const contentTypes = options.contentTypes;
+    const sortBy: InboxSortField = options.sortBy ?? "updated_at_ms";
+    const sortDir: SortDirection = options.sortDir ?? "desc";
     const limit = options.limit ?? 200;
     const trimmedQuery = options.query?.trim();
 
@@ -149,10 +163,24 @@ export class InboxService {
       records = all.map(toInboxRecord);
     }
 
-    if (status === "ALL") {
-      return records;
+    if (statuses && statuses.length > 0) {
+      const allowed = new Set(statuses);
+      records = records.filter((item) => allowed.has(item.status));
+    } else if (status !== "ALL") {
+      records = records.filter((item) => item.status === status);
     }
-    return records.filter((item) => item.status === status);
+
+    if (contentTypes && contentTypes.length > 0) {
+      const allowedTypes = new Set(contentTypes);
+      records = records.filter((item) => allowedTypes.has(item.content_type));
+    }
+
+    records.sort((a, b) => {
+      const diff = a[sortBy] - b[sortBy];
+      return sortDir === "asc" ? diff : -diff;
+    });
+
+    return records;
   }
 
   async triage(
