@@ -16,6 +16,9 @@ import type {
   SignInResponse,
   SignUpEmailRequest,
   SignUpEmailResponse,
+  SyncPullResponse,
+  SyncPushRequest,
+  SyncPushResponse,
   TotpConfirmRequest,
   TotpVerifyRequest,
   UpdateSettingsRequest,
@@ -251,6 +254,23 @@ export class SpineApiClient {
     return this.request<{ user: AuthUser }>("/api/v1/settings", {
       method: "PATCH",
       body: JSON.stringify(payload),
+    });
+  }
+
+  syncPush(payload: SyncPushRequest) {
+    return this.request<SyncPushResponse>("/api/v1/sync/push", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  syncPull(params: { after_seq?: number; limit?: number } = {}) {
+    const query = new URLSearchParams();
+    if (params.after_seq !== undefined) query.set("after_seq", String(params.after_seq));
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    const suffix = query.toString();
+    return this.request<SyncPullResponse>(`/api/v1/sync/pull${suffix ? `?${suffix}` : ""}`, {
+      method: "GET",
     });
   }
 }
