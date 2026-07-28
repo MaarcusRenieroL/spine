@@ -1,27 +1,39 @@
 import {
   type CaptureInboxInput,
   type InboxCounts,
-  type InboxFilterStatus,
   InboxService,
+  type InboxSortField,
   type InboxTriageTarget,
+  type SortDirection,
 } from "@spine/core";
-import type { UniversalInboxItemRecord } from "@spine/types";
+import type {
+  UniversalInboxContentType,
+  UniversalInboxItemRecord,
+  UniversalInboxStatus,
+} from "@spine/types";
 import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
+import { toggleFacetValue } from "../lib/table-filter";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
 
 interface InboxState {
   items: UniversalInboxItemRecord[];
   counts: InboxCounts;
-  filter: InboxFilterStatus;
+  statuses: UniversalInboxStatus[];
+  contentTypes: UniversalInboxContentType[];
+  sortBy: InboxSortField;
+  sortDir: SortDirection;
   searchQuery: string;
   loading: boolean;
   saving: boolean;
   error: string | null;
 
   loadInbox: () => Promise<void>;
-  setFilter: (filter: InboxFilterStatus) => Promise<void>;
+  toggleStatus: (status: UniversalInboxStatus) => Promise<void>;
+  toggleContentType: (contentType: UniversalInboxContentType) => Promise<void>;
+  setSort: (sortBy: InboxSortField, sortDir: SortDirection) => Promise<void>;
   setSearchQuery: (query: string) => Promise<void>;
+  resetFilters: () => Promise<void>;
   captureItem: (input: CaptureInboxInput) => Promise<UniversalInboxItemRecord | null>;
   triageItem: (id: string, targetType: InboxTriageTarget) => Promise<void>;
   archiveItem: (id: string) => Promise<void>;
@@ -43,7 +55,10 @@ function triggerBackgroundSync() {
 export const useInboxStore = create<InboxState>((set, get) => ({
   items: [],
   counts: EMPTY_COUNTS,
-  filter: "PENDING",
+  statuses: ["PENDING"],
+  contentTypes: [],
+  sortBy: "updated_at_ms",
+  sortDir: "desc",
   searchQuery: "",
   loading: false,
   saving: false,
@@ -56,9 +71,16 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     try {
       const db = await getLocalDb();
       const service = new InboxService(db);
-      const { filter, searchQuery } = get();
+      const { statuses, contentTypes, sortBy, sortDir, searchQuery } = get();
       const [items, counts] = await Promise.all([
-        service.list({ status: filter, query: searchQuery }),
+        service.list({
+          status: statuses.length === 0 ? "ALL" : undefined,
+          statuses: statuses.length > 0 ? statuses : undefined,
+          contentTypes: contentTypes.length > 0 ? contentTypes : undefined,
+          query: searchQuery,
+          sortBy,
+          sortDir,
+        }),
         service.getCounts(),
       ]);
       set({ items, counts, loading: false });
@@ -70,13 +92,34 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     }
   },
 
-  setFilter: async (filter) => {
-    set({ filter });
+  toggleStatus: async (status) => {
+    set({ statuses: toggleFacetValue(get().statuses, status) });
+    await get().loadInbox();
+  },
+
+  toggleContentType: async (contentType) => {
+    set({ contentTypes: toggleFacetValue(get().contentTypes, contentType) });
+    await get().loadInbox();
+  },
+
+  setSort: async (sortBy, sortDir) => {
+    set({ sortBy, sortDir });
     await get().loadInbox();
   },
 
   setSearchQuery: async (searchQuery) => {
     set({ searchQuery });
+    await get().loadInbox();
+  },
+
+  resetFilters: async () => {
+    set({
+      statuses: ["PENDING"],
+      contentTypes: [],
+      sortBy: "updated_at_ms",
+      sortDir: "desc",
+      searchQuery: "",
+    });
     await get().loadInbox();
   },
 

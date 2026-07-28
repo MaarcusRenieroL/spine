@@ -78,7 +78,7 @@ export interface ModuleCatalogEntry {
   id: string;
   name: string;
   description: string;
-  phase: string;
+  implemented: boolean;
 }
 
 export const MODULE_CATALOG: Record<string, ModuleCatalogEntry> = {
@@ -86,90 +86,90 @@ export const MODULE_CATALOG: Record<string, ModuleCatalogEntry> = {
     id: "today",
     name: "Today & Inbox",
     description: "Daily command center & quick capture",
-    phase: "SPINE-0.1.4",
+    implemented: true,
   },
   automations: {
     id: "automations",
     name: "Automations & Alerts",
     description: "Offline rules & blocking action gates",
-    phase: "SPINE-0.1.5",
+    implemented: false,
   },
   vault: {
     id: "vault",
     name: "Vault",
     description: "Passwords, TOTP, passkeys & documents",
-    phase: "SPINE-0.2.x",
+    implemented: false,
   },
   finance: {
     id: "finance",
     name: "Finance (INR)",
     description: "Double-entry ledger, budgets, cards & EMIs",
-    phase: "SPINE-0.3.x",
+    implemented: false,
   },
   tasks: {
     id: "tasks",
     name: "Tasks & Projects",
     description: "Checklists, Kanban, and dependencies",
-    phase: "SPINE-0.4.x",
+    implemented: false,
   },
   calendar: {
     id: "calendar",
     name: "Calendar",
     description: "Standalone time-blocking & events",
-    phase: "SPINE-0.4.x",
+    implemented: false,
   },
   goals: {
     id: "goals",
     name: "Goals & Milestones",
     description: "Quarterly targets & cross-module progress",
-    phase: "SPINE-0.4.x",
+    implemented: false,
   },
   habits: {
     id: "habits",
     name: "Habits & Reset Arcs",
     description: "Daily quests, streaks & heatmaps",
-    phase: "SPINE-0.5.x",
+    implemented: false,
   },
   focus: {
     id: "focus",
     name: "Focus & App Blocker",
     description: "Deep-work timer, allowlist & limits",
-    phase: "SPINE-0.5.x",
+    implemented: false,
   },
   knowledge: {
     id: "knowledge",
     name: "Knowledge Base & Journal",
     description: "Notes, wiki-links, bookmarks & daily log",
-    phase: "SPINE-0.6.x",
+    implemented: false,
   },
   health: {
     id: "health",
     name: "Health & Fitness",
     description: "Workouts, nutrition, hydration & sleep",
-    phase: "SPINE-0.7.x",
+    implemented: false,
   },
   jobs: {
     id: "jobs",
     name: "Job Tracker",
     description: "Application pipeline & interview notes",
-    phase: "SPINE-0.8.x",
+    implemented: false,
   },
   email: {
     id: "email",
     name: "Email Follow-Ups",
     description: "Reply tracking & outreach reminders",
-    phase: "SPINE-0.8.x",
+    implemented: false,
   },
   contacts: {
     id: "contacts",
     name: "Personal CRM",
     description: "People directory & interaction logs",
-    phase: "SPINE-0.8.x",
+    implemented: false,
   },
   reviews: {
     id: "reviews",
     name: "Reviews & Analytics",
     description: "Weekly, monthly & yearly scorecards",
-    phase: "SPINE-0.8.x",
+    implemented: false,
   },
 };
