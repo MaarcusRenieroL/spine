@@ -56,6 +56,8 @@ describe("@spine/mobile inbox schemas", () => {
   it("exports triage targets and module catalog metadata", () => {
     expect(TRIAGE_TARGETS.length).toBeGreaterThanOrEqual(5);
     expect(MODULE_CATALOG.today?.name).toBe("Today & Inbox");
+    expect(MODULE_CATALOG.today?.implemented).toBe(true);
     expect(MODULE_CATALOG.vault?.id).toBe("vault");
+    expect(MODULE_CATALOG.vault?.implemented).toBe(false);
   });
 });
