@@ -1,5 +1,7 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { FadeSlideIn } from "../components/motion";
 import { ListGroup, ListRow, Screen, SectionLabel } from "../components/primitives";
 import { Button, Card, Text } from "../components/ui";
 import { MODULE_CATALOG } from "../schemas/inbox-schemas";
@@ -25,9 +27,12 @@ export function AuthenticatedShell() {
   const tabTitle =
     activeTab === "today" ? "Today" : activeTab === "inbox" ? "Universal Inbox" : "Modules";
 
-  const activeModuleEntries = enabledModules
+  const selectedEntries = enabledModules
     .map((id) => MODULE_CATALOG[id])
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+
+  const enabledReady = selectedEntries.filter((m) => m.implemented);
+  const upcomingModules = selectedEntries.filter((m) => !m.implemented);
 
   return (
     <Screen
@@ -67,42 +72,70 @@ export function AuthenticatedShell() {
           </View>
           <Text variant="subtitle">{tabTitle}</Text>
         </View>
-        <Button label="Settings" variant="outline" size="sm" onPress={() => setRoute("settings")} />
+        <Pressable
+          onPress={() => setRoute("settings")}
+          accessibilityLabel="Settings"
+          hitSlop={8}
+          style={({ pressed }) => [styles.settingsIconBtn, pressed && styles.pressed]}
+        >
+          <Ionicons name="settings-outline" size={20} color={BW.fg} />
+        </Pressable>
       </View>
 
-      {activeTab === "today" ? <TodayView onOpenInbox={() => setActiveTab("inbox")} /> : null}
-      {activeTab === "inbox" ? <InboxView /> : null}
-      {activeTab === "modules" ? (
-        <View style={styles.modulesContainer}>
-          <SectionLabel label={`${activeModuleEntries.length} Enabled Modules`} />
-          {activeModuleEntries.length === 0 ? (
-            <Card>
-              <Text variant="muted">No modules enabled.</Text>
-            </Card>
-          ) : (
-            <ListGroup>
-              {activeModuleEntries.map((mod, idx) => (
-                <ListRow
-                  key={mod.id}
-                  label={mod.name}
-                  subtitle={mod.description}
-                  value={mod.phase}
-                  mono
-                  isLast={idx === activeModuleEntries.length - 1}
-                />
-              ))}
-            </ListGroup>
-          )}
-          <Button
-            label="Customize Modules"
-            variant="outline"
-            onPress={() => {
-              setReturnRouteAfterModules("authenticated");
-              setRoute("module_onboarding");
-            }}
-          />
-        </View>
-      ) : null}
+      <FadeSlideIn key={activeTab} offsetY={6} duration={180}>
+        {activeTab === "today" ? <TodayView onOpenInbox={() => setActiveTab("inbox")} /> : null}
+        {activeTab === "inbox" ? <InboxView /> : null}
+        {activeTab === "modules" ? (
+          <View style={styles.modulesContainer}>
+            <SectionLabel label="Enabled" />
+            {enabledReady.length === 0 ? (
+              <Card>
+                <Text variant="muted">No implemented modules enabled.</Text>
+              </Card>
+            ) : (
+              <ListGroup>
+                {enabledReady.map((mod, idx) => (
+                  <ListRow
+                    key={mod.id}
+                    label={mod.name}
+                    subtitle={mod.description}
+                    value="Enabled"
+                    chevron
+                    isLast={idx === enabledReady.length - 1}
+                    onPress={() => setActiveTab("today")}
+                  />
+                ))}
+              </ListGroup>
+            )}
+
+            {upcomingModules.length > 0 ? (
+              <>
+                <SectionLabel label="Upcoming" />
+                <ListGroup>
+                  {upcomingModules.map((mod, idx) => (
+                    <ListRow
+                      key={mod.id}
+                      label={mod.name}
+                      subtitle={mod.description}
+                      value="Upcoming"
+                      isLast={idx === upcomingModules.length - 1}
+                    />
+                  ))}
+                </ListGroup>
+              </>
+            ) : null}
+
+            <Button
+              label="Customize Modules"
+              variant="outline"
+              onPress={() => {
+                setReturnRouteAfterModules("authenticated");
+                setRoute("module_onboarding");
+              }}
+            />
+          </View>
+        ) : null}
+      </FadeSlideIn>
     </Screen>
   );
 }
@@ -124,6 +157,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   logoText: { color: BW.invertedFg, fontSize: 14, fontWeight: "800" },
+  settingsIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BW.border,
+    backgroundColor: BW.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressed: { opacity: 0.7 },
   modulesContainer: { gap: 14 },
   tabBar: {
     flexDirection: "row",

@@ -7,9 +7,9 @@ export function animateLayout() {
 
 export function FadeSlideIn({
   children,
-  offsetY = 12,
+  offsetY = 8,
   delay = 0,
-  duration = 240,
+  duration = 200,
   style,
 }: {
   children: ReactNode;
@@ -42,6 +42,44 @@ export function FadeSlideIn({
 
   return (
     <Animated.View style={[{ opacity, transform: [{ translateY }] }, style]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+export function PageTransition({
+  children,
+  offsetX = 10,
+  duration = 200,
+  style,
+}: {
+  children: ReactNode;
+  offsetX?: number;
+  duration?: number;
+  style?: ViewStyle;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateX = useRef(new Animated.Value(offsetX)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateX, {
+        toValue: 0,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [opacity, translateX, duration]);
+
+  return (
+    <Animated.View style={[{ opacity, transform: [{ translateX }] }, style]}>
       {children}
     </Animated.View>
   );

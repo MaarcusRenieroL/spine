@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
-import { MODULE_CATALOG } from "../schemas/inbox-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useSyncStore } from "../state/sync-store";
@@ -23,7 +22,7 @@ function formatTodayDate(date: Date): string {
 }
 
 export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
-  const { displayName, enabledModules, setRoute, setReturnRouteAfterModules } = useAuthStore();
+  const { displayName } = useAuthStore();
   const { counts, saving, captureItem } = useInboxStore();
   const { status: syncStatus, pendingCount, syncNow } = useSyncStore();
 
@@ -55,11 +54,6 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
           ? `${pendingCount} pending`
           : "Synced";
 
-  const activeModuleEntries = enabledModules
-    .filter((id) => id !== "today")
-    .map((id) => MODULE_CATALOG[id])
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
@@ -74,11 +68,11 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
         </Pressable>
       </View>
 
-      <Card>
+      <Card style={styles.captureCard}>
         <View style={styles.captureHeader}>
           <Text variant="subtitle">Quick Capture</Text>
           <Pressable onPress={onOpenInbox} hitSlop={8}>
-            <RNText style={styles.linkText}>Full Inbox</RNText>
+            <RNText style={styles.linkText}>Open Inbox</RNText>
           </Pressable>
         </View>
         <Input
@@ -87,14 +81,14 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
             setQuickText(text);
             if (quickError) setQuickError(null);
           }}
-          placeholder="Thought, URL, or reminder..."
+          placeholder="Capture a thought or link..."
           autoCapitalize="sentences"
           error={quickError ?? undefined}
           onSubmitEditing={() => void handleQuickCapture()}
           returnKeyType="done"
         />
         <Button
-          label={saving ? "Capturing..." : "+ Capture to Inbox"}
+          label={saving ? "Capturing..." : "+ Capture"}
           disabled={saving}
           onPress={() => void handleQuickCapture()}
         />
@@ -115,34 +109,6 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
           onPress={onOpenInbox}
         />
       </ListGroup>
-
-      <SectionLabel label="Active Modules" />
-      {activeModuleEntries.length === 0 ? (
-        <Card>
-          <Text variant="muted">No domain modules enabled yet.</Text>
-          <Button
-            label="Choose Modules"
-            variant="outline"
-            onPress={() => {
-              setReturnRouteAfterModules("authenticated");
-              setRoute("module_onboarding");
-            }}
-          />
-        </Card>
-      ) : (
-        <ListGroup>
-          {activeModuleEntries.map((mod, idx) => (
-            <ListRow
-              key={mod.id}
-              label={mod.name}
-              subtitle={mod.description}
-              value={mod.phase}
-              mono
-              isLast={idx === activeModuleEntries.length - 1}
-            />
-          ))}
-        </ListGroup>
-      )}
     </View>
   );
 }
@@ -156,6 +122,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerText: { flex: 1, gap: 2 },
+  captureCard: { gap: 10 },
   captureHeader: {
     flexDirection: "row",
     alignItems: "center",
