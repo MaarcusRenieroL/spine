@@ -20,3 +20,4 @@ export * from "./aead.js";
 export * from "./kdf.js";
 export * from "./recovery-key.js";
 export * from "./totp.js";
+export * from "./vault-keys.js";
