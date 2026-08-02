@@ -15,6 +15,7 @@ import {
 import { Button, Card, Input, Text } from "../components/ui";
 import { type PasswordConfirmValues, passwordConfirmSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
+import { useSyncStore } from "../state/sync-store";
 import { BW } from "../theme/bw";
 
 export function SettingsScreen() {
@@ -36,6 +37,13 @@ export function SettingsScreen() {
     deleteAccount,
     signOut,
   } = useAuthStore();
+  const {
+    status: syncStatus,
+    pendingCount,
+    lastSyncedAtMs,
+    lastError: syncError,
+    syncNow,
+  } = useSyncStore();
 
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(displayName);
@@ -89,6 +97,34 @@ export function SettingsScreen() {
           value={serverUrl}
           mono
           isLast
+        />
+      </ListGroup>
+
+      <SectionLabel label="Offline Sync" />
+      <ListGroup>
+        <ListRow
+          label="Sync Status"
+          subtitle={
+            syncError
+              ? syncError
+              : lastSyncedAtMs
+                ? `Last synced ${new Date(lastSyncedAtMs).toLocaleTimeString()}`
+                : "Not synced yet"
+          }
+          value={
+            syncStatus === "syncing"
+              ? "Syncing..."
+              : pendingCount > 0
+                ? `${pendingCount} pending`
+                : "Up to date"
+          }
+        />
+        <ListRow
+          label="Sync Now"
+          subtitle="Push local outbox & pull server updates"
+          chevron
+          isLast
+          onPress={() => void syncNow()}
         />
       </ListGroup>
 
