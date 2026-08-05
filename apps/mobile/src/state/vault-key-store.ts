@@ -1,0 +1,285 @@
+import { SpineApiClient } from "@spine/api-client";
+import {
+  ARGON2ID_DEV_PARAMS,
+  createVaultKeyBundle,
+  rewrapDekWithNewMasterPassword,
+  unwrapDekWithMasterPassword,
+  unwrapDekWithRecoveryKey,
+  zeroizeBytes,
+} from "@spine/crypto";
+import type { VaultKeyBundle } from "@spine/types";
+import { create } from "zustand";
+import { authenticateBiometric } from "../lib/biometrics";
+import { clearTokens, saveTokens } from "../lib/secure-storage";
+import {
+  clearBiometricVaultDek,
+  loadBiometricVaultDek,
+  saveBiometricVaultDek,
+} from "../lib/vault-dek-storage";
+import { useAuthStore } from "./auth-store";
+
+interface VaultKeyState {
+  configured: boolean;
+  unlocked: boolean;
+  bundle: VaultKeyBundle | null;
+  dek: Uint8Array | null;
+  biometricVaultEnabled: boolean;
+  pendingRecoveryWords: string[];
+  loading: boolean;
+  error: string | null;
+
+  clearError: () => void;
+  fetchVaultKeys: () => Promise<void>;
+  setupVaultMasterPassword: (masterPassword: string) => Promise<boolean>;
+  acknowledgeRecoveryKey: () => void;
+  unlockWithMasterPassword: (masterPassword: string) => Promise<boolean>;
+  unlockWithBiometrics: () => Promise<boolean>;
+  setBiometricVaultEnabled: (enabled: boolean) => Promise<void>;
+  changeMasterPassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  recoverWithRecoveryKey: (recoveryKey: string, newMasterPassword: string) => Promise<boolean>;
+  lockVault: () => void;
+  requireDek: () => Uint8Array;
+  resetVaultState: () => Promise<void>;
+}
+
+function makeVaultClient(): SpineApiClient {
+  const auth = useAuthStore.getState();
+  return new SpineApiClient({
+    baseUrl: auth.serverUrl.replace(/\/+$/, ""),
+    getAccessToken: () => useAuthStore.getState().tokens?.access_token ?? null,
+    getRefreshToken: () => useAuthStore.getState().tokens?.refresh_token ?? null,
+    onTokensUpdated: (tokens) => {
+      useAuthStore.setState({ tokens });
+      if (tokens) {
+        void saveTokens(tokens);
+      } else {
+        void clearTokens();
+      }
+    },
+  });
+}
+
+export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
+  configured: false,
+  unlocked: false,
+  bundle: null,
+  dek: null,
+  biometricVaultEnabled: false,
+  pendingRecoveryWords: [],
+  loading: false,
+  error: null,
+
+  clearError: () => set({ error: null }),
+
+  fetchVaultKeys: async () => {
+    const auth = useAuthStore.getState();
+    if (!auth.tokens?.access_token) return;
+    set({ loading: true, error: null });
+    try {
+      const res = await makeVaultClient().getVaultKeys();
+      if (!res.ok || !res.data) {
+        set({ loading: false, error: res.error ?? "Failed to load vault keys" });
+        return;
+      }
+      const cachedBiometric = await loadBiometricVaultDek();
+      set({
+        configured: res.data.configured,
+        bundle: res.data.bundle,
+        biometricVaultEnabled: Boolean(cachedBiometric),
+        loading: false,
+      });
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Failed to load vault keys",
+      });
+    }
+  },
+
+  setupVaultMasterPassword: async (masterPassword) => {
+    set({ loading: true, error: null });
+    try {
+      const { bundle, dek, recoveryKey } = createVaultKeyBundle({
+        masterPassword,
+        kdfParams: ARGON2ID_DEV_PARAMS,
+      });
+      const res = await makeVaultClient().saveVaultKeys({ bundle });
+      if (!res.ok || !res.data) {
+        zeroizeBytes(dek);
+        set({ loading: false, error: res.error ?? "Failed to save vault key bundle" });
+        return false;
+      }
+      set({
+        configured: true,
+        unlocked: true,
+        bundle: res.data.bundle,
+        dek,
+        pendingRecoveryWords: recoveryKey.split(" "),
+        loading: false,
+      });
+      return true;
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Failed to set up Vault Master Password",
+      });
+      return false;
+    }
+  },
+
+  acknowledgeRecoveryKey: () => set({ pendingRecoveryWords: [] }),
+
+  unlockWithMasterPassword: async (masterPassword) => {
+    const bundle = get().bundle;
+    if (!bundle) {
+      set({ error: "Vault Master Password is not configured yet" });
+      return false;
+    }
+    set({ loading: true, error: null });
+    try {
+      const dek = unwrapDekWithMasterPassword(bundle, masterPassword);
+      if (get().biometricVaultEnabled) {
+        await saveBiometricVaultDek(dek);
+      }
+      set({ dek, unlocked: true, loading: false });
+      return true;
+    } catch {
+      set({ loading: false, error: "Incorrect Vault Master Password" });
+      return false;
+    }
+  },
+
+  unlockWithBiometrics: async () => {
+    set({ loading: true, error: null });
+    try {
+      const ok = await authenticateBiometric("Unlock Spine Vault");
+      if (!ok) {
+        set({ loading: false, error: "Biometric verification cancelled" });
+        return false;
+      }
+      const dek = await loadBiometricVaultDek();
+      if (!dek) {
+        set({
+          loading: false,
+          biometricVaultEnabled: false,
+          error: "Unlock once with your Master Password to re-enable biometrics",
+        });
+        return false;
+      }
+      set({ dek, unlocked: true, loading: false });
+      return true;
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Biometric unlock failed",
+      });
+      return false;
+    }
+  },
+
+  setBiometricVaultEnabled: async (enabled) => {
+    if (enabled) {
+      const dek = get().dek;
+      if (!dek) {
+        set({ error: "Unlock your vault first to enable biometric unlock" });
+        return;
+      }
+      await saveBiometricVaultDek(dek);
+      set({ biometricVaultEnabled: true, error: null });
+    } else {
+      await clearBiometricVaultDek();
+      set({ biometricVaultEnabled: false, error: null });
+    }
+  },
+
+  changeMasterPassword: async (currentPassword, newPassword) => {
+    const bundle = get().bundle;
+    if (!bundle) return false;
+    set({ loading: true, error: null });
+    try {
+      const dek = unwrapDekWithMasterPassword(bundle, currentPassword);
+      const nextBundle = rewrapDekWithNewMasterPassword(
+        bundle,
+        dek,
+        newPassword,
+        ARGON2ID_DEV_PARAMS,
+      );
+      const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
+      if (!res.ok || !res.data) {
+        zeroizeBytes(dek);
+        set({ loading: false, error: res.error ?? "Failed to update Master Password" });
+        return false;
+      }
+      zeroizeBytes(get().dek);
+      if (get().biometricVaultEnabled) {
+        await saveBiometricVaultDek(dek);
+      }
+      set({ bundle: res.data.bundle, dek, unlocked: true, loading: false });
+      return true;
+    } catch {
+      set({ loading: false, error: "Current Vault Master Password is incorrect" });
+      return false;
+    }
+  },
+
+  recoverWithRecoveryKey: async (recoveryKey, newMasterPassword) => {
+    const bundle = get().bundle;
+    if (!bundle) return false;
+    set({ loading: true, error: null });
+    try {
+      const dek = unwrapDekWithRecoveryKey(bundle, recoveryKey);
+      const nextBundle = rewrapDekWithNewMasterPassword(
+        bundle,
+        dek,
+        newMasterPassword,
+        ARGON2ID_DEV_PARAMS,
+      );
+      const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
+      if (!res.ok || !res.data) {
+        zeroizeBytes(dek);
+        set({ loading: false, error: res.error ?? "Failed to save recovered vault bundle" });
+        return false;
+      }
+      zeroizeBytes(get().dek);
+      if (get().biometricVaultEnabled) {
+        await saveBiometricVaultDek(dek);
+      }
+      set({ bundle: res.data.bundle, dek, unlocked: true, loading: false });
+      return true;
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Invalid 24-word Vault Recovery Key",
+      });
+      return false;
+    }
+  },
+
+  lockVault: () => {
+    zeroizeBytes(get().dek);
+    set({ dek: null, unlocked: false });
+  },
+
+  requireDek: () => {
+    const dek = get().dek;
+    if (!dek) {
+      throw new Error("Vault is locked");
+    }
+    return dek;
+  },
+
+  resetVaultState: async () => {
+    zeroizeBytes(get().dek);
+    await clearBiometricVaultDek();
+    set({
+      configured: false,
+      unlocked: false,
+      bundle: null,
+      dek: null,
+      biometricVaultEnabled: false,
+      pendingRecoveryWords: [],
+      loading: false,
+      error: null,
+    });
+  },
+}));
