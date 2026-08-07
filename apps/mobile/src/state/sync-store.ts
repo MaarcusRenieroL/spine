@@ -7,6 +7,16 @@ import { useAuthStore } from "./auth-store";
 
 export type SyncStatus = "idle" | "syncing" | "error";
 
+type PostSyncHook = () => Promise<void> | void;
+const postSyncHooks = new Set<PostSyncHook>();
+
+export function registerPostSyncHook(hook: PostSyncHook): () => void {
+  postSyncHooks.add(hook);
+  return () => {
+    postSyncHooks.delete(hook);
+  };
+}
+
 interface SyncState {
   status: SyncStatus;
   pendingCount: number;
@@ -75,6 +85,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         lastSyncedAtMs: lastSyncRaw ? Number(lastSyncRaw) : get().lastSyncedAtMs,
         lastError: res.ok ? null : (res.error ?? "Sync failed"),
       });
+      if (res.ok && res.pulled > 0) {
+        for (const hook of postSyncHooks) {
+          void Promise.resolve(hook()).catch(() => {});
+        }
+      }
       return res.ok;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Sync failed";
