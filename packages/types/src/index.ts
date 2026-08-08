@@ -31,5 +31,6 @@ export interface ApiResponse<T> {
 }
 
 export * from "./auth.js";
+export * from "./backbone.js";
 export * from "./sync.js";
 export * from "./vault-keys.js";
