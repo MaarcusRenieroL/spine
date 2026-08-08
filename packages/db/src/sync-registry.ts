@@ -1,4 +1,10 @@
-import { type SyncEntityType, type SyncRecord, UniversalInboxPayloadSchema } from "@spine/types";
+import {
+  AutomationRulePayloadSchema,
+  EntityLinkPayloadSchema,
+  type SyncEntityType,
+  type SyncRecord,
+  UniversalInboxPayloadSchema,
+} from "@spine/types";
 
 export type SqlValue = string | number | null;
 
@@ -62,8 +68,78 @@ const universalInboxSpec: ServerSyncTableSpec = {
   },
 };
 
+const entityLinkSpec: ServerSyncTableSpec = {
+  entityType: "entity_link",
+  tableName: "entity_links",
+  domainColumns: ["source_type", "source_id", "target_type", "target_id", "relation_label"],
+  validatePayload(payload) {
+    const parsed = EntityLinkPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid entity_link payload" };
+    }
+    return {
+      ok: true,
+      values: {
+        source_type: parsed.data.source_type,
+        source_id: parsed.data.source_id,
+        target_type: parsed.data.target_type,
+        target_id: parsed.data.target_id,
+        relation_label: parsed.data.relation_label,
+      },
+    };
+  },
+  rowToPayload(row) {
+    return {
+      source_type: String(row.source_type),
+      source_id: String(row.source_id),
+      target_type: String(row.target_type),
+      target_id: String(row.target_id),
+      relation_label:
+        row.relation_label === null || row.relation_label === undefined
+          ? null
+          : String(row.relation_label),
+    };
+  },
+};
+
+const automationRuleSpec: ServerSyncTableSpec = {
+  entityType: "automation_rule",
+  tableName: "automation_rules",
+  domainColumns: ["name", "is_enabled", "trigger_event", "condition_json", "action_json"],
+  validatePayload(payload) {
+    const parsed = AutomationRulePayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid automation_rule payload",
+      };
+    }
+    return {
+      ok: true,
+      values: {
+        name: parsed.data.name,
+        is_enabled: parsed.data.is_enabled ? 1 : 0,
+        trigger_event: parsed.data.trigger_event,
+        condition_json: parsed.data.condition_json,
+        action_json: parsed.data.action_json,
+      },
+    };
+  },
+  rowToPayload(row) {
+    return {
+      name: String(row.name),
+      is_enabled: Boolean(row.is_enabled),
+      trigger_event: String(row.trigger_event),
+      condition_json: String(row.condition_json),
+      action_json: String(row.action_json),
+    };
+  },
+};
+
 export const SERVER_SYNC_REGISTRY: ReadonlyMap<SyncEntityType, ServerSyncTableSpec> = new Map([
   [universalInboxSpec.entityType, universalInboxSpec],
+  [entityLinkSpec.entityType, entityLinkSpec],
+  [automationRuleSpec.entityType, automationRuleSpec],
 ]);
 
 export function getServerSyncTableSpec(

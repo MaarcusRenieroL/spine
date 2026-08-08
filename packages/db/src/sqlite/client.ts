@@ -136,6 +136,44 @@ CREATE TABLE IF NOT EXISTS vault_keys (
 );
 `;
 
+const SQLITE_MIGRATION_004 = `
+CREATE TABLE IF NOT EXISTS entity_links (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  relation_label TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_links_user_seq
+  ON entity_links(user_id, server_seq);
+
+CREATE TABLE IF NOT EXISTS automation_rules (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  is_enabled INTEGER NOT NULL DEFAULT 1,
+  trigger_event TEXT NOT NULL,
+  condition_json TEXT NOT NULL,
+  action_json TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_automation_rules_user_seq
+  ON automation_rules(user_id, server_seq);
+`;
+
 function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void {
   db.exec(sql);
   const existing = db.prepare("SELECT 1 FROM _spine_migrations WHERE name = ?").get(name);
@@ -151,4 +189,5 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
   applySqliteMigration(db, "003_vault_keys", SQLITE_MIGRATION_003);
+  applySqliteMigration(db, "004_links_and_automations", SQLITE_MIGRATION_004);
 }

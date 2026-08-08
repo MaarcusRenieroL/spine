@@ -130,6 +130,44 @@ CREATE TABLE IF NOT EXISTS vault_keys (
 );
 `;
 
+const PG_MIGRATION_004 = `
+CREATE TABLE IF NOT EXISTS entity_links (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  relation_label TEXT,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  deleted_at_ms BIGINT,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_links_user_seq
+  ON entity_links(user_id, server_seq);
+
+CREATE TABLE IF NOT EXISTS automation_rules (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  is_enabled INTEGER NOT NULL DEFAULT 1,
+  trigger_event TEXT NOT NULL,
+  condition_json TEXT NOT NULL,
+  action_json TEXT NOT NULL,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  deleted_at_ms BIGINT,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_automation_rules_user_seq
+  ON automation_rules(user_id, server_seq);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -138,6 +176,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["001_auth_settings", PG_MIGRATION_001],
       ["002_sync_engine", PG_MIGRATION_002],
       ["003_vault_keys", PG_MIGRATION_003],
+      ["004_links_and_automations", PG_MIGRATION_004],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);
