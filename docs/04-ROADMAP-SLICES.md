@@ -13,7 +13,7 @@
 - [x] **`SPINE-0.1.1`:** Local SQLite (`WAL` + `FTS5`) engine, schema migrations, common sync columns (UUIDv7, tombstones), and `local_sync_outbox`.
 - [x] **`SPINE-0.1.2`:** Offline Sync Protocol (`/api/v1/sync/push` idempotent batching + optimistic `base_version`, `/api/v1/sync/pull?after_seq=N` cursor delta sync).
 - [~] **`SPINE-0.1.3`:** Dual-Layer Auth (Account email/password Argon2id + TOTP + 8 single-use backup codes, recovery key, sessions, biometric unlock & settings **done**; Zero-Knowledge Vault Master Password & DEK wrapping deferred to `SPINE-0.2.0`).
-- [ ] **`SPINE-0.1.4`:** Universal Inbox (text, link, photo, voice capture + 1-tap triage) & Unified "Today" Command Center shell.
+- [x] **`SPINE-0.1.4`:** Universal Inbox (text, link, photo, voice capture + 1-tap triage) & Unified "Today" Command Center shell.
 - [ ] **`SPINE-0.1.5`:** Universal Linking (`entity_links` graph) & Internal Automation Engine (`automation_rules` Trigger → Condition → Action + `automation_runs`).
 - [ ] **`SPINE-0.1.6`:** Blocking Alerts & Enforced Action Gate core (non-dismissible in-app full-screen gate, severity tiers, snooze caps, high-friction emergency override).
 
