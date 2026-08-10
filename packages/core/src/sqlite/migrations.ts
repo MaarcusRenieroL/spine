@@ -58,21 +58,81 @@ CREATE VIRTUAL TABLE IF NOT EXISTS local_search_fts USING fts5(
 );
 `;
 
+const LOCAL_MIGRATION_002 = `
+CREATE TABLE IF NOT EXISTS entity_links (
+  id TEXT PRIMARY KEY,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  relation_label TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 0,
+  server_seq INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_entity_links_source
+  ON entity_links(source_type, source_id);
+
+CREATE INDEX IF NOT EXISTS idx_local_entity_links_target
+  ON entity_links(target_type, target_id);
+
+CREATE TABLE IF NOT EXISTS automation_rules (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  is_enabled INTEGER NOT NULL DEFAULT 1,
+  trigger_event TEXT NOT NULL,
+  condition_json TEXT NOT NULL,
+  action_json TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 0,
+  server_seq INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_automation_rules_trigger
+  ON automation_rules(trigger_event, is_enabled);
+
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id TEXT PRIMARY KEY,
+  rule_id TEXT NOT NULL,
+  trigger_event TEXT NOT NULL,
+  status TEXT NOT NULL,
+  executed_at_ms INTEGER NOT NULL,
+  error_text TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_automation_runs_executed
+  ON automation_runs(executed_at_ms DESC);
+`;
+
+async function applyLocalMigration(
+  executor: LocalSqliteExecutor,
+  name: string,
+  sql: string,
+): Promise<void> {
+  await executor.exec(sql);
+  const existing = await executor.get<{ name: string }>(
+    "SELECT name FROM _local_migrations WHERE name = ?",
+    [name],
+  );
+  if (!existing) {
+    await executor.run("INSERT INTO _local_migrations (name, applied_at_ms) VALUES (?, ?)", [
+      name,
+      Date.now(),
+    ]);
+  }
+}
+
 export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<void> {
   await executor.exec("PRAGMA journal_mode = WAL;");
   await executor.exec("PRAGMA foreign_keys = ON;");
   await executor.exec("PRAGMA busy_timeout = 5000;");
   await executor.exec("PRAGMA synchronous = NORMAL;");
 
-  await executor.exec(LOCAL_MIGRATION_001);
-  const existing = await executor.get<{ name: string }>(
-    "SELECT name FROM _local_migrations WHERE name = ?",
-    ["001_local_sync_core"],
-  );
-  if (!existing) {
-    await executor.run("INSERT INTO _local_migrations (name, applied_at_ms) VALUES (?, ?)", [
-      "001_local_sync_core",
-      Date.now(),
-    ]);
-  }
+  await applyLocalMigration(executor, "001_local_sync_core", LOCAL_MIGRATION_001);
+  await applyLocalMigration(executor, "002_links_and_automations", LOCAL_MIGRATION_002);
 }
