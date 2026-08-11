@@ -92,7 +92,7 @@ export const MODULE_CATALOG: Record<string, ModuleCatalogEntry> = {
     id: "automations",
     name: "Automations & Alerts",
     description: "Offline rules & blocking action gates",
-    implemented: false,
+    implemented: true,
   },
   vault: {
     id: "vault",

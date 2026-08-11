@@ -1,5 +1,7 @@
 import {
+  AutomationEngine,
   type CaptureInboxInput,
+  EntityLinkService,
   type InboxCounts,
   InboxService,
   type InboxSortField,
@@ -70,7 +72,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       const { statuses, contentTypes, sortBy, sortDir, searchQuery } = get();
       const [items, counts] = await Promise.all([
         service.list({
@@ -127,7 +132,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ saving: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       const created = await service.capture(input);
       await get().loadInbox();
       set({ saving: false });
@@ -146,7 +154,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ saving: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       await service.triage(id, { targetType });
       await get().loadInbox();
       set({ saving: false });
@@ -163,7 +174,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ saving: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       await service.archive(id);
       await get().loadInbox();
       set({ saving: false });
@@ -180,7 +194,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ saving: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       await service.reopen(id);
       await get().loadInbox();
       set({ saving: false });
@@ -197,7 +214,10 @@ export const useInboxStore = create<InboxState>((set, get) => ({
     set({ saving: true, error: null });
     try {
       const db = await getLocalDb();
-      const service = new InboxService(db);
+      const service = new InboxService(db, {
+        automations: new AutomationEngine(db),
+        links: new EntityLinkService(db),
+      });
       await service.delete(id);
       await get().loadInbox();
       set({ saving: false });
