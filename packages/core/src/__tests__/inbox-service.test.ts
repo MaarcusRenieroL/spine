@@ -180,4 +180,41 @@ describe("InboxService", () => {
     execA.close();
     execB.close();
   });
+
+  it("supports multi-facet status/type filtering and ascending/descending sorting", async () => {
+    const exec = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(exec);
+    const inbox = new InboxService(new LocalDatabase(exec));
+
+    const t1 = await inbox.capture({ raw_text: "Alpha note", nowMs: 1000 });
+    const l1 = await inbox.capture({ raw_text: "https://example.com/1", nowMs: 2000 });
+    const t2 = await inbox.capture({ raw_text: "Beta note", nowMs: 3000 });
+    await inbox.triage(t2.id, { targetType: "task", nowMs: 4000 });
+
+    // Multi-status + contentTypes facet
+    const linksOnly = await inbox.list({
+      statuses: ["PENDING", "TRIAGED"],
+      contentTypes: ["LINK"],
+    });
+    expect(linksOnly).toHaveLength(1);
+    expect(linksOnly[0]?.id).toBe(l1.id);
+
+    // Ascending created_at_ms sort across PENDING + TRIAGED
+    const ascItems = await inbox.list({
+      statuses: ["PENDING", "TRIAGED"],
+      sortBy: "created_at_ms",
+      sortDir: "asc",
+    });
+    expect(ascItems.map((i) => i.id)).toEqual([t1.id, l1.id, t2.id]);
+
+    // Descending updated_at_ms sort
+    const descItems = await inbox.list({
+      statuses: ["PENDING", "TRIAGED"],
+      sortBy: "updated_at_ms",
+      sortDir: "desc",
+    });
+    expect(descItems[0]?.id).toBe(t2.id);
+
+    exec.close();
+  });
 });
