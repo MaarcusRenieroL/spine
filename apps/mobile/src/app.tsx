@@ -4,6 +4,7 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PageTransition } from "./components/motion";
 import { AuthenticatedShell } from "./screens/authenticated-shell";
+import { AutomationsScreen } from "./screens/automations-screen";
 import { BiometricLockScreen } from "./screens/biometric-lock-screen";
 import { BiometricsSetupScreen } from "./screens/biometrics-setup-screen";
 import { ChangePasswordScreen } from "./screens/change-password-screen";
@@ -76,6 +77,7 @@ export function App() {
         {route === "change_password" ? <ChangePasswordScreen /> : null}
         {route === "sessions_settings" ? <SessionsScreen /> : null}
         {route === "vault_security" ? <VaultSecurityScreen /> : null}
+        {route === "automations" ? <AutomationsScreen /> : null}
       </PageTransition>
     </SafeAreaProvider>
   );
