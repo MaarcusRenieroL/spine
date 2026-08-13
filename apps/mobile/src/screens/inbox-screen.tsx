@@ -1,17 +1,17 @@
-import type { InboxFilterStatus, InboxTriageTarget } from "@spine/core";
-import type { UniversalInboxContentType, UniversalInboxItemRecord } from "@spine/types";
+import type { InboxSortField, InboxTriageTarget } from "@spine/core";
+import type {
+  UniversalInboxContentType,
+  UniversalInboxItemRecord,
+  UniversalInboxStatus,
+} from "@spine/types";
 import { useState } from "react";
 import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  ListGroup,
-  ListRow,
-  NavHeader,
-  SectionLabel,
-  SegmentedControl,
-} from "../components/primitives";
+import { DataToolbar } from "../components/data-toolbar";
+import { ListGroup, ListRow, NavHeader, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
-import { TRIAGE_TARGETS, captureInboxFormSchema } from "../schemas/inbox-schemas";
+import type { FacetGroup } from "../lib/table-filter";
+import { TRIAGE_TARGETS } from "../schemas/inbox-schemas";
 import { useInboxStore } from "../state/inbox-store";
 import { BW } from "../theme/bw";
 
@@ -30,12 +30,18 @@ export function InboxView() {
   const {
     items,
     counts,
-    filter,
+    statuses,
+    contentTypes,
+    sortBy,
+    sortDir,
     searchQuery,
     saving,
     error,
-    setFilter,
+    toggleStatus,
+    toggleContentType,
+    setSort,
     setSearchQuery,
+    resetFilters,
     captureItem,
     triageItem,
     archiveItem,
@@ -44,37 +50,21 @@ export function InboxView() {
     clearError,
   } = useInboxStore();
 
-  const [contentType, setContentType] = useState<UniversalInboxContentType>("TEXT");
   const [rawText, setRawText] = useState("");
-  const [url, setUrl] = useState("");
-  const [mediaRef, setMediaRef] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [triagingItem, setTriagingItem] = useState<UniversalInboxItemRecord | null>(null);
 
   async function handleCapture() {
     clearError();
-    const parsed = captureInboxFormSchema.safeParse({
-      content_type: contentType,
-      raw_text: rawText,
-      url,
-      media_ref: mediaRef,
-    });
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Check your input");
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setFormError("Enter a thought or URL to capture");
       return;
     }
-
     setFormError(null);
-    const created = await captureItem({
-      content_type: contentType,
-      raw_text: rawText,
-      url: contentType === "LINK" ? url : null,
-      media_ref: contentType === "PHOTO" || contentType === "VOICE" ? mediaRef : null,
-    });
+    const created = await captureItem({ raw_text: trimmed });
     if (created) {
       setRawText("");
-      setUrl("");
-      setMediaRef("");
     }
   }
 
@@ -85,60 +75,54 @@ export function InboxView() {
     await triageItem(id, targetType);
   }
 
+  const facets: FacetGroup[] = [
+    {
+      id: "status",
+      label: "Status",
+      selected: statuses,
+      options: [
+        { value: "PENDING", label: "Pending", count: counts.pending },
+        { value: "TRIAGED", label: "Triaged", count: counts.triaged },
+        { value: "ARCHIVED", label: "Archived", count: counts.archived },
+      ],
+    },
+    {
+      id: "type",
+      label: "Type",
+      selected: contentTypes,
+      options: [
+        { value: "TEXT", label: "Text" },
+        { value: "LINK", label: "Link" },
+        { value: "PHOTO", label: "Photo" },
+        { value: "VOICE", label: "Voice" },
+      ],
+    },
+  ];
+
+  function handleToggleFacet(groupId: string, value: string) {
+    if (groupId === "status") {
+      void toggleStatus(value as UniversalInboxStatus);
+    } else if (groupId === "type") {
+      void toggleContentType(value as UniversalInboxContentType);
+    }
+  }
+
   return (
     <View style={styles.container}>
-      <Card>
+      <Card style={styles.captureCard}>
         <Text variant="subtitle">Capture to Inbox</Text>
-        <SegmentedControl<UniversalInboxContentType>
-          value={contentType}
-          onChange={(next) => {
-            setContentType(next);
-            setFormError(null);
-          }}
-          options={[
-            { value: "TEXT", label: "Text" },
-            { value: "LINK", label: "Link" },
-            { value: "PHOTO", label: "Photo" },
-            { value: "VOICE", label: "Voice" },
-          ]}
-        />
-
-        {contentType === "LINK" ? (
-          <Input
-            label="URL"
-            value={url}
-            onChangeText={setUrl}
-            placeholder="https://example.com/article"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-          />
-        ) : null}
-
-        {contentType === "PHOTO" || contentType === "VOICE" ? (
-          <Input
-            label={contentType === "PHOTO" ? "Photo Reference" : "Voice Memo Reference"}
-            value={mediaRef}
-            onChangeText={setMediaRef}
-            placeholder={contentType === "PHOTO" ? "photo://receipt-01" : "voice://memo-01"}
-            autoCapitalize="none"
-          />
-        ) : null}
-
         <Input
-          label={contentType === "TEXT" ? "Note" : "Note (optional)"}
           value={rawText}
-          onChangeText={setRawText}
-          placeholder="Capture a thought, task, or context..."
-          multiline
+          onChangeText={(text) => {
+            setRawText(text);
+            if (formError) setFormError(null);
+          }}
+          placeholder="Capture a thought or link..."
+          autoCapitalize="sentences"
+          error={formError ?? error ?? undefined}
+          onSubmitEditing={() => void handleCapture()}
+          returnKeyType="done"
         />
-
-        {formError || error ? (
-          <View style={styles.errorBanner}>
-            <RNText style={styles.errorText}>{formError ?? error}</RNText>
-          </View>
-        ) : null}
-
         <Button
           label={saving ? "Saving..." : "Capture"}
           disabled={saving}
@@ -146,34 +130,31 @@ export function InboxView() {
         />
       </Card>
 
-      <Input
-        value={searchQuery}
-        onChangeText={(q) => void setSearchQuery(q)}
-        placeholder="Search inbox (offline FTS5)..."
-        autoCapitalize="none"
-      />
-
-      <SegmentedControl<InboxFilterStatus>
-        value={filter}
-        onChange={(next) => void setFilter(next)}
-        options={[
-          { value: "PENDING", label: `Pending (${counts.pending})` },
-          { value: "TRIAGED", label: `Triaged (${counts.triaged})` },
-          { value: "ARCHIVED", label: `Archived (${counts.archived})` },
+      <DataToolbar<InboxSortField>
+        searchQuery={searchQuery}
+        onSearchChange={(q) => void setSearchQuery(q)}
+        searchPlaceholder="Search inbox..."
+        facets={facets}
+        onToggleFacet={handleToggleFacet}
+        sortField={sortBy}
+        sortDir={sortDir}
+        sortOptions={[
+          { field: "updated_at_ms", label: "Updated" },
+          { field: "created_at_ms", label: "Created" },
         ]}
+        onSortChange={(field, dir) => void setSort(field, dir)}
+        onResetAll={() => void resetFilters()}
       />
 
-      <SectionLabel label={`${items.length} Item${items.length === 1 ? "" : "s"}`} />
+      <SectionLabel label={`${items.length} Record${items.length === 1 ? "" : "s"}`} />
 
       {items.length === 0 ? (
         <Card>
-          <Text variant="subtitle">Nothing here</Text>
+          <Text variant="subtitle">No matching records</Text>
           <Text variant="muted">
-            {searchQuery.trim()
-              ? "No inbox items matched your offline search."
-              : filter === "PENDING"
-                ? "Inbox zero — capture something above."
-                : `No ${filter.toLowerCase()} items yet.`}
+            {searchQuery.trim() || contentTypes.length > 0
+              ? "Try adjusting your search or filters."
+              : "Inbox zero — capture something above."}
           </Text>
         </Card>
       ) : (
@@ -277,15 +258,8 @@ export function InboxView() {
 
 const styles = StyleSheet.create({
   container: { gap: 14 },
+  captureCard: { gap: 10 },
   listStack: { gap: 10 },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
   itemHeader: {
     flexDirection: "row",
     alignItems: "center",

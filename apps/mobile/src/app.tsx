@@ -2,7 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { FadeSlideIn } from "./components/motion";
+import { PageTransition } from "./components/motion";
 import { AuthenticatedShell } from "./screens/authenticated-shell";
 import { BiometricLockScreen } from "./screens/biometric-lock-screen";
 import { BiometricsSetupScreen } from "./screens/biometrics-setup-screen";
@@ -47,7 +47,7 @@ export function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <FadeSlideIn key={route} offsetY={10} duration={220} style={{ flex: 1 }}>
+      <PageTransition key={route} offsetX={12} duration={200} style={{ flex: 1 }}>
         {route === "welcome" ? <WelcomeScreen /> : null}
         {route === "owner_setup" ? <OwnerSetupScreen /> : null}
         {route === "two_factor_setup" ? <TwoFactorSetupScreen /> : null}
@@ -64,7 +64,7 @@ export function App() {
         {route === "two_factor_settings" ? <TwoFactorSettingsScreen /> : null}
         {route === "change_password" ? <ChangePasswordScreen /> : null}
         {route === "sessions_settings" ? <SessionsScreen /> : null}
-      </FadeSlideIn>
+      </PageTransition>
     </SafeAreaProvider>
   );
 }
