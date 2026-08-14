@@ -202,6 +202,9 @@ importers:
       '@babel/runtime':
         specifier: ^8.1.5
         version: 8.1.5
+      '@expo/vector-icons':
+        specifier: ^14.0.4
+        version: 14.0.4
       '@hookform/resolvers':
         specifier: ^7.0.10
         version: 7.0.10(react-hook-form@7.92.0(@types/react@18.3.32)(react@18.3.1))(zod@3.25.76)
