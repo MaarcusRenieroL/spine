@@ -168,6 +168,34 @@ CREATE INDEX IF NOT EXISTS idx_automation_rules_user_seq
   ON automation_rules(user_id, server_seq);
 `;
 
+const PG_MIGRATION_005 = `
+CREATE TABLE IF NOT EXISTS blocking_alerts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  required_action_type TEXT NOT NULL,
+  required_entity_type TEXT,
+  required_entity_id TEXT,
+  snooze_count INTEGER NOT NULL DEFAULT 0,
+  max_snoozes INTEGER NOT NULL DEFAULT 2,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  triggered_at_ms BIGINT NOT NULL,
+  snoozed_until_ms BIGINT,
+  resolved_at_ms BIGINT,
+  override_reason TEXT,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  deleted_at_ms BIGINT,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_blocking_alerts_user_seq
+  ON blocking_alerts(user_id, server_seq);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -177,6 +205,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["002_sync_engine", PG_MIGRATION_002],
       ["003_vault_keys", PG_MIGRATION_003],
       ["004_links_and_automations", PG_MIGRATION_004],
+      ["005_blocking_alerts", PG_MIGRATION_005],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);

@@ -1,5 +1,6 @@
 import {
   AutomationRulePayloadSchema,
+  BlockingAlertPayloadSchema,
   EntityLinkPayloadSchema,
   type SyncEntityType,
   type SyncRecord,
@@ -136,10 +137,90 @@ const automationRuleSpec: ServerSyncTableSpec = {
   },
 };
 
+const blockingAlertSpec: ServerSyncTableSpec = {
+  entityType: "blocking_alert",
+  tableName: "blocking_alerts",
+  domainColumns: [
+    "title",
+    "message",
+    "severity",
+    "required_action_type",
+    "required_entity_type",
+    "required_entity_id",
+    "snooze_count",
+    "max_snoozes",
+    "status",
+    "triggered_at_ms",
+    "snoozed_until_ms",
+    "resolved_at_ms",
+    "override_reason",
+  ],
+  validatePayload(payload) {
+    const parsed = BlockingAlertPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid blocking_alert payload",
+      };
+    }
+    return {
+      ok: true,
+      values: {
+        title: parsed.data.title,
+        message: parsed.data.message,
+        severity: parsed.data.severity,
+        required_action_type: parsed.data.required_action_type,
+        required_entity_type: parsed.data.required_entity_type,
+        required_entity_id: parsed.data.required_entity_id,
+        snooze_count: parsed.data.snooze_count,
+        max_snoozes: parsed.data.max_snoozes,
+        status: parsed.data.status,
+        triggered_at_ms: parsed.data.triggered_at_ms,
+        snoozed_until_ms: parsed.data.snoozed_until_ms,
+        resolved_at_ms: parsed.data.resolved_at_ms,
+        override_reason: parsed.data.override_reason,
+      },
+    };
+  },
+  rowToPayload(row) {
+    return {
+      title: String(row.title),
+      message: String(row.message),
+      severity: String(row.severity),
+      required_action_type: String(row.required_action_type),
+      required_entity_type:
+        row.required_entity_type === null || row.required_entity_type === undefined
+          ? null
+          : String(row.required_entity_type),
+      required_entity_id:
+        row.required_entity_id === null || row.required_entity_id === undefined
+          ? null
+          : String(row.required_entity_id),
+      snooze_count: Number(row.snooze_count),
+      max_snoozes: Number(row.max_snoozes),
+      status: String(row.status),
+      triggered_at_ms: Number(row.triggered_at_ms),
+      snoozed_until_ms:
+        row.snoozed_until_ms === null || row.snoozed_until_ms === undefined
+          ? null
+          : Number(row.snoozed_until_ms),
+      resolved_at_ms:
+        row.resolved_at_ms === null || row.resolved_at_ms === undefined
+          ? null
+          : Number(row.resolved_at_ms),
+      override_reason:
+        row.override_reason === null || row.override_reason === undefined
+          ? null
+          : String(row.override_reason),
+    };
+  },
+};
+
 export const SERVER_SYNC_REGISTRY: ReadonlyMap<SyncEntityType, ServerSyncTableSpec> = new Map([
   [universalInboxSpec.entityType, universalInboxSpec],
   [entityLinkSpec.entityType, entityLinkSpec],
   [automationRuleSpec.entityType, automationRuleSpec],
+  [blockingAlertSpec.entityType, blockingAlertSpec],
 ]);
 
 export function getServerSyncTableSpec(
