@@ -109,6 +109,33 @@ CREATE INDEX IF NOT EXISTS idx_local_automation_runs_executed
   ON automation_runs(executed_at_ms DESC);
 `;
 
+const LOCAL_MIGRATION_003 = `
+CREATE TABLE IF NOT EXISTS blocking_alerts (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  required_action_type TEXT NOT NULL,
+  required_entity_type TEXT,
+  required_entity_id TEXT,
+  snooze_count INTEGER NOT NULL DEFAULT 0,
+  max_snoozes INTEGER NOT NULL DEFAULT 2,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  triggered_at_ms INTEGER NOT NULL,
+  snoozed_until_ms INTEGER,
+  resolved_at_ms INTEGER,
+  override_reason TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 0,
+  server_seq INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_blocking_alerts_status
+  ON blocking_alerts(status, severity, triggered_at_ms);
+`;
+
 async function applyLocalMigration(
   executor: LocalSqliteExecutor,
   name: string,
@@ -135,4 +162,5 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
 
   await applyLocalMigration(executor, "001_local_sync_core", LOCAL_MIGRATION_001);
   await applyLocalMigration(executor, "002_links_and_automations", LOCAL_MIGRATION_002);
+  await applyLocalMigration(executor, "003_blocking_alerts", LOCAL_MIGRATION_003);
 }
