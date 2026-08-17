@@ -73,6 +73,13 @@ export interface DbVerificationRecord {
   created_at_ms: number;
 }
 
+export interface DbVaultKeyRecord {
+  user_id: string;
+  bundle_json: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
 export interface CreateOwnerParams {
   user: DbUserRecord;
   account: DbAccountRecord;
@@ -146,6 +153,13 @@ export interface ServerDbAdapter {
   ): Promise<DbVerificationRecord | null>;
 
   deleteUser(userId: string): Promise<void>;
+
+  getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null>;
+  upsertVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord>;
 
   applySyncMutations(
     userId: string,
@@ -883,6 +897,37 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     return { records, next_seq: nextSeq, has_more: hasMore };
   }
 
+  async getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null> {
+    const row = this.db.prepare("SELECT * FROM vault_keys WHERE user_id = ?").get(userId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return null;
+    return {
+      user_id: String(row.user_id),
+      bundle_json: String(row.bundle_json),
+      created_at_ms: Number(row.created_at_ms),
+      updated_at_ms: Number(row.updated_at_ms),
+    };
+  }
+
+  async upsertVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord> {
+    this.db
+      .prepare(
+        `INSERT INTO vault_keys (user_id, bundle_json, created_at_ms, updated_at_ms)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           bundle_json = excluded.bundle_json,
+           updated_at_ms = excluded.updated_at_ms`,
+      )
+      .run(userId, bundleJson, nowMs, nowMs);
+    const saved = await this.getVaultKeyBundle(userId);
+    return saved!;
+  }
+
   async close(): Promise<void> {
     this.db.close();
   }
@@ -1577,6 +1622,41 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     const records = allRecords.slice(0, limit);
     const nextSeq = records.length > 0 ? records[records.length - 1]!.server_seq : afterSeq;
     return { records, next_seq: nextSeq, has_more: hasMore };
+  }
+
+  async getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null> {
+    const res = await this.pool.query("SELECT * FROM vault_keys WHERE user_id = $1", [userId]);
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      user_id: String(row.user_id),
+      bundle_json: String(row.bundle_json),
+      created_at_ms: Number(row.created_at_ms),
+      updated_at_ms: Number(row.updated_at_ms),
+    };
+  }
+
+  async upsertVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord> {
+    const res = await this.pool.query(
+      `INSERT INTO vault_keys (user_id, bundle_json, created_at_ms, updated_at_ms)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT(user_id) DO UPDATE SET
+         bundle_json = EXCLUDED.bundle_json,
+         updated_at_ms = EXCLUDED.updated_at_ms
+       RETURNING *`,
+      [userId, bundleJson, nowMs, nowMs],
+    );
+    const row = res.rows[0] as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id),
+      bundle_json: String(row.bundle_json),
+      created_at_ms: Number(row.created_at_ms),
+      updated_at_ms: Number(row.updated_at_ms),
+    };
   }
 
   async close(): Promise<void> {

@@ -127,6 +127,15 @@ CREATE INDEX IF NOT EXISTS idx_universal_inbox_items_user_seq
   ON universal_inbox_items(user_id, server_seq);
 `;
 
+const SQLITE_MIGRATION_003 = `
+CREATE TABLE IF NOT EXISTS vault_keys (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  bundle_json TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+`;
+
 function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void {
   db.exec(sql);
   const existing = db.prepare("SELECT 1 FROM _spine_migrations WHERE name = ?").get(name);
@@ -141,4 +150,5 @@ function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void
 export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
+  applySqliteMigration(db, "003_vault_keys", SQLITE_MIGRATION_003);
 }
