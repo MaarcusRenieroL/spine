@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { type FacetGroup, buildActiveFilterChips, countActiveFilters } from "../lib/table-filter";
 import { BW } from "../theme/bw";
 import { NavHeader, SectionLabel, SegmentedControl } from "./primitives";
-import { Button, Input } from "./ui";
+import { Button, Input, MultiSelect, Select } from "./ui";
 
 export interface SortOption<F extends string = string> {
   field: F;
@@ -112,46 +112,27 @@ export function DataToolbar<F extends string = string>({
             right={<Button label="Done" size="sm" onPress={() => setSheetOpen(false)} />}
           />
           <ScrollView contentContainerStyle={styles.modalBody}>
+            <SectionLabel label="Filters" />
             {facets.map((group) => (
-              <View key={group.id} style={styles.section}>
-                <SectionLabel label={group.label} />
-                <View style={styles.facetWrap}>
-                  {group.options.map((opt) => {
-                    const selected = group.selected.includes(opt.value);
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => onToggleFacet(group.id, opt.value)}
-                        style={({ pressed }) => [
-                          styles.facetChip,
-                          selected && styles.facetChipSelected,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <RNText
-                          style={[styles.facetChipText, selected && styles.facetChipTextSelected]}
-                        >
-                          {opt.label}
-                          {opt.count !== undefined ? ` (${opt.count})` : ""}
-                        </RNText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <MultiSelect
+                key={group.id}
+                label={group.label}
+                selected={group.selected}
+                options={group.options}
+                onToggle={(value) => onToggleFacet(group.id, value)}
+              />
             ))}
 
-            <View style={styles.section}>
-              <SectionLabel label="Sort By" />
-              <SegmentedControl<F>
-                value={sortField}
-                onChange={(nextField) => onSortChange(nextField, sortDir)}
-                options={sortOptions.map((o) => ({ value: o.field, label: o.label }))}
-              />
-            </View>
+            <SectionLabel label="Sorting" />
+            <Select<F>
+              label="Sort By"
+              value={sortField}
+              options={sortOptions.map((o) => ({ value: o.field, label: o.label }))}
+              onChange={(nextField) => onSortChange(nextField, sortDir)}
+            />
 
             <View style={styles.section}>
-              <SectionLabel label="Order" />
+              <RNText style={styles.subLabel}>Order</RNText>
               <SegmentedControl<"desc" | "asc">
                 value={sortDir}
                 onChange={(nextDir) => onSortChange(sortField, nextDir)}
@@ -234,23 +215,9 @@ const styles = StyleSheet.create({
   },
   clearChipText: { fontSize: 12, fontWeight: "600", color: BW.fgMuted },
   modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 18 },
-  section: { gap: 8 },
-  facetWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  facetChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  facetChipSelected: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  facetChipText: { fontSize: 13, fontWeight: "500", color: BW.fg },
-  facetChipTextSelected: { color: BW.invertedFg },
+  modalBody: { padding: 20, gap: 14 },
+  section: { gap: 6 },
+  subLabel: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
   resetWrap: { marginTop: 8 },
   pressed: { opacity: 0.7 },
 });
