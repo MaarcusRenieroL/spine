@@ -269,11 +269,7 @@ export function MultiSelect<T extends string = string>({
                         {opt.label}
                         {opt.count !== undefined ? ` (${opt.count})` : ""}
                       </RNText>
-                      <Ionicons
-                        name={active ? "checkbox" : "square-outline"}
-                        size={18}
-                        color={active ? BW.fg : BW.fgSubtle}
-                      />
+                      {active ? <Ionicons name="checkmark" size={16} color={BW.fg} /> : null}
                     </Pressable>
                   );
                 })
