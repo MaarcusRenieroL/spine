@@ -1,10 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useRef, useState } from "react";
+import {
+  Dimensions,
+  Modal,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { BW } from "../../theme/bw";
-import { NavHeader } from "../primitives";
-import { Button } from "./button";
 import { Input } from "./input";
 import { Text } from "./text";
 
@@ -13,6 +18,26 @@ export interface SelectOption<T extends string = string> {
   label: string;
   subtitle?: string;
   count?: number;
+}
+
+interface AnchorRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const MAX_MENU_HEIGHT = 240;
+
+function computeMenuPosition(rect: AnchorRect): {
+  top: number;
+  left: number;
+  width: number;
+} {
+  const windowHeight = Dimensions.get("window").height;
+  const fitsBelow = rect.y + rect.height + 4 + MAX_MENU_HEIGHT <= windowHeight - 16;
+  const top = fitsBelow ? rect.y + rect.height + 4 : Math.max(16, rect.y - MAX_MENU_HEIGHT - 4);
+  return { top, left: rect.x, width: rect.width };
 }
 
 export function Select<T extends string = string>({
@@ -30,7 +55,9 @@ export function Select<T extends string = string>({
   placeholder?: string;
   searchable?: boolean;
 }) {
+  const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<AnchorRect | null>(null);
   const [query, setQuery] = useState("");
 
   const showSearch = searchable ?? options.length >= 6;
@@ -39,47 +66,61 @@ export function Select<T extends string = string>({
     ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
     : options;
 
+  function handleOpen() {
+    setQuery("");
+    if (triggerRef.current) {
+      triggerRef.current.measureInWindow((x, y, width, height) => {
+        setRect({ x, y, width, height });
+        setOpen(true);
+      });
+    } else {
+      setOpen(true);
+    }
+  }
+
+  const pos = rect ? computeMenuPosition(rect) : { top: 120, left: 20, width: 280 };
+
   return (
     <View style={styles.wrap}>
       {label ? <RNText style={styles.label}>{label}</RNText> : null}
-      <Pressable
-        onPress={() => {
-          setQuery("");
-          setOpen(true);
-        }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
-      >
-        <RNText
-          numberOfLines={1}
-          style={[styles.triggerText, !selectedOpt && styles.triggerPlaceholder]}
+      <View ref={triggerRef} collapsable={false}>
+        <Pressable
+          onPress={handleOpen}
+          style={({ pressed }) => [
+            styles.trigger,
+            open && styles.triggerOpen,
+            pressed && styles.pressed,
+          ]}
         >
-          {selectedOpt ? selectedOpt.label : placeholder}
-        </RNText>
-        <Ionicons name="chevron-down" size={16} color={BW.fgMuted} />
-      </Pressable>
+          <RNText
+            numberOfLines={1}
+            style={[styles.triggerText, !selectedOpt && styles.triggerPlaceholder]}
+          >
+            {selectedOpt ? selectedOpt.label : placeholder}
+          </RNText>
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={BW.fgMuted} />
+        </Pressable>
+      </View>
 
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title={label ?? "Select Option"}
-            right={
-              <Button label="Close" variant="ghost" size="sm" onPress={() => setOpen(false)} />
-            }
-          />
-          <View style={styles.modalContent}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={styles.backdropWrap}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+          <View style={[styles.menu, { top: pos.top, left: pos.left, width: pos.width }]}>
             {showSearch ? (
-              <Input
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Filter options..."
-                clearable
-                leftIcon={<Ionicons name="search-outline" size={16} color={BW.fgMuted} />}
-              />
+              <View style={styles.searchWrap}>
+                <Input
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Filter..."
+                  clearable
+                  leftIcon={<Ionicons name="search-outline" size={14} color={BW.fgMuted} />}
+                />
+              </View>
             ) : null}
-            <ScrollView contentContainerStyle={styles.list}>
+            <ScrollView style={styles.menuScroll} keyboardShouldPersistTaps="handled">
               {filtered.length === 0 ? (
                 <View style={styles.emptyWrap}>
-                  <Text variant="muted">No matching options.</Text>
+                  <Text variant="muted">No matching options</Text>
                 </View>
               ) : (
                 filtered.map((opt, idx) => {
@@ -93,27 +134,26 @@ export function Select<T extends string = string>({
                       }}
                       style={({ pressed }) => [
                         styles.optionRow,
+                        active && styles.optionRowActive,
                         idx < filtered.length - 1 && styles.optionBorder,
                         pressed && styles.pressed,
                       ]}
                     >
-                      <View style={styles.optionTextWrap}>
-                        <RNText style={[styles.optionLabel, active && styles.optionLabelActive]}>
-                          {opt.label}
-                          {opt.count !== undefined ? ` (${opt.count})` : ""}
-                        </RNText>
-                        {opt.subtitle ? (
-                          <RNText style={styles.optionSubtitle}>{opt.subtitle}</RNText>
-                        ) : null}
-                      </View>
-                      {active ? <Ionicons name="checkmark" size={18} color={BW.fg} /> : null}
+                      <RNText
+                        numberOfLines={1}
+                        style={[styles.optionLabel, active && styles.optionLabelActive]}
+                      >
+                        {opt.label}
+                        {opt.count !== undefined ? ` (${opt.count})` : ""}
+                      </RNText>
+                      {active ? <Ionicons name="checkmark" size={16} color={BW.fg} /> : null}
                     </Pressable>
                   );
                 })
               )}
             </ScrollView>
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
     </View>
   );
@@ -134,7 +174,9 @@ export function MultiSelect<T extends string = string>({
   placeholder?: string;
   searchable?: boolean;
 }) {
+  const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<AnchorRect | null>(null);
   const [query, setQuery] = useState("");
 
   const showSearch = searchable ?? options.length >= 6;
@@ -150,45 +192,61 @@ export function MultiSelect<T extends string = string>({
     ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
     : options;
 
+  function handleOpen() {
+    setQuery("");
+    if (triggerRef.current) {
+      triggerRef.current.measureInWindow((x, y, width, height) => {
+        setRect({ x, y, width, height });
+        setOpen(true);
+      });
+    } else {
+      setOpen(true);
+    }
+  }
+
+  const pos = rect ? computeMenuPosition(rect) : { top: 120, left: 20, width: 280 };
+
   return (
     <View style={styles.wrap}>
       {label ? <RNText style={styles.label}>{label}</RNText> : null}
-      <Pressable
-        onPress={() => {
-          setQuery("");
-          setOpen(true);
-        }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
-      >
-        <RNText
-          numberOfLines={1}
-          style={[styles.triggerText, selected.length === 0 && styles.triggerPlaceholder]}
+      <View ref={triggerRef} collapsable={false}>
+        <Pressable
+          onPress={handleOpen}
+          style={({ pressed }) => [
+            styles.trigger,
+            open && styles.triggerOpen,
+            pressed && styles.pressed,
+          ]}
         >
-          {summary}
-        </RNText>
-        <Ionicons name="chevron-down" size={16} color={BW.fgMuted} />
-      </Pressable>
+          <RNText
+            numberOfLines={1}
+            style={[styles.triggerText, selected.length === 0 && styles.triggerPlaceholder]}
+          >
+            {summary}
+          </RNText>
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={BW.fgMuted} />
+        </Pressable>
+      </View>
 
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title={label ?? "Select Options"}
-            right={<Button label="Done" size="sm" onPress={() => setOpen(false)} />}
-          />
-          <View style={styles.modalContent}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={styles.backdropWrap}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+          <View style={[styles.menu, { top: pos.top, left: pos.left, width: pos.width }]}>
             {showSearch ? (
-              <Input
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Filter options..."
-                clearable
-                leftIcon={<Ionicons name="search-outline" size={16} color={BW.fgMuted} />}
-              />
+              <View style={styles.searchWrap}>
+                <Input
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Filter..."
+                  clearable
+                  leftIcon={<Ionicons name="search-outline" size={14} color={BW.fgMuted} />}
+                />
+              </View>
             ) : null}
-            <ScrollView contentContainerStyle={styles.list}>
+            <ScrollView style={styles.menuScroll} keyboardShouldPersistTaps="handled">
               {filtered.length === 0 ? (
                 <View style={styles.emptyWrap}>
-                  <Text variant="muted">No matching options.</Text>
+                  <Text variant="muted">No matching options</Text>
                 </View>
               ) : (
                 filtered.map((opt, idx) => {
@@ -199,22 +257,21 @@ export function MultiSelect<T extends string = string>({
                       onPress={() => onToggle(opt.value)}
                       style={({ pressed }) => [
                         styles.optionRow,
+                        active && styles.optionRowActive,
                         idx < filtered.length - 1 && styles.optionBorder,
                         pressed && styles.pressed,
                       ]}
                     >
-                      <View style={styles.optionTextWrap}>
-                        <RNText style={[styles.optionLabel, active && styles.optionLabelActive]}>
-                          {opt.label}
-                          {opt.count !== undefined ? ` (${opt.count})` : ""}
-                        </RNText>
-                        {opt.subtitle ? (
-                          <RNText style={styles.optionSubtitle}>{opt.subtitle}</RNText>
-                        ) : null}
-                      </View>
+                      <RNText
+                        numberOfLines={1}
+                        style={[styles.optionLabel, active && styles.optionLabelActive]}
+                      >
+                        {opt.label}
+                        {opt.count !== undefined ? ` (${opt.count})` : ""}
+                      </RNText>
                       <Ionicons
                         name={active ? "checkbox" : "square-outline"}
-                        size={20}
+                        size={18}
                         color={active ? BW.fg : BW.fgSubtle}
                       />
                     </Pressable>
@@ -223,7 +280,7 @@ export function MultiSelect<T extends string = string>({
               )}
             </ScrollView>
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
     </View>
   );
@@ -244,33 +301,55 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
+  triggerOpen: {
+    backgroundColor: BW.surface,
+    borderColor: BW.fg,
+  },
   triggerText: { flex: 1, fontSize: 15, color: BW.fg },
   triggerPlaceholder: { color: BW.fgSubtle },
   pressed: { opacity: 0.7 },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalContent: { flex: 1, padding: 20, gap: 12 },
-  list: {
+  backdropWrap: {
+    flex: 1,
+    backgroundColor: "rgba(9, 9, 11, 0.14)",
+  },
+  menu: {
+    position: "absolute",
+    maxHeight: MAX_MENU_HEIGHT,
     backgroundColor: BW.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: BW.border,
+    borderColor: BW.borderStrong,
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
     overflow: "hidden",
+  },
+  searchWrap: {
+    padding: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: BW.border,
+  },
+  menuScroll: {
+    maxHeight: MAX_MENU_HEIGHT,
   },
   optionRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  optionRowActive: {
+    backgroundColor: BW.surfaceAlt,
   },
   optionBorder: {
     borderBottomWidth: 1,
     borderBottomColor: BW.border,
   },
-  optionTextWrap: { flex: 1, gap: 2 },
-  optionLabel: { fontSize: 15, color: BW.fg, fontWeight: "400" },
+  optionLabel: { flex: 1, fontSize: 14.5, color: BW.fg, fontWeight: "400" },
   optionLabelActive: { fontWeight: "600" },
-  optionSubtitle: { fontSize: 12.5, color: BW.fgMuted },
-  emptyWrap: { padding: 18, alignItems: "center" },
+  emptyWrap: { padding: 14, alignItems: "center" },
 });
