@@ -10,6 +10,7 @@ import {
   saveTokens,
 } from "../lib/secure-storage";
 import { useSyncStore } from "./sync-store";
+import { useVaultKeyStore } from "./vault-key-store";
 
 export type AuthRoute =
   | "welcome"
@@ -27,7 +28,8 @@ export type AuthRoute =
   | "two_factor_settings"
   | "biometric_lock"
   | "change_password"
-  | "sessions_settings";
+  | "sessions_settings"
+  | "vault_security";
 
 export interface BackupCodeItem {
   code: string;
@@ -724,6 +726,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
       // Ignore network errors on sign out
     }
     await clearTokens();
+    await useVaultKeyStore.getState().resetVaultState();
     set({
       user: null,
       tokens: null,
