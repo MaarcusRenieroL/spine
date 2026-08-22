@@ -12,6 +12,7 @@ import type {
   PasswordConfirmRequest,
   RefreshTokenRequest,
   ResetPasswordRequest,
+  SaveVaultKeyBundleRequest,
   SignInEmailRequest,
   SignInResponse,
   SignUpEmailRequest,
@@ -22,6 +23,7 @@ import type {
   TotpConfirmRequest,
   TotpVerifyRequest,
   UpdateSettingsRequest,
+  VaultKeyBundleResponse,
 } from "@spine/types";
 
 export interface SpineApiClientOptions {
@@ -271,6 +273,17 @@ export class SpineApiClient {
     const suffix = query.toString();
     return this.request<SyncPullResponse>(`/api/v1/sync/pull${suffix ? `?${suffix}` : ""}`, {
       method: "GET",
+    });
+  }
+
+  getVaultKeys() {
+    return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", { method: "GET" });
+  }
+
+  saveVaultKeys(payload: SaveVaultKeyBundleRequest) {
+    return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", {
+      method: "PUT",
+      body: JSON.stringify(payload),
     });
   }
 }
