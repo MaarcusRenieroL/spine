@@ -47,8 +47,8 @@
 
 ## 5. Data Views, Search, Sort & Filter Standard (`tablecn`)
 - Every record list and table across Spine (Web, Desktop, and Mobile) must support advanced searching, multi-facet filtering, and sorting modeled on **tablecn.com**:
-  - **Web / Desktop:** Full `tablecn`-style data table with instant search, faceted multi-select filter popovers, column sort toggles, removable active filter chips, and clear-all reset.
-  - **Mobile:** Thumb-friendly **`DataToolbar`** pattern — a compact single-line search bar paired with **Filter** (with active count badge) and **Sort** controls, horizontal removable active filter chips, and a Filter & Sort bottom-sheet modal (never cramped multi-column tables on small screens).
+- **Web / Desktop:** Full `tablecn`-style data table with instant search, faceted multi-select filter popovers, column sort toggles, removable active filter chips, and clear-all reset, built with **shadcn/ui + tablecn** (shared by both Web and Tauri Desktop).
+- **Mobile:** Lightweight custom React Native UI kit (`apps/mobile/src/components/ui/`, sharing monochrome tokens from `packages/ui/src/tokens`, with optional AniUI primitives when native Prebuild begins in `SPINE-1.1.x`) featuring the thumb-friendly **`DataToolbar`** pattern — a compact single-line search bar paired with Filter/Sort controls, anchored floating `Select`/`MultiSelect` dropdowns, horizontal removable active filter chips, and a Filter & Sort bottom-sheet modal.
   - **Backend / Local Store:** Powered by SQLite `FTS5` for search and deterministic multi-facet + sort queries in `@spine/core` services.
 
 ## 6. Token-Efficient Verification Policy
