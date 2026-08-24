@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PageTransition } from "./components/motion";
 import { AuthenticatedShell } from "./screens/authenticated-shell";
@@ -18,8 +18,10 @@ import { SignInScreen } from "./screens/sign-in-screen";
 import { TwoFactorScreen } from "./screens/two-factor-screen";
 import { TwoFactorSettingsScreen } from "./screens/two-factor-settings-screen";
 import { TwoFactorSetupScreen } from "./screens/two-factor-setup-screen";
+import { VaultSecurityScreen } from "./screens/vault-security-screen";
 import { WelcomeScreen } from "./screens/welcome-screen";
 import { useAuthStore } from "./state/auth-store";
+import { useVaultKeyStore } from "./state/vault-key-store";
 import { BW } from "./theme/bw";
 
 export function App() {
@@ -30,6 +32,15 @@ export function App() {
   useEffect(() => {
     void hydrateSession();
   }, [hydrateSession]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "background") {
+        useVaultKeyStore.getState().lockVault();
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   if (hydrating) {
     return (
@@ -64,6 +75,7 @@ export function App() {
         {route === "two_factor_settings" ? <TwoFactorSettingsScreen /> : null}
         {route === "change_password" ? <ChangePasswordScreen /> : null}
         {route === "sessions_settings" ? <SessionsScreen /> : null}
+        {route === "vault_security" ? <VaultSecurityScreen /> : null}
       </PageTransition>
     </SafeAreaProvider>
   );

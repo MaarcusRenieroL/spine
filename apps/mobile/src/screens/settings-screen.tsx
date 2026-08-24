@@ -173,6 +173,12 @@ export function SettingsScreen() {
           chevron
           onPress={() => setRoute("two_factor_settings")}
         />
+        <ListRow
+          label="Vault Master Password"
+          subtitle="Zero-knowledge DEK & 24-word recovery"
+          chevron
+          onPress={() => setRoute("vault_security")}
+        />
         <ListRow label="Change Password" chevron onPress={() => setRoute("change_password")} />
         <ListRow
           label="Active Sessions"
