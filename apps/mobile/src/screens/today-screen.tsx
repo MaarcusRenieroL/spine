@@ -82,7 +82,7 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
             if (quickError) setQuickError(null);
           }}
           placeholder="Capture a thought or link..."
-          autoCapitalize="sentences"
+          autoCapitalize="none"
           error={quickError ?? undefined}
           onSubmitEditing={() => void handleQuickCapture()}
           returnKeyType="done"
