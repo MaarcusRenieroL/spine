@@ -1,9 +1,12 @@
 import type {
+  SyncEntityType,
   UniversalInboxContentType,
   UniversalInboxItemRecord,
   UniversalInboxPayload,
   UniversalInboxStatus,
 } from "@spine/types";
+import type { AutomationEngine } from "../automations/index.js";
+import type { EntityLinkService } from "../links/index.js";
 import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 import { uuidv7 } from "../utils/index.js";
 
@@ -81,8 +84,22 @@ function toInboxRecord(entity: LocalEntityRecord): UniversalInboxItemRecord {
   };
 }
 
+export interface InboxServiceHooks {
+  automations?: AutomationEngine;
+  links?: EntityLinkService;
+}
+
 export class InboxService {
-  constructor(private readonly db: LocalDatabase) {}
+  private readonly automations?: AutomationEngine;
+  private readonly links?: EntityLinkService;
+
+  constructor(
+    private readonly db: LocalDatabase,
+    hooks: InboxServiceHooks = {},
+  ) {
+    this.automations = hooks.automations;
+    this.links = hooks.links;
+  }
 
   async capture(input: CaptureInboxInput): Promise<UniversalInboxItemRecord> {
     const nowMs = input.nowMs ?? Date.now();
@@ -134,7 +151,22 @@ export class InboxService {
       },
       { nowMs },
     );
-    return toInboxRecord(entity);
+    const record = toInboxRecord(entity);
+    if (this.automations) {
+      await this.automations.dispatchEvent(
+        "inbox.item_captured",
+        {
+          entity_type: "universal_inbox_item",
+          entity_id: record.id,
+          content_type: record.content_type,
+          raw_text: record.raw_text,
+          url: record.url,
+          status: record.status,
+        },
+        { nowMs },
+      );
+    }
+    return record;
   }
 
   async list(options: InboxListOptions = {}): Promise<UniversalInboxItemRecord[]> {
@@ -203,7 +235,32 @@ export class InboxService {
       },
       { id, nowMs },
     );
-    return toInboxRecord(updated);
+    const record = toInboxRecord(updated);
+    if (this.links) {
+      await this.links.link({
+        source_type: "universal_inbox_item",
+        source_id: id,
+        target_type: params.targetType as SyncEntityType,
+        target_id: targetId,
+        relation_label: "triaged_from",
+        nowMs,
+      });
+    }
+    if (this.automations) {
+      await this.automations.dispatchEvent(
+        "inbox.item_triaged",
+        {
+          entity_type: "universal_inbox_item",
+          entity_id: id,
+          target_type: params.targetType,
+          target_id: targetId,
+          raw_text: record.raw_text,
+          content_type: record.content_type,
+        },
+        { nowMs },
+      );
+    }
+    return record;
   }
 
   async archive(id: string, nowMs: number = Date.now()): Promise<UniversalInboxItemRecord> {
