@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Animated, Pressable, StyleSheet, Text } from "react-native";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text } from "react-native";
 import { BW } from "../../theme/bw";
 
 export type ButtonVariant = "default" | "secondary" | "outline" | "ghost";
@@ -11,22 +11,25 @@ export function Button({
   variant = "default",
   size = "default",
   disabled = false,
+  loading = false,
 }: {
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
+  loading?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
+  const isDisabled = disabled || loading;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
       <Pressable
         onPress={onPress}
-        disabled={disabled}
+        disabled={isDisabled}
         onPressIn={() => {
-          if (disabled) return;
+          if (isDisabled) return;
           Animated.spring(scale, {
             toValue: 0.97,
             tension: 220,
@@ -49,10 +52,14 @@ export function Button({
           variant === "secondary" && styles.secondary,
           variant === "outline" && styles.outline,
           variant === "ghost" && styles.ghost,
-          pressed && !disabled && styles.pressed,
-          disabled && styles.disabled,
+          pressed && !isDisabled && styles.pressed,
+          loading && styles.loading,
+          !loading && disabled && styles.disabled,
         ]}
       >
+        {loading ? (
+          <ActivityIndicator size="small" color={variant === "default" ? BW.invertedFg : BW.fg} />
+        ) : null}
         <Text
           style={[
             styles.text,
@@ -72,6 +79,8 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     paddingHorizontal: 18,
+    flexDirection: "row",
+    gap: 8,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -86,6 +95,7 @@ const styles = StyleSheet.create({
   outline: { backgroundColor: BW.surface, borderColor: BW.borderStrong },
   ghost: { backgroundColor: "transparent", borderColor: "transparent", height: 40 },
   pressed: { opacity: 0.72 },
+  loading: { opacity: 0.75 },
   disabled: { opacity: 0.35 },
   text: { fontSize: 15, fontWeight: "600" },
   textSm: { fontSize: 13 },
