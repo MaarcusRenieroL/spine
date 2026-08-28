@@ -29,7 +29,8 @@ export type AuthRoute =
   | "biometric_lock"
   | "change_password"
   | "sessions_settings"
-  | "vault_security";
+  | "vault_security"
+  | "automations";
 
 export interface BackupCodeItem {
   code: string;
