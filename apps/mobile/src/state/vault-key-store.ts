@@ -25,6 +25,7 @@ interface VaultKeyState {
   dek: Uint8Array | null;
   biometricVaultEnabled: boolean;
   pendingRecoveryWords: string[];
+  fetching: boolean;
   loading: boolean;
   error: string | null;
 
@@ -40,6 +41,10 @@ interface VaultKeyState {
   lockVault: () => void;
   requireDek: () => Uint8Array;
   resetVaultState: () => Promise<void>;
+}
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 16));
 }
 
 function makeVaultClient(): SpineApiClient {
@@ -66,6 +71,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
   dek: null,
   biometricVaultEnabled: false,
   pendingRecoveryWords: [],
+  fetching: false,
   loading: false,
   error: null,
 
@@ -74,11 +80,11 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
   fetchVaultKeys: async () => {
     const auth = useAuthStore.getState();
     if (!auth.tokens?.access_token) return;
-    set({ loading: true, error: null });
+    set({ fetching: true, error: null });
     try {
       const res = await makeVaultClient().getVaultKeys();
       if (!res.ok || !res.data) {
-        set({ loading: false, error: res.error ?? "Failed to load vault keys" });
+        set({ fetching: false, error: res.error ?? "Failed to load vault keys" });
         return;
       }
       const cachedBiometric = await loadBiometricVaultDek();
@@ -86,11 +92,11 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
         configured: res.data.configured,
         bundle: res.data.bundle,
         biometricVaultEnabled: Boolean(cachedBiometric),
-        loading: false,
+        fetching: false,
       });
     } catch (err) {
       set({
-        loading: false,
+        fetching: false,
         error: err instanceof Error ? err.message : "Failed to load vault keys",
       });
     }
@@ -99,6 +105,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
   setupVaultMasterPassword: async (masterPassword) => {
     set({ loading: true, error: null });
     try {
+      await yieldToUi();
       const { bundle, dek, recoveryKey } = createVaultKeyBundle({
         masterPassword,
         kdfParams: ARGON2ID_DEV_PARAMS,
@@ -137,6 +144,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     }
     set({ loading: true, error: null });
     try {
+      await yieldToUi();
       const dek = unwrapDekWithMasterPassword(bundle, masterPassword);
       if (get().biometricVaultEnabled) {
         await saveBiometricVaultDek(dek);
@@ -197,6 +205,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     if (!bundle) return false;
     set({ loading: true, error: null });
     try {
+      await yieldToUi();
       const dek = unwrapDekWithMasterPassword(bundle, currentPassword);
       const nextBundle = rewrapDekWithNewMasterPassword(
         bundle,
@@ -227,6 +236,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     if (!bundle) return false;
     set({ loading: true, error: null });
     try {
+      await yieldToUi();
       const dek = unwrapDekWithRecoveryKey(bundle, recoveryKey);
       const nextBundle = rewrapDekWithNewMasterPassword(
         bundle,
@@ -278,6 +288,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
       dek: null,
       biometricVaultEnabled: false,
       pendingRecoveryWords: [],
+      fetching: false,
       loading: false,
       error: null,
     });
