@@ -102,7 +102,13 @@ export function AuthenticatedShell() {
                     value="Enabled"
                     chevron
                     isLast={idx === enabledReady.length - 1}
-                    onPress={() => setActiveTab("today")}
+                    onPress={() => {
+                      if (mod.id === "automations") {
+                        setRoute("automations");
+                      } else {
+                        setActiveTab("today");
+                      }
+                    }}
                   />
                 ))}
               </ListGroup>
