@@ -6,11 +6,9 @@ import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primit
 import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
 import {
-  type VaultChangeMasterValues,
   type VaultRecoverValues,
   type VaultSetupValues,
   type VaultUnlockValues,
-  vaultChangeMasterSchema,
   vaultRecoverSchema,
   vaultSetupSchema,
   vaultUnlockSchema,
@@ -36,7 +34,6 @@ export function VaultSecurityScreen() {
     unlockWithMasterPassword,
     unlockWithBiometrics,
     setBiometricVaultEnabled,
-    changeMasterPassword,
     recoverWithRecoveryKey,
     lockVault,
   } = useVaultKeyStore();
@@ -44,7 +41,7 @@ export function VaultSecurityScreen() {
   const [showRecovery, setShowRecovery] = useState(false);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [activeAction, setActiveAction] = useState<
-    "setup" | "unlock" | "biometric" | "recover" | "change" | null
+    "setup" | "unlock" | "biometric" | "recover" | null
   >(null);
 
   const setupForm = useForm<VaultSetupValues>({
@@ -56,12 +53,6 @@ export function VaultSecurityScreen() {
   const unlockForm = useForm<VaultUnlockValues>({
     resolver: zodResolver(vaultUnlockSchema),
     defaultValues: { masterPassword: "" },
-    mode: "onTouched",
-  });
-
-  const changeForm = useForm<VaultChangeMasterValues>({
-    resolver: zodResolver(vaultChangeMasterSchema),
-    defaultValues: { currentPassword: "", newPassword: "", confirmNewPassword: "" },
     mode: "onTouched",
   });
 
@@ -110,19 +101,6 @@ export function VaultSecurityScreen() {
       setActiveAction(null);
     }
   };
-
-  const handleChangeMaster = changeForm.handleSubmit(async (vals) => {
-    clearError();
-    setActiveAction("change");
-    try {
-      const ok = await changeMasterPassword(vals.currentPassword, vals.newPassword);
-      if (ok) {
-        changeForm.reset();
-      }
-    } finally {
-      setActiveAction(null);
-    }
-  });
 
   const handleRecover = recoverForm.handleSubmit(async (vals) => {
     clearError();
@@ -387,75 +365,6 @@ export function VaultSecurityScreen() {
               description="Store wrapped DEK in device SecureStore"
               value={biometricVaultEnabled}
               onValueChange={(val) => void setBiometricVaultEnabled(val)}
-            />
-          </Card>
-
-          <SectionLabel label="Change Master Password" />
-          <Card>
-            <Controller
-              control={changeForm.control}
-              name="currentPassword"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <Input
-                  label="Current Master Password"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="Current Master Password"
-                  secureTextEntry
-                  error={
-                    changeForm.formState.touchedFields.currentPassword ||
-                    changeForm.formState.isSubmitted
-                      ? changeForm.formState.errors.currentPassword?.message
-                      : undefined
-                  }
-                />
-              )}
-            />
-            <Controller
-              control={changeForm.control}
-              name="newPassword"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <PasswordStrengthInput
-                  label="New Master Password"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="New Master Password (8+ chars)"
-                  error={
-                    changeForm.formState.touchedFields.newPassword ||
-                    changeForm.formState.isSubmitted
-                      ? changeForm.formState.errors.newPassword?.message
-                      : undefined
-                  }
-                />
-              )}
-            />
-            <Controller
-              control={changeForm.control}
-              name="confirmNewPassword"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <Input
-                  label="Confirm New Master Password"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="Re-enter new Master Password"
-                  secureTextEntry
-                  error={
-                    changeForm.formState.touchedFields.confirmNewPassword ||
-                    changeForm.formState.isSubmitted
-                      ? changeForm.formState.errors.confirmNewPassword?.message
-                      : undefined
-                  }
-                />
-              )}
-            />
-            <Button
-              label={activeAction === "change" ? "Updating..." : "Update Master Password"}
-              loading={activeAction === "change"}
-              disabled={!changeForm.formState.isValid || loading}
-              onPress={() => void handleChangeMaster()}
             />
           </Card>
         </>

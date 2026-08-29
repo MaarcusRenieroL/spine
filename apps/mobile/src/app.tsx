@@ -8,6 +8,7 @@ import { AuthenticatedShell } from "./screens/authenticated-shell";
 import { AutomationsScreen } from "./screens/automations-screen";
 import { BiometricLockScreen } from "./screens/biometric-lock-screen";
 import { BiometricsSetupScreen } from "./screens/biometrics-setup-screen";
+import { ChangeMasterPasswordScreen } from "./screens/change-master-password-screen";
 import { ChangePasswordScreen } from "./screens/change-password-screen";
 import { ForgotPasswordScreen } from "./screens/forgot-password-screen";
 import { ModuleOnboardingScreen } from "./screens/module-onboarding-screen";
@@ -83,6 +84,7 @@ export function App() {
         {route === "settings" ? <SettingsScreen /> : null}
         {route === "two_factor_settings" ? <TwoFactorSettingsScreen /> : null}
         {route === "change_password" ? <ChangePasswordScreen /> : null}
+        {route === "change_master_password" ? <ChangeMasterPasswordScreen /> : null}
         {route === "sessions_settings" ? <SessionsScreen /> : null}
         {route === "vault_security" ? <VaultSecurityScreen /> : null}
         {route === "automations" ? <AutomationsScreen /> : null}
