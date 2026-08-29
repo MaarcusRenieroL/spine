@@ -9,6 +9,7 @@ import { BW } from "../theme/bw";
 export function BiometricsSetupScreen() {
   const { loading, completeBiometricsSetup } = useAuthStore();
   const [biometricError, setBiometricError] = useState<string | null>(null);
+  const [activeAction, setActiveAction] = useState<"enable" | "skip" | null>(null);
   const pulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -42,26 +43,40 @@ export function BiometricsSetupScreen() {
       footer={
         <View style={styles.footerStack}>
           <Button
-            label={loading ? "Saving..." : "Enable Face ID"}
+            label={activeAction === "enable" ? "Saving..." : "Enable Face ID"}
+            loading={activeAction === "enable"}
             disabled={loading}
             onPress={async () => {
               setBiometricError(null);
-              const available = await isBiometricAvailable();
-              if (available) {
-                const res = await authenticateBiometric("Enable Face ID for Spine");
-                if (!res.ok) {
-                  setBiometricError(res.error ?? "Face ID verification failed");
-                  return;
+              setActiveAction("enable");
+              try {
+                const available = await isBiometricAvailable();
+                if (available) {
+                  const res = await authenticateBiometric("Enable Face ID for Spine");
+                  if (!res.ok) {
+                    setBiometricError(res.error ?? "Face ID verification failed");
+                    return;
+                  }
                 }
+                await completeBiometricsSetup(true);
+              } finally {
+                setActiveAction(null);
               }
-              await completeBiometricsSetup(true);
             }}
           />
           <Button
-            label="Not Now"
+            label={activeAction === "skip" ? "Continuing..." : "Not Now"}
             variant="ghost"
+            loading={activeAction === "skip"}
             disabled={loading}
-            onPress={() => void completeBiometricsSetup(false)}
+            onPress={async () => {
+              setActiveAction("skip");
+              try {
+                await completeBiometricsSetup(false);
+              } finally {
+                setActiveAction(null);
+              }
+            }}
           />
         </View>
       }

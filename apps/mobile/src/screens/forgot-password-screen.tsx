@@ -51,7 +51,8 @@ export function ForgotPasswordScreen() {
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify Identity"}
-          disabled={!isValid || loading}
+          loading={loading}
+          disabled={!isValid}
           onPress={handleVerify}
         />
       }

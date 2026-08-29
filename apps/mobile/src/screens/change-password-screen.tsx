@@ -39,7 +39,8 @@ export function ChangePasswordScreen() {
       footer={
         <Button
           label={loading ? "Updating..." : "Update Password"}
-          disabled={!isValid || loading}
+          loading={loading}
+          disabled={!isValid}
           onPress={handleSubmit(
             (vals) => void changePassword(vals.currentPassword, vals.newPassword),
           )}

@@ -98,7 +98,8 @@ export function ModuleOnboardingScreen() {
                 ? "Save Modules"
                 : "Continue to Spine"
           }
-          disabled={enabledModules.length === 0 || loading}
+          loading={loading}
+          disabled={enabledModules.length === 0}
           onPress={() => void completeModuleOnboarding()}
         />
       }

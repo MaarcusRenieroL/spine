@@ -505,7 +505,7 @@ export function AutomationsScreen() {
 
               <Button
                 label={saving ? "Saving..." : "Save Rule"}
-                disabled={saving}
+                loading={saving}
                 onPress={() => void handleCreate()}
               />
             </Card>

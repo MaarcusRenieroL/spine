@@ -1,7 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  Text as RNText,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NavHeader, Row, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, QrCode, Text } from "../components/ui";
@@ -155,7 +162,7 @@ export function TwoFactorSettingsScreen() {
             <Button
               label={loading ? "Preparing..." : "Reconfigure Authenticator"}
               variant="outline"
-              disabled={loading}
+              loading={loading}
               onPress={() => void handleReconfigure()}
             />
             <Pressable
@@ -240,7 +247,8 @@ export function TwoFactorSettingsScreen() {
             />
             <Button
               label={loading ? "Verifying..." : "Verify & Enable"}
-              disabled={!isValid || loading || !totpSecret}
+              loading={loading}
+              disabled={!isValid || !totpSecret}
               onPress={handleSubmit((vals) => void handleVerifyEnable(vals.code))}
             />
             {configuring ? (
@@ -303,10 +311,12 @@ export function TwoFactorSettingsScreen() {
                 onPress={handleDisableSubmit((vals) => void handleDisable(vals.password))}
                 style={({ pressed }) => [
                   styles.dangerBtnSolid,
-                  (!isDisableValid || loading) && { opacity: 0.45 },
+                  loading && { opacity: 0.75 },
+                  !loading && !isDisableValid && { opacity: 0.45 },
                   pressed && styles.dangerBtnPressed,
                 ]}
               >
+                {loading ? <ActivityIndicator size="small" color={BW.bg} /> : null}
                 <RNText style={styles.dangerBtnSolidText}>
                   {loading ? "Disabling..." : "Yes, Disable 2FA"}
                 </RNText>
@@ -389,6 +399,8 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 10,
     backgroundColor: BW.danger,
+    flexDirection: "row",
+    gap: 8,
     alignItems: "center",
     justifyContent: "center",
   },

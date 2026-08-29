@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Text } from "../components/ui";
@@ -26,12 +26,32 @@ export function SessionsScreen() {
     revokeOtherSessions,
   } = useAuthStore();
 
+  const [activeTarget, setActiveTarget] = useState<string | null>(null);
+
   useEffect(() => {
     clearError();
     void loadSessions();
   }, [clearError, loadSessions]);
 
   const otherCount = sessions.filter((s) => !s.is_current).length;
+
+  async function handleRevokeSession(id: string) {
+    setActiveTarget(id);
+    try {
+      await revokeSession(id);
+    } finally {
+      setActiveTarget(null);
+    }
+  }
+
+  async function handleRevokeOthers() {
+    setActiveTarget("others");
+    try {
+      await revokeOtherSessions();
+    } finally {
+      setActiveTarget(null);
+    }
+  }
 
   return (
     <Screen
@@ -78,11 +98,18 @@ export function SessionsScreen() {
               {item.is_current ? <Badge label="Current" /> : null}
             </View>
             <Button
-              label={item.is_current ? "Sign Out This Device" : "Revoke Session"}
+              label={
+                activeTarget === item.id
+                  ? "Revoking..."
+                  : item.is_current
+                    ? "Sign Out This Device"
+                    : "Revoke Session"
+              }
               variant="outline"
               size="sm"
+              loading={activeTarget === item.id}
               disabled={loading}
-              onPress={() => void revokeSession(item.id)}
+              onPress={() => void handleRevokeSession(item.id)}
             />
           </Card>
         ))
@@ -91,13 +118,14 @@ export function SessionsScreen() {
       {otherCount > 0 ? (
         <Button
           label={
-            loading
+            activeTarget === "others"
               ? "Revoking..."
               : `Sign Out ${otherCount} Other Device${otherCount > 1 ? "s" : ""}`
           }
           variant="outline"
+          loading={activeTarget === "others"}
           disabled={loading}
-          onPress={() => void revokeOtherSessions()}
+          onPress={() => void handleRevokeOthers()}
         />
       ) : null}
     </Screen>

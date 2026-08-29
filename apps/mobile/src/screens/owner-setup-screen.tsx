@@ -45,7 +45,8 @@ export function OwnerSetupScreen() {
       footer={
         <Button
           label={loading ? "Creating Account..." : "Create Account"}
-          disabled={!isValid || loading}
+          loading={loading}
+          disabled={!isValid}
           onPress={handleSubmit(onSubmit)}
         />
       }
