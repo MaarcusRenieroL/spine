@@ -1,3 +1,4 @@
+import { sha256 } from "@noble/hashes/sha2";
 import { describe, expect, it } from "vitest";
 import {
   ARGON2ID_TEST_PARAMS,
@@ -13,6 +14,7 @@ import {
   parseRecoveryKey,
   randomBytes,
   sha256Hex,
+  toBase64,
   verifyAndConsumeBackupCode,
   verifyPasswordArgon2id,
   verifyTotpCode,
@@ -54,10 +56,32 @@ describe("@spine/crypto", () => {
 
     const codes = generateBackupCodes(8);
     expect(codes).toHaveLength(8);
-    const hashed = codes.map(hashBackupCode);
+    const hashed = codes.map((c) => hashBackupCode(c, ARGON2ID_TEST_PARAMS));
+    expect(hashed[0]?.alg).toBe("argon2id");
     const first = verifyAndConsumeBackupCode(codes[0] as string, hashed);
     expect(first.valid).toBe(true);
     expect(verifyAndConsumeBackupCode(codes[0] as string, first.updatedCodes).valid).toBe(false);
     expect(sha256Hex("spine")).toHaveLength(64);
+  });
+
+  it("migrates legacy salted SHA-256 backup codes to Argon2id on use", () => {
+    const code = "ABCD-EFGH";
+    const normalized = "ABCDEFGH";
+    const salt = randomBytes(16);
+    const input = new TextEncoder().encode(normalized);
+    const combined = new Uint8Array(salt.length + input.length);
+    combined.set(salt, 0);
+    combined.set(input, salt.length);
+    const legacy = {
+      salt_b64: toBase64(salt),
+      hash_b64: toBase64(sha256(combined)),
+      used_at_ms: null,
+    };
+
+    const result = verifyAndConsumeBackupCode(code, [legacy], 1234);
+    expect(result.valid).toBe(true);
+    expect(result.updatedCodes[0]?.alg).toBe("argon2id");
+    expect(result.updatedCodes[0]?.used_at_ms).toBe(1234);
+    expect(verifyAndConsumeBackupCode(code, result.updatedCodes).valid).toBe(false);
   });
 });

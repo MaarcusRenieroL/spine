@@ -31,6 +31,30 @@ export const ARGON2ID_TEST_PARAMS: Argon2idParams = {
   dkLen: 32,
 };
 
+/**
+ * Vault Master Password KDF. OWASP-aligned: 64 MiB, 3 iterations, single lane
+ * (mobile devices rarely benefit from parallelism, and p=1 keeps unlock time
+ * predictable across Android hardware).
+ */
+export const ARGON2ID_VAULT_PARAMS: Argon2idParams = {
+  m: 65536,
+  t: 3,
+  p: 1,
+  dkLen: 32,
+};
+
+/**
+ * Backup-code KDF. Backup codes are low-entropy (40 bits), so they must not be
+ * stored with a fast hash. 19 MiB / t=2 is the OWASP Argon2id floor and keeps
+ * the worst-case 8-code verification sweep under ~2s on a phone.
+ */
+export const ARGON2ID_BACKUP_CODE_PARAMS: Argon2idParams = {
+  m: 19456,
+  t: 2,
+  p: 1,
+  dkLen: 32,
+};
+
 const utf8Encoder = new TextEncoder();
 
 export function randomBytes(length: number): Uint8Array {

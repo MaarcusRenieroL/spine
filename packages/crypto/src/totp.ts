@@ -1,7 +1,15 @@
 import { hmac } from "@noble/hashes/hmac";
 import { sha1 } from "@noble/hashes/sha1";
 import { sha256 } from "@noble/hashes/sha2";
-import { constantTimeEqual, fromBase64, randomBytes, toBase64 } from "./kdf.js";
+import {
+  ARGON2ID_BACKUP_CODE_PARAMS,
+  type Argon2idParams,
+  constantTimeEqual,
+  deriveKeyArgon2id,
+  fromBase64,
+  randomBytes,
+  toBase64,
+} from "./kdf.js";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const BACKUP_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -134,20 +142,41 @@ export interface HashedBackupCode {
   salt_b64: string;
   hash_b64: string;
   used_at_ms: number | null;
+  /** Present on Argon2id hashes. Absent entries are legacy salted SHA-256. */
+  alg?: "argon2id";
+  params?: Argon2idParams;
 }
 
-export function hashBackupCode(code: string): HashedBackupCode {
-  const normalized = code.replace(/[\s-]+/g, "").toUpperCase();
-  const salt = randomBytes(16);
+function normalizeBackupCode(code: string): string {
+  return code.replace(/[\s-]+/g, "").toUpperCase();
+}
+
+function legacySha256BackupCode(salt: Uint8Array, normalized: string): Uint8Array {
   const input = new TextEncoder().encode(normalized);
   const combined = new Uint8Array(salt.length + input.length);
   combined.set(salt, 0);
   combined.set(input, salt.length);
-  const digest = sha256(combined);
+  return sha256(combined);
+}
+
+export function hashBackupCode(
+  code: string,
+  params: Argon2idParams = ARGON2ID_BACKUP_CODE_PARAMS,
+): HashedBackupCode {
+  // Guard against accidental use as an Array.map callback (index as params).
+  const effectiveParams: Argon2idParams =
+    params && typeof params === "object" && Number.isFinite(params.m)
+      ? params
+      : ARGON2ID_BACKUP_CODE_PARAMS;
+  const normalized = normalizeBackupCode(code);
+  const salt = randomBytes(16);
+  const digest = deriveKeyArgon2id(normalized, salt, effectiveParams);
   return {
     salt_b64: toBase64(salt),
     hash_b64: toBase64(digest),
     used_at_ms: null,
+    alg: "argon2id",
+    params: { ...effectiveParams },
   };
 }
 
@@ -156,20 +185,33 @@ export function verifyAndConsumeBackupCode(
   storedCodes: HashedBackupCode[],
   nowMs = Date.now(),
 ): { valid: boolean; updatedCodes: HashedBackupCode[] } {
-  const normalized = code.replace(/[\s-]+/g, "").toUpperCase();
-  const input = new TextEncoder().encode(normalized);
+  const normalized = normalizeBackupCode(code);
   const updatedCodes = storedCodes.map((entry) => ({ ...entry }));
 
-  for (const entry of updatedCodes) {
-    if (entry.used_at_ms !== null) continue;
+  for (let i = 0; i < updatedCodes.length; i++) {
+    const entry = updatedCodes[i];
+    if (!entry || entry.used_at_ms !== null) continue;
+
     const salt = fromBase64(entry.salt_b64);
     const expected = fromBase64(entry.hash_b64);
-    const combined = new Uint8Array(salt.length + input.length);
-    combined.set(salt, 0);
-    combined.set(input, salt.length);
-    const actual = sha256(combined);
-    if (constantTimeEqual(actual, expected)) {
-      entry.used_at_ms = nowMs;
+    if (salt.length === 0 || expected.length === 0) continue;
+
+    if (entry.alg === "argon2id") {
+      const params: Argon2idParams = entry.params ?? ARGON2ID_BACKUP_CODE_PARAMS;
+      const actual = deriveKeyArgon2id(normalized, salt, {
+        ...params,
+        dkLen: expected.length,
+      });
+      if (constantTimeEqual(actual, expected)) {
+        updatedCodes[i] = { ...entry, used_at_ms: nowMs };
+        return { valid: true, updatedCodes };
+      }
+      continue;
+    }
+
+    // Legacy salted SHA-256 entry: verify once, then migrate on use.
+    if (constantTimeEqual(legacySha256BackupCode(salt, normalized), expected)) {
+      updatedCodes[i] = { ...hashBackupCode(code), used_at_ms: nowMs };
       return { valid: true, updatedCodes };
     }
   }
