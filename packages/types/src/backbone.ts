@@ -54,6 +54,31 @@ export const AutomationConditionGroupSchema = z.object({
 
 export type AutomationConditionGroup = z.infer<typeof AutomationConditionGroupSchema>;
 
+export const BlockingAlertSeveritySchema = z.enum(["SOFT_NUDGE", "HARD_BLOCK"]);
+export type BlockingAlertSeverity = z.infer<typeof BlockingAlertSeveritySchema>;
+
+export const BlockingAlertStatusSchema = z.enum(["ACTIVE", "SNOOZED", "COMPLETED", "OVERRIDDEN"]);
+export type BlockingAlertStatus = z.infer<typeof BlockingAlertStatusSchema>;
+
+export const BlockingAlertPayloadSchema = z.object({
+  title: z.string().min(1),
+  message: z.string().min(1),
+  severity: BlockingAlertSeveritySchema.default("HARD_BLOCK"),
+  required_action_type: z.string().min(1),
+  required_entity_type: SyncEntityTypeSchema.nullable().default(null),
+  required_entity_id: z.string().nullable().default(null),
+  snooze_count: z.number().int().min(0).default(0),
+  max_snoozes: z.number().int().min(0).default(2),
+  status: BlockingAlertStatusSchema.default("ACTIVE"),
+  triggered_at_ms: z.number().int().positive(),
+  snoozed_until_ms: z.number().int().nullable().default(null),
+  resolved_at_ms: z.number().int().nullable().default(null),
+  override_reason: z.string().nullable().default(null),
+});
+
+export type BlockingAlertPayload = z.infer<typeof BlockingAlertPayloadSchema>;
+export type BlockingAlertRecord = SyncColumns & BlockingAlertPayload;
+
 export const AutomationActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("capture_inbox"),
@@ -69,6 +94,14 @@ export const AutomationActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("log_event"),
     message: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("fire_blocking_alert"),
+    title: z.string().min(1),
+    message: z.string().min(1),
+    severity: BlockingAlertSeveritySchema.default("HARD_BLOCK"),
+    required_action_type: z.string().min(1),
+    max_snoozes: z.number().int().min(0).default(2),
   }),
 ]);
 
