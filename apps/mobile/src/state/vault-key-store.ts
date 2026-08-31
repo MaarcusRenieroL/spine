@@ -1,6 +1,6 @@
 import { SpineApiClient } from "@spine/api-client";
 import {
-  ARGON2ID_DEV_PARAMS,
+  ARGON2ID_VAULT_PARAMS,
   createVaultKeyBundle,
   rewrapDekWithNewMasterPassword,
   unwrapDekWithMasterPassword,
@@ -9,10 +9,10 @@ import {
 } from "@spine/crypto";
 import type { VaultKeyBundle } from "@spine/types";
 import { create } from "zustand";
-import { authenticateBiometric } from "../lib/biometrics";
 import { clearTokens, saveTokens } from "../lib/secure-storage";
 import {
   clearBiometricVaultDek,
+  isBiometricVaultDekStored,
   loadBiometricVaultDek,
   saveBiometricVaultDek,
 } from "../lib/vault-dek-storage";
@@ -87,11 +87,11 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
         set({ fetching: false, error: res.error ?? "Failed to load vault keys" });
         return;
       }
-      const cachedBiometric = await loadBiometricVaultDek();
+      const cachedBiometric = await isBiometricVaultDekStored();
       set({
         configured: res.data.configured,
         bundle: res.data.bundle,
-        biometricVaultEnabled: Boolean(cachedBiometric),
+        biometricVaultEnabled: cachedBiometric,
         fetching: false,
       });
     } catch (err) {
@@ -108,7 +108,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
       await yieldToUi();
       const { bundle, dek, recoveryKey } = createVaultKeyBundle({
         masterPassword,
-        kdfParams: ARGON2ID_DEV_PARAMS,
+        kdfParams: ARGON2ID_VAULT_PARAMS,
       });
       const res = await makeVaultClient().saveVaultKeys({ bundle });
       if (!res.ok || !res.data) {
@@ -160,17 +160,21 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
   unlockWithBiometrics: async () => {
     set({ loading: true, error: null });
     try {
-      const ok = await authenticateBiometric("Unlock Spine Vault");
-      if (!ok) {
-        set({ loading: false, error: "Biometric verification cancelled" });
-        return false;
-      }
-      const dek = await loadBiometricVaultDek();
-      if (!dek) {
+      if (!(await isBiometricVaultDekStored())) {
         set({
           loading: false,
           biometricVaultEnabled: false,
           error: "Unlock once with your Master Password to re-enable biometrics",
+        });
+        return false;
+      }
+      // SecureStore enforces the OS biometric/passcode prompt before releasing
+      // the DEK, so there is no separate authenticateBiometric() call here.
+      const dek = await loadBiometricVaultDek();
+      if (!dek) {
+        set({
+          loading: false,
+          error: "Biometric unlock was cancelled or failed. Use your Master Password.",
         });
         return false;
       }
@@ -211,7 +215,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
         bundle,
         dek,
         newPassword,
-        ARGON2ID_DEV_PARAMS,
+        ARGON2ID_VAULT_PARAMS,
       );
       const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
       if (!res.ok || !res.data) {
@@ -242,7 +246,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
         bundle,
         dek,
         newMasterPassword,
-        ARGON2ID_DEV_PARAMS,
+        ARGON2ID_VAULT_PARAMS,
       );
       const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
       if (!res.ok || !res.data) {
