@@ -10,7 +10,9 @@ import {
 } from "@spine/db";
 import { SPINE_VERSION } from "@spine/types";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
 import { type ServerConfig, loadServerConfig } from "./config.js";
 import { createAuthRoutes } from "./modules/auth/routes.js";
 import { createSettingsRoutes } from "./modules/settings/routes.js";
@@ -45,7 +47,45 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   }
 
   const app = new Hono();
-  app.use("*", cors());
+  const isProd = process.env.NODE_ENV === "production";
+
+  app.use(
+    "*",
+    secureHeaders({
+      strictTransportSecurity: isProd ? "max-age=31536000; includeSubDomains" : false,
+      xFrameOptions: "DENY",
+      xContentTypeOptions: "nosniff",
+      referrerPolicy: "no-referrer",
+      crossOriginResourcePolicy: "same-origin",
+    }),
+  );
+
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: config.bodyLimitBytes,
+      onError: (c) =>
+        c.json(
+          {
+            error: "Request body is too large",
+            code: "PAYLOAD_TOO_LARGE",
+          },
+          413,
+        ),
+    }),
+  );
+
+  if (config.corsOrigins.length > 0) {
+    app.use(
+      "*",
+      cors({
+        origin: config.corsOrigins,
+        allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allowHeaders: ["Content-Type", "Authorization"],
+        maxAge: 600,
+      }),
+    );
+  }
 
   app.get("/health", (c) => {
     const mem = process.memoryUsage();
