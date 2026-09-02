@@ -10,6 +10,7 @@ import {
   type AutomationTriggerEvent,
   type SyncEntityType,
 } from "@spine/types";
+import { BlockingAlertService } from "../alerts/index.js";
 import { EntityLinkService } from "../links/index.js";
 import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 import { uuidv7 } from "../utils/index.js";
@@ -334,6 +335,20 @@ export class AutomationEngine {
       }
       case "log_event":
         return;
+      case "fire_blocking_alert": {
+        const alerts = new BlockingAlertService(this.db);
+        await alerts.createAlert({
+          title: action.title,
+          message: action.message,
+          severity: action.severity,
+          required_action_type: action.required_action_type,
+          required_entity_type: (eventPayload.entity_type as SyncEntityType | undefined) ?? null,
+          required_entity_id: (eventPayload.entity_id as string | undefined) ?? null,
+          max_snoozes: action.max_snoozes,
+          nowMs,
+        });
+        return;
+      }
     }
   }
 }

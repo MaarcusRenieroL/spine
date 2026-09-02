@@ -1,5 +1,6 @@
 import {
   AutomationRulePayloadSchema,
+  BlockingAlertPayloadSchema,
   EntityLinkPayloadSchema,
   type SyncColumns,
   type SyncEntityType,
@@ -139,10 +140,86 @@ const automationRuleSpec: LocalSyncTableSpec = {
   },
 };
 
+const blockingAlertSpec: LocalSyncTableSpec = {
+  entityType: "blocking_alert",
+  tableName: "blocking_alerts",
+  domainColumns: [
+    "title",
+    "message",
+    "severity",
+    "required_action_type",
+    "required_entity_type",
+    "required_entity_id",
+    "snooze_count",
+    "max_snoozes",
+    "status",
+    "triggered_at_ms",
+    "snoozed_until_ms",
+    "resolved_at_ms",
+    "override_reason",
+  ],
+  validatePayload(payload) {
+    const parsed = BlockingAlertPayloadSchema.parse(payload);
+    return {
+      title: parsed.title,
+      message: parsed.message,
+      severity: parsed.severity,
+      required_action_type: parsed.required_action_type,
+      required_entity_type: parsed.required_entity_type,
+      required_entity_id: parsed.required_entity_id,
+      snooze_count: parsed.snooze_count,
+      max_snoozes: parsed.max_snoozes,
+      status: parsed.status,
+      triggered_at_ms: parsed.triggered_at_ms,
+      snoozed_until_ms: parsed.snoozed_until_ms,
+      resolved_at_ms: parsed.resolved_at_ms,
+      override_reason: parsed.override_reason,
+    };
+  },
+  rowToPayload(row) {
+    return {
+      title: String(row.title),
+      message: String(row.message),
+      severity: String(row.severity),
+      required_action_type: String(row.required_action_type),
+      required_entity_type:
+        row.required_entity_type === null || row.required_entity_type === undefined
+          ? null
+          : String(row.required_entity_type),
+      required_entity_id:
+        row.required_entity_id === null || row.required_entity_id === undefined
+          ? null
+          : String(row.required_entity_id),
+      snooze_count: Number(row.snooze_count),
+      max_snoozes: Number(row.max_snoozes),
+      status: String(row.status),
+      triggered_at_ms: Number(row.triggered_at_ms),
+      snoozed_until_ms:
+        row.snoozed_until_ms === null || row.snoozed_until_ms === undefined
+          ? null
+          : Number(row.snoozed_until_ms),
+      resolved_at_ms:
+        row.resolved_at_ms === null || row.resolved_at_ms === undefined
+          ? null
+          : Number(row.resolved_at_ms),
+      override_reason:
+        row.override_reason === null || row.override_reason === undefined
+          ? null
+          : String(row.override_reason),
+    };
+  },
+  toSearchDocument(payload) {
+    const title = typeof payload.title === "string" ? payload.title : "";
+    const message = typeof payload.message === "string" ? payload.message : "";
+    return { title, body: message };
+  },
+};
+
 export const LOCAL_SYNC_REGISTRY: ReadonlyMap<SyncEntityType, LocalSyncTableSpec> = new Map([
   [universalInboxSpec.entityType, universalInboxSpec],
   [entityLinkSpec.entityType, entityLinkSpec],
   [automationRuleSpec.entityType, automationRuleSpec],
+  [blockingAlertSpec.entityType, blockingAlertSpec],
 ]);
 
 export function getLocalSyncTableSpec(entityType: SyncEntityType): LocalSyncTableSpec {
