@@ -174,6 +174,34 @@ CREATE INDEX IF NOT EXISTS idx_automation_rules_user_seq
   ON automation_rules(user_id, server_seq);
 `;
 
+const SQLITE_MIGRATION_005 = `
+CREATE TABLE IF NOT EXISTS blocking_alerts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  required_action_type TEXT NOT NULL,
+  required_entity_type TEXT,
+  required_entity_id TEXT,
+  snooze_count INTEGER NOT NULL DEFAULT 0,
+  max_snoozes INTEGER NOT NULL DEFAULT 2,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  triggered_at_ms INTEGER NOT NULL,
+  snoozed_until_ms INTEGER,
+  resolved_at_ms INTEGER,
+  override_reason TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  deleted_at_ms INTEGER,
+  version INTEGER NOT NULL DEFAULT 1,
+  server_seq INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_blocking_alerts_user_seq
+  ON blocking_alerts(user_id, server_seq);
+`;
+
 function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void {
   db.exec(sql);
   const existing = db.prepare("SELECT 1 FROM _spine_migrations WHERE name = ?").get(name);
@@ -190,4 +218,5 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
   applySqliteMigration(db, "003_vault_keys", SQLITE_MIGRATION_003);
   applySqliteMigration(db, "004_links_and_automations", SQLITE_MIGRATION_004);
+  applySqliteMigration(db, "005_blocking_alerts", SQLITE_MIGRATION_005);
 }
