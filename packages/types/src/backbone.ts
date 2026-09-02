@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { type SyncColumns, SyncEntityTypeSchema, UniversalInboxContentTypeSchema } from "./sync.js";
+import { SyncEntityTypeSchema } from "./entity-types.js";
+import { type SyncColumns, UniversalInboxContentTypeSchema } from "./sync.js";
 
 export const EntityLinkPayloadSchema = z.object({
   source_type: SyncEntityTypeSchema,
