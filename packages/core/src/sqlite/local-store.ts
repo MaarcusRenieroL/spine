@@ -24,6 +24,19 @@ export interface SyncConflictInfo {
   error?: string;
 }
 
+export interface SyncConflictRow {
+  id: string;
+  entity_type: SyncEntityType;
+  entity_id: string;
+  field_name: string;
+  local_value_json: string | null;
+  server_value_json: string | null;
+  server_version: number | null;
+  detected_at_ms: number;
+  resolved_at_ms: number | null;
+  resolution: string | null;
+}
+
 function sanitizeFtsQuery(raw: string): string {
   const tokens = raw
     .trim()
@@ -139,6 +152,11 @@ export class LocalDatabase {
       });
 
       const payloadJson = JSON.stringify(validated);
+      const basePayloadJson = existing
+        ? JSON.stringify(
+            Object.fromEntries(spec.domainColumns.map((col) => [col, existing[col] ?? null])),
+          )
+        : null;
       const pendingOutbox = await this.executor.get<SyncOutboxMutation>(
         "SELECT * FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ?",
         [entityType, id],
@@ -146,14 +164,14 @@ export class LocalDatabase {
 
       if (pendingOutbox) {
         await this.executor.run(
-          "UPDATE local_sync_outbox SET op = 'UPSERT', payload_json = ?, created_at_ms = ?, retry_count = 0, last_error = NULL WHERE mutation_id = ?",
+          "UPDATE local_sync_outbox SET op = 'UPSERT', payload_json = ?, created_at_ms = ?, retry_count = 0, last_error = NULL, dead_lettered_at_ms = NULL WHERE mutation_id = ?",
           [payloadJson, nowMs, pendingOutbox.mutation_id],
         );
       } else {
         await this.executor.run(
-          `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_version, created_at_ms, retry_count, last_error)
-           VALUES (?, ?, ?, 'UPSERT', ?, ?, ?, 0, NULL)`,
-          [uuidv7(nowMs), entityType, id, payloadJson, baseVersion, nowMs],
+          `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_payload_json, base_version, created_at_ms, retry_count, last_error)
+           VALUES (?, ?, ?, 'UPSERT', ?, ?, ?, ?, 0, NULL)`,
+          [uuidv7(nowMs), entityType, id, payloadJson, basePayloadJson, baseVersion, nowMs],
         );
       }
 
@@ -203,14 +221,14 @@ export class LocalDatabase {
           ]);
         } else {
           await this.executor.run(
-            "UPDATE local_sync_outbox SET op = 'DELETE', payload_json = '{}', created_at_ms = ?, retry_count = 0, last_error = NULL WHERE mutation_id = ?",
+            "UPDATE local_sync_outbox SET op = 'DELETE', payload_json = '{}', base_payload_json = NULL, created_at_ms = ?, retry_count = 0, last_error = NULL, dead_lettered_at_ms = NULL WHERE mutation_id = ?",
             [nowMs, pendingOutbox.mutation_id],
           );
         }
       } else if (baseVersion > 0) {
         await this.executor.run(
-          `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_version, created_at_ms, retry_count, last_error)
-           VALUES (?, ?, ?, 'DELETE', '{}', ?, ?, 0, NULL)`,
+          `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_payload_json, base_version, created_at_ms, retry_count, last_error)
+           VALUES (?, ?, ?, 'DELETE', '{}', NULL, ?, ?, 0, NULL)`,
           [uuidv7(nowMs), entityType, entityId, baseVersion, nowMs],
         );
       }
@@ -272,48 +290,175 @@ export class LocalDatabase {
   async getPendingOutbox(limit = 100, maxRetries = 5): Promise<SyncOutboxMutation[]> {
     return this.executor.all<SyncOutboxMutation>(
       `SELECT * FROM local_sync_outbox
-       WHERE retry_count < ?
+       WHERE retry_count < ? AND dead_lettered_at_ms IS NULL
        ORDER BY created_at_ms ASC
        LIMIT ?`,
       [maxRetries, limit],
     );
   }
 
+  async getDeadLetterOutbox(limit = 100): Promise<SyncOutboxMutation[]> {
+    return this.executor.all<SyncOutboxMutation>(
+      `SELECT * FROM local_sync_outbox
+       WHERE dead_lettered_at_ms IS NOT NULL
+       ORDER BY dead_lettered_at_ms DESC
+       LIMIT ?`,
+      [limit],
+    );
+  }
+
   async countPendingOutbox(): Promise<number> {
     const row = await this.executor.get<{ count: number }>(
-      "SELECT COUNT(*) as count FROM local_sync_outbox",
+      "SELECT COUNT(*) as count FROM local_sync_outbox WHERE dead_lettered_at_ms IS NULL",
     );
     return Number(row?.count ?? 0);
   }
 
-  async markOutboxBatchError(mutationIds: string[], errorMessage: string): Promise<void> {
+  async countDeadLetterOutbox(): Promise<number> {
+    const row = await this.executor.get<{ count: number }>(
+      "SELECT COUNT(*) as count FROM local_sync_outbox WHERE dead_lettered_at_ms IS NOT NULL",
+    );
+    return Number(row?.count ?? 0);
+  }
+
+  async retryDeadLetterMutation(mutationId: string): Promise<void> {
+    await this.executor.run(
+      "UPDATE local_sync_outbox SET retry_count = 0, last_error = NULL, dead_lettered_at_ms = NULL WHERE mutation_id = ?",
+      [mutationId],
+    );
+  }
+
+  async discardDeadLetterMutation(mutationId: string): Promise<void> {
+    await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [mutationId]);
+  }
+
+  private async bumpRetry(
+    mutationId: string,
+    errorMessage: string,
+    maxRetries: number,
+    nowMs: number,
+  ): Promise<void> {
+    await this.executor.run(
+      `UPDATE local_sync_outbox
+       SET retry_count = retry_count + 1,
+           last_error = ?,
+           dead_lettered_at_ms = CASE WHEN retry_count + 1 >= ? THEN ? ELSE dead_lettered_at_ms END
+       WHERE mutation_id = ?`,
+      [errorMessage, maxRetries, nowMs, mutationId],
+    );
+  }
+
+  async markOutboxBatchError(
+    mutationIds: string[],
+    errorMessage: string,
+    maxRetries = 5,
+  ): Promise<void> {
     if (mutationIds.length === 0) return;
+    const nowMs = Date.now();
     await this.executor.transaction(async () => {
       for (const mutationId of mutationIds) {
-        await this.executor.run(
-          "UPDATE local_sync_outbox SET retry_count = retry_count + 1, last_error = ? WHERE mutation_id = ?",
-          [errorMessage, mutationId],
-        );
+        await this.bumpRetry(mutationId, errorMessage, maxRetries, nowMs);
       }
     });
   }
 
-  async reconcilePushResults(results: SyncPushMutationResult[]): Promise<SyncConflictInfo[]> {
+  private async recordFieldConflicts(result: SyncPushMutationResult, nowMs: number): Promise<void> {
+    for (const conflict of result.field_conflicts ?? []) {
+      await this.executor.run(
+        `INSERT INTO sync_conflicts
+           (id, entity_type, entity_id, field_name, local_value_json, server_value_json, server_version, detected_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv7(nowMs),
+          result.entity_type,
+          result.entity_id,
+          conflict.field,
+          JSON.stringify(conflict.local_value ?? null),
+          JSON.stringify(conflict.server_value ?? null),
+          result.server_version ?? null,
+          nowMs,
+        ],
+      );
+    }
+  }
+
+  private async recordEntityConflict(result: SyncPushMutationResult, nowMs: number): Promise<void> {
+    await this.executor.run(
+      `INSERT INTO sync_conflicts
+         (id, entity_type, entity_id, field_name, local_value_json, server_value_json, server_version, detected_at_ms)
+       VALUES (?, ?, ?, '*', NULL, ?, ?, ?)`,
+      [
+        uuidv7(nowMs),
+        result.entity_type,
+        result.entity_id,
+        JSON.stringify(result.server_record?.payload ?? {}),
+        result.server_version ?? null,
+        nowMs,
+      ],
+    );
+  }
+
+  async listSyncConflicts(
+    options: { includeResolved?: boolean; limit?: number } = {},
+  ): Promise<SyncConflictRow[]> {
+    const whereClause = options.includeResolved ? "" : "WHERE resolved_at_ms IS NULL";
+    return this.executor.all<SyncConflictRow>(
+      `SELECT * FROM sync_conflicts ${whereClause} ORDER BY detected_at_ms DESC LIMIT ?`,
+      [options.limit ?? 100],
+    );
+  }
+
+  async countSyncConflicts(): Promise<number> {
+    const row = await this.executor.get<{ count: number }>(
+      "SELECT COUNT(*) as count FROM sync_conflicts WHERE resolved_at_ms IS NULL",
+    );
+    return Number(row?.count ?? 0);
+  }
+
+  async resolveSyncConflict(
+    conflictId: string,
+    resolution: string,
+    nowMs: number = Date.now(),
+  ): Promise<void> {
+    await this.executor.run(
+      "UPDATE sync_conflicts SET resolved_at_ms = ?, resolution = ? WHERE id = ?",
+      [nowMs, resolution, conflictId],
+    );
+  }
+
+  async reconcilePushResults(
+    results: SyncPushMutationResult[],
+    maxRetries = 5,
+    nowMs: number = Date.now(),
+  ): Promise<SyncConflictInfo[]> {
     const conflicts: SyncConflictInfo[] = [];
 
     await this.executor.transaction(async () => {
       for (const result of results) {
         if (result.status === "APPLIED" || result.status === "DUPLICATE") {
-          await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
-            result.mutation_id,
-          ]);
-          const spec = getLocalSyncTableSpec(result.entity_type);
-          if (result.server_version !== undefined && result.server_seq !== undefined) {
+          if (result.server_record) {
+            // A merge changed fields the client did not send; adopt the merged
+            // server state before dropping the mutation.
+            await this.applySingleRemoteRecord(result.server_record);
+          } else if (result.server_version !== undefined && result.server_seq !== undefined) {
+            const spec = getLocalSyncTableSpec(result.entity_type);
             await this.executor.run(
               `UPDATE ${spec.tableName} SET version = ?, server_seq = ? WHERE id = ?`,
               [result.server_version, result.server_seq, result.entity_id],
             );
           }
+          if (result.field_conflicts && result.field_conflicts.length > 0) {
+            await this.recordFieldConflicts(result, nowMs);
+            conflicts.push({
+              entity_type: result.entity_type,
+              entity_id: result.entity_id,
+              server_version: result.server_version,
+              error: "Merged with conflicting fields",
+            });
+          }
+          await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
+            result.mutation_id,
+          ]);
           continue;
         }
 
@@ -326,22 +471,27 @@ export class LocalDatabase {
           });
           if (result.server_record) {
             await this.applySingleRemoteRecord(result.server_record);
+            await this.recordEntityConflict(result, nowMs);
             await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
               result.mutation_id,
             ]);
           } else {
-            await this.executor.run(
-              "UPDATE local_sync_outbox SET retry_count = retry_count + 1, last_error = ? WHERE mutation_id = ?",
-              [result.error ?? "Sync conflict", result.mutation_id],
+            await this.bumpRetry(
+              result.mutation_id,
+              result.error ?? "Sync conflict",
+              maxRetries,
+              nowMs,
             );
           }
           continue;
         }
 
         // REJECTED
-        await this.executor.run(
-          "UPDATE local_sync_outbox SET retry_count = retry_count + 1, last_error = ? WHERE mutation_id = ?",
-          [result.error ?? "Mutation rejected", result.mutation_id],
+        await this.bumpRetry(
+          result.mutation_id,
+          result.error ?? "Mutation rejected",
+          maxRetries,
+          nowMs,
         );
       }
     });
@@ -370,18 +520,25 @@ export class LocalDatabase {
     }
   }
 
-  async applyRemoteRecords(records: SyncRecord[]): Promise<number> {
-    if (records.length === 0) return 0;
+  async applyRemoteRecords(
+    records: SyncRecord[],
+  ): Promise<{ applied: number; firstDeferredSeq: number | null }> {
+    if (records.length === 0) return { applied: 0, firstDeferredSeq: null };
     let applied = 0;
+    let firstDeferredSeq: number | null = null;
 
     await this.executor.transaction(async () => {
       for (const record of records) {
         const pending = await this.executor.get<{ mutation_id: string }>(
-          "SELECT mutation_id FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ?",
+          "SELECT mutation_id FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ? AND dead_lettered_at_ms IS NULL",
           [record.entity_type, record.entity_id],
         );
         if (pending) {
-          // Do not clobber local unpushed edits
+          // Do not clobber local unpushed edits. Remember the first deferred
+          // sequence so the cursor never advances past a record we skipped.
+          if (firstDeferredSeq === null || record.server_seq < firstDeferredSeq) {
+            firstDeferredSeq = record.server_seq;
+          }
           continue;
         }
         await this.applySingleRemoteRecord(record);
@@ -389,7 +546,7 @@ export class LocalDatabase {
       }
     });
 
-    return applied;
+    return { applied, firstDeferredSeq };
   }
 
   async getSyncState(key: string): Promise<string | null> {

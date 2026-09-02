@@ -20,6 +20,8 @@ export function registerPostSyncHook(hook: PostSyncHook): () => void {
 interface SyncState {
   status: SyncStatus;
   pendingCount: number;
+  conflictCount: number;
+  deadLetterCount: number;
   lastSyncedAtMs: number | null;
   lastError: string | null;
   hydrateSyncStatus: () => Promise<void>;
@@ -30,19 +32,26 @@ interface SyncState {
 export const useSyncStore = create<SyncState>((set, get) => ({
   status: "idle",
   pendingCount: 0,
+  conflictCount: 0,
+  deadLetterCount: 0,
   lastSyncedAtMs: null,
   lastError: null,
 
   hydrateSyncStatus: async () => {
     try {
       const db = await getLocalDb();
-      const [pendingCount, lastSyncRaw, lastErrorRaw] = await Promise.all([
-        db.countPendingOutbox(),
-        db.getSyncState("last_sync_at_ms"),
-        db.getSyncState("last_sync_error"),
-      ]);
+      const [pendingCount, conflictCount, deadLetterCount, lastSyncRaw, lastErrorRaw] =
+        await Promise.all([
+          db.countPendingOutbox(),
+          db.countSyncConflicts(),
+          db.countDeadLetterOutbox(),
+          db.getSyncState("last_sync_at_ms"),
+          db.getSyncState("last_sync_error"),
+        ]);
       set({
         pendingCount,
+        conflictCount,
+        deadLetterCount,
         lastSyncedAtMs: lastSyncRaw ? Number(lastSyncRaw) : null,
         lastError: lastErrorRaw || null,
         status: lastErrorRaw ? "error" : "idle",
@@ -76,12 +85,18 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
       const engine = new SyncEngine({ db, transport: client });
       const res = await engine.syncNow();
-      const pendingCount = await db.countPendingOutbox();
+      const [pendingCount, conflictCount, deadLetterCount] = await Promise.all([
+        db.countPendingOutbox(),
+        db.countSyncConflicts(),
+        db.countDeadLetterOutbox(),
+      ]);
       const lastSyncRaw = await db.getSyncState("last_sync_at_ms");
 
       set({
         status: res.ok ? "idle" : "error",
         pendingCount,
+        conflictCount,
+        deadLetterCount,
         lastSyncedAtMs: lastSyncRaw ? Number(lastSyncRaw) : get().lastSyncedAtMs,
         lastError: res.ok ? null : (res.error ?? "Sync failed"),
       });
@@ -102,6 +117,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     set({
       status: "idle",
       pendingCount: 0,
+      conflictCount: 0,
+      deadLetterCount: 0,
       lastSyncedAtMs: null,
       lastError: null,
     });
