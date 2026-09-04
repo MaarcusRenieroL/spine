@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -9,7 +10,8 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function TwoFactorScreen() {
-  const { loading, apiError, verifyTwoFactor, setRoute } = useAuthStore();
+  const { loading, apiError, verifyTwoFactor } = useAuthStore();
+  const router = useRouter();
   const [mode, setMode] = useState<"totp" | "backup">("totp");
 
   const {
@@ -25,7 +27,7 @@ export function TwoFactorScreen() {
 
   return (
     <Screen
-      header={<NavHeader title="Verification" onBack={() => setRoute("sign_in")} />}
+      header={<NavHeader title="Verification" onBack={() => router.back()} />}
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify"}

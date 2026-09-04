@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FadeSlideIn, SpringScale, animateLayout } from "../components/motion";
@@ -6,15 +7,9 @@ import { useAuthStore } from "../state/auth-store";
 import { BW, MONO_FONT } from "../theme/bw";
 
 export function WelcomeScreen() {
-  const {
-    serverUrl,
-    serverReachable,
-    ownerExists,
-    loading,
-    setServerUrl,
-    checkConnection,
-    setRoute,
-  } = useAuthStore();
+  const { serverUrl, serverReachable, ownerExists, loading, setServerUrl, checkConnection } =
+    useAuthStore();
+  const router = useRouter();
   const [editingServer, setEditingServer] = useState(false);
 
   useEffect(() => {
@@ -29,13 +24,13 @@ export function WelcomeScreen() {
         <View style={styles.footerStack}>
           {ownerExists ? (
             <>
-              <Button label="Sign In" onPress={() => setRoute("sign_in")} />
+              <Button label="Sign In" onPress={() => router.push("/sign-in")} />
               <Text style={styles.ownerHint}>An owner account already exists on this server.</Text>
             </>
           ) : (
             <>
-              <Button label="Get Started" onPress={() => setRoute("owner_setup")} />
-              <Button label="Sign In" variant="secondary" onPress={() => setRoute("sign_in")} />
+              <Button label="Get Started" onPress={() => router.push("/setup/owner")} />
+              <Button label="Sign In" variant="secondary" onPress={() => router.push("/sign-in")} />
             </>
           )}
         </View>

@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
@@ -20,11 +21,11 @@ export function SessionsScreen() {
     loading,
     apiError,
     clearError,
-    setRoute,
     loadSessions,
     revokeSession,
     revokeOtherSessions,
   } = useAuthStore();
+  const router = useRouter();
 
   const [activeTarget, setActiveTarget] = useState<string | null>(null);
 
@@ -60,7 +61,7 @@ export function SessionsScreen() {
           title="Active Sessions"
           onBack={() => {
             clearError();
-            setRoute("settings");
+            router.back();
           }}
         />
       }

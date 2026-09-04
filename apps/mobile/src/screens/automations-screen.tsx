@@ -5,6 +5,7 @@ import type {
   BlockingAlertSeverity,
   BlockingAlertStatus,
 } from "@spine/types";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -28,7 +29,6 @@ import {
 import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
 import { useAlertStore } from "../state/alert-store";
-import { useAuthStore } from "../state/auth-store";
 import { type EnabledFacetValue, useAutomationStore } from "../state/automation-store";
 import { BW } from "../theme/bw";
 
@@ -60,7 +60,7 @@ const ACTION_TYPE_OPTIONS: readonly SelectOption<
 ];
 
 export function AutomationsScreen() {
-  const setRoute = useAuthStore((s) => s.setRoute);
+  const router = useRouter();
   const {
     rules,
     runs,
@@ -225,7 +225,7 @@ export function AutomationsScreen() {
     <Screen>
       <NavHeader
         title="Automations & Alerts"
-        onBack={() => setRoute("authenticated")}
+        onBack={() => router.back()}
         right={
           tab === "rules" ? (
             <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />

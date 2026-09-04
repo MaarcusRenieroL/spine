@@ -1,16 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
 import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type VaultChangeMasterValues, vaultChangeMasterSchema } from "../schemas/vault-schemas";
-import { useAuthStore } from "../state/auth-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { BW } from "../theme/bw";
 
 export function ChangeMasterPasswordScreen() {
-  const setRoute = useAuthStore((s) => s.setRoute);
+  const router = useRouter();
   const { configured, fetching, loading, error, clearError, fetchVaultKeys, changeMasterPassword } =
     useVaultKeyStore();
 
@@ -37,7 +37,7 @@ export function ChangeMasterPasswordScreen() {
           title="Change Master Password"
           onBack={() => {
             clearError();
-            setRoute("settings");
+            router.back();
           }}
         />
       }
@@ -52,7 +52,7 @@ export function ChangeMasterPasswordScreen() {
               const ok = await changeMasterPassword(vals.currentPassword, vals.newPassword);
               if (ok) {
                 reset();
-                setRoute("settings");
+                router.back();
               }
             })}
           />
@@ -73,7 +73,10 @@ export function ChangeMasterPasswordScreen() {
             Set up your Vault Master Password first to derive your local 256-bit Data Encryption
             Key.
           </Text>
-          <Button label="Set Up Vault Master Password" onPress={() => setRoute("vault_security")} />
+          <Button
+            label="Set Up Vault Master Password"
+            onPress={() => router.push("/settings/vault")}
+          />
         </Card>
       ) : (
         <>

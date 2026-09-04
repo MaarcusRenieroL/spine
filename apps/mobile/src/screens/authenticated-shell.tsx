@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { FadeSlideIn } from "../components/motion";
@@ -14,7 +15,8 @@ import { TodayView } from "./today-screen";
 type ShellTab = "today" | "inbox" | "modules";
 
 export function AuthenticatedShell() {
-  const { enabledModules, setRoute, setReturnRouteAfterModules } = useAuthStore();
+  const { enabledModules, setReturnRouteAfterModules } = useAuthStore();
+  const router = useRouter();
   const pendingCount = useInboxStore((s) => s.counts.pending);
   const loadInbox = useInboxStore((s) => s.loadInbox);
 
@@ -73,7 +75,7 @@ export function AuthenticatedShell() {
           <Text variant="subtitle">{tabTitle}</Text>
         </View>
         <Pressable
-          onPress={() => setRoute("settings")}
+          onPress={() => router.push("/settings")}
           accessibilityLabel="Settings"
           hitSlop={8}
           style={({ pressed }) => [styles.settingsIconBtn, pressed && styles.pressed]}
@@ -104,7 +106,7 @@ export function AuthenticatedShell() {
                     isLast={idx === enabledReady.length - 1}
                     onPress={() => {
                       if (mod.id === "automations") {
-                        setRoute("automations");
+                        router.push("/automations");
                       } else {
                         setActiveTab("today");
                       }
@@ -136,7 +138,7 @@ export function AuthenticatedShell() {
               variant="outline"
               onPress={() => {
                 setReturnRouteAfterModules("authenticated");
-                setRoute("module_onboarding");
+                router.push("/setup/modules");
               }}
             />
           </View>

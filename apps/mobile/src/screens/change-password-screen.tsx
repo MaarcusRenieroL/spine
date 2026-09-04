@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -9,7 +10,8 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function ChangePasswordScreen() {
-  const { loading, apiError, clearError, setRoute, changePassword } = useAuthStore();
+  const { loading, apiError, clearError, changePassword } = useAuthStore();
+  const router = useRouter();
 
   const {
     control,
@@ -32,7 +34,7 @@ export function ChangePasswordScreen() {
           title="Change Password"
           onBack={() => {
             clearError();
-            setRoute("settings");
+            router.back();
           }}
         />
       }

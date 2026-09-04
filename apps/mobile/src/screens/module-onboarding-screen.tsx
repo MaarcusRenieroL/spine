@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { SpringScale, animateLayout } from "../components/motion";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
@@ -77,15 +78,15 @@ export function ModuleOnboardingScreen() {
     toggleModule,
     setEnabledModules,
     completeModuleOnboarding,
-    setRoute,
   } = useAuthStore();
+  const router = useRouter();
 
   return (
     <Screen
       header={
         <NavHeader
           title="Personalize Spine"
-          onBack={returnRouteAfterModules === "settings" ? () => setRoute("settings") : undefined}
+          onBack={returnRouteAfterModules === "settings" ? () => router.back() : undefined}
           right={<Badge label={`${enabledModules.length} selected`} />}
         />
       }
@@ -100,7 +101,11 @@ export function ModuleOnboardingScreen() {
           }
           loading={loading}
           disabled={enabledModules.length === 0}
-          onPress={() => void completeModuleOnboarding()}
+          onPress={() =>
+            void completeModuleOnboarding().then(() =>
+              router.replace(returnRouteAfterModules === "settings" ? "/settings" : "/"),
+            )
+          }
         />
       }
     >

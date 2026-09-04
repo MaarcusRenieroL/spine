@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
@@ -8,7 +9,8 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function OwnerSetupScreen() {
-  const { loading, apiError, createAccount, setRoute } = useAuthStore();
+  const { loading, apiError, createAccount } = useAuthStore();
+  const router = useRouter();
 
   const {
     control,
@@ -38,7 +40,7 @@ export function OwnerSetupScreen() {
       header={
         <NavHeader
           title="Create Account"
-          onBack={() => setRoute("welcome")}
+          onBack={() => router.back()}
           right={<Text style={styles.stepText}>Step 1 of 4</Text>}
         />
       }

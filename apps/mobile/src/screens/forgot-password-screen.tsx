@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -12,7 +13,8 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function ForgotPasswordScreen() {
-  const { email: storedEmail, loading, apiError, startPasswordReset, setRoute } = useAuthStore();
+  const { email: storedEmail, loading, apiError, startPasswordReset } = useAuthStore();
+  const router = useRouter();
   const [method, setMethod] = useState<"recovery" | "backup">("recovery");
 
   const recoveryForm = useForm<{ email: string; recoveryKey: string }>({
@@ -44,7 +46,7 @@ export function ForgotPasswordScreen() {
       header={
         <NavHeader
           title="Reset Access"
-          onBack={() => setRoute("sign_in")}
+          onBack={() => router.back()}
           right={<Text style={styles.stepText}>Step 1 of 2</Text>}
         />
       }
