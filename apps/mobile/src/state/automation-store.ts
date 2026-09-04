@@ -13,6 +13,7 @@ import type {
 import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
 import { toggleFacetValue } from "../lib/table-filter";
+import { useAlertStore } from "./alert-store";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
 
 export type EnabledFacetValue = "ENABLED" | "PAUSED";
@@ -133,7 +134,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
       const db = await getLocalDb();
       const engine = new AutomationEngine(db);
       const created = await engine.createRule(input);
-      await get().loadAutomations();
+      await Promise.all([get().loadAutomations(), useAlertStore.getState().loadAlerts()]);
       set({ saving: false });
       triggerBackgroundSync();
       return created;
@@ -152,7 +153,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
       const db = await getLocalDb();
       const engine = new AutomationEngine(db);
       await engine.toggleRule(id, isEnabled);
-      await get().loadAutomations();
+      await Promise.all([get().loadAutomations(), useAlertStore.getState().loadAlerts()]);
       set({ saving: false });
       triggerBackgroundSync();
     } catch (err) {
@@ -169,7 +170,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
       const db = await getLocalDb();
       const engine = new AutomationEngine(db);
       await engine.deleteRule(id);
-      await get().loadAutomations();
+      await Promise.all([get().loadAutomations(), useAlertStore.getState().loadAlerts()]);
       set({ saving: false });
       triggerBackgroundSync();
     } catch (err) {
@@ -190,7 +191,7 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
         entity_id: "test_run",
         raw_text: "Test automation event",
       });
-      await get().loadAutomations();
+      await Promise.all([get().loadAutomations(), useAlertStore.getState().loadAlerts()]);
       set({ saving: false });
     } catch (err) {
       set({
