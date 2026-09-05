@@ -1,4 +1,4 @@
-import "./src/lib/crypto-polyfill";
+import "../src/lib/crypto-polyfill";
 
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
