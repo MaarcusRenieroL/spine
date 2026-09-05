@@ -341,4 +341,113 @@ describe("@spine/db sync", () => {
 
     await adapter.close();
   });
+
+  it("rejects unverified blocking-alert completion and weak overrides", async () => {
+    const { adapter } = await setupAdapter();
+    const now = 1_760_000_000_000;
+
+    await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "inbox_for_alert",
+          entity_type: "universal_inbox_item",
+          entity_id: "inbox_for_alert",
+          op: "UPSERT",
+          payload: { content_type: "TEXT", raw_text: "Pay bill", url: null, status: "PENDING" },
+          base_version: 0,
+          created_at_ms: now,
+        },
+      ],
+      now,
+    );
+
+    const alertPayload = (status: string, overrideReason: string | null = null) => ({
+      title: "Pay Bill",
+      message: "Blocked until the inbox item is triaged",
+      severity: "HARD_BLOCK",
+      required_action_type: "triage_inbox_item",
+      required_entity_type: "universal_inbox_item",
+      required_entity_id: "inbox_for_alert",
+      snooze_count: 0,
+      max_snoozes: 2,
+      status,
+      triggered_at_ms: now,
+      snoozed_until_ms: null,
+      resolved_at_ms: status === "COMPLETED" || status === "OVERRIDDEN" ? now : null,
+      override_reason: overrideReason,
+    });
+
+    const unverified = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "alert_unverified",
+          entity_type: "blocking_alert",
+          entity_id: "alert_1",
+          op: "UPSERT",
+          payload: alertPayload("COMPLETED"),
+          base_version: 0,
+          created_at_ms: now,
+        },
+      ],
+      now,
+    );
+    expect(unverified.results[0]?.status).toBe("REJECTED");
+    expect(unverified.results[0]?.error).toContain("not finished");
+
+    const weakOverride = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "alert_weak_override",
+          entity_type: "blocking_alert",
+          entity_id: "alert_1",
+          op: "UPSERT",
+          payload: alertPayload("OVERRIDDEN", "short"),
+          base_version: 0,
+          created_at_ms: now,
+        },
+      ],
+      now,
+    );
+    expect(weakOverride.results[0]?.status).toBe("REJECTED");
+    expect(weakOverride.results[0]?.error).toContain("at least 10 characters");
+
+    // Finish the required work, then the same completion is accepted.
+    await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "triage_for_alert",
+          entity_type: "universal_inbox_item",
+          entity_id: "inbox_for_alert",
+          op: "UPSERT",
+          payload: { content_type: "TEXT", raw_text: "Pay bill", url: null, status: "TRIAGED" },
+          base_version: 1,
+          created_at_ms: now + 10,
+        },
+      ],
+      now + 10,
+    );
+
+    const verified = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "alert_verified",
+          entity_type: "blocking_alert",
+          entity_id: "alert_1",
+          op: "UPSERT",
+          payload: alertPayload("COMPLETED"),
+          base_version: 0,
+          created_at_ms: now + 20,
+        },
+      ],
+      now + 20,
+    );
+    expect(verified.results[0]?.status).toBe("APPLIED");
+
+    await adapter.close();
+  });
 });

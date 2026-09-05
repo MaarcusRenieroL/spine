@@ -139,6 +139,54 @@ suite("@spine/db postgres adapter", () => {
 
     const empty = await adapter.pullSyncChanges("pg_user", pull.next_seq, 10);
     expect(empty.records).toHaveLength(0);
+
+    // Blocking-alert completion is verified against the linked entity.
+    await adapter.applySyncMutations(
+      "pg_user",
+      [
+        {
+          mutation_id: "pg_inbox_pending",
+          entity_type: "universal_inbox_item",
+          entity_id: "pg_inbox_pending",
+          op: "UPSERT",
+          payload: { content_type: "TEXT", raw_text: "pay bill", url: null, status: "PENDING" },
+          base_version: 0,
+          created_at_ms: now + 100,
+        },
+      ],
+      now + 100,
+    );
+    const blocked = await adapter.applySyncMutations(
+      "pg_user",
+      [
+        {
+          mutation_id: "pg_alert_unverified",
+          entity_type: "blocking_alert",
+          entity_id: "pg_alert",
+          op: "UPSERT",
+          payload: {
+            title: "Pay Bill",
+            message: "Blocked until triaged",
+            severity: "HARD_BLOCK",
+            required_action_type: "triage_inbox_item",
+            required_entity_type: "universal_inbox_item",
+            required_entity_id: "pg_inbox_pending",
+            snooze_count: 0,
+            max_snoozes: 2,
+            status: "COMPLETED",
+            triggered_at_ms: now + 100,
+            snoozed_until_ms: null,
+            resolved_at_ms: now + 110,
+            override_reason: null,
+          },
+          base_version: 0,
+          created_at_ms: now + 110,
+        },
+      ],
+      now + 110,
+    );
+    expect(blocked.results[0]?.status).toBe("REJECTED");
+    expect(blocked.results[0]?.error).toContain("not finished");
   });
 
   it("stores and returns opaque vault key bundles", async () => {
