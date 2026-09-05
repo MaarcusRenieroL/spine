@@ -1,5 +1,9 @@
-import type { AutomationSortField } from "@spine/core";
-import type { AutomationTriggerEvent } from "@spine/types";
+import type { AlertSortField, AutomationSortField } from "@spine/core";
+import type {
+  AutomationTriggerEvent,
+  BlockingAlertSeverity,
+  BlockingAlertStatus,
+} from "@spine/types";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -22,6 +26,7 @@ import {
 } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
+import { useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
 import { type EnabledFacetValue, useAutomationStore } from "../state/automation-store";
 import { BW } from "../theme/bw";
@@ -63,19 +68,41 @@ export function AutomationsScreen() {
     clearError,
   } = useAutomationStore();
 
+  const {
+    alerts,
+    statuses: alertStatuses,
+    severities: alertSeverities,
+    sortBy: alertSortBy,
+    sortDir: alertSortDir,
+    searchQuery: alertSearch,
+    loadAlerts,
+    toggleStatus: toggleAlertStatus,
+    toggleSeverity: toggleAlertSeverity,
+    setSort: setAlertSort,
+    setSearchQuery: setAlertSearch,
+    resetFilters: resetAlertFilters,
+    createAlert,
+    completeAlert,
+    snoozeAlert,
+  } = useAlertStore();
+
+  const [tab, setTab] = useState<"rules" | "alerts">("rules");
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [triggerEvent, setTriggerEvent] = useState<AutomationTriggerEvent>("inbox.item_captured");
   const [containsText, setContainsText] = useState("");
-  const [actionType, setActionType] = useState<"capture_inbox" | "log_event">("capture_inbox");
+  const [actionType, setActionType] = useState<
+    "capture_inbox" | "log_event" | "fire_blocking_alert"
+  >("capture_inbox");
   const [actionMessage, setActionMessage] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadAutomations();
-  }, [loadAutomations]);
+    void loadAlerts();
+  }, [loadAutomations, loadAlerts]);
 
-  const facets: FacetGroup[] = [
+  const ruleFacets: FacetGroup[] = [
     {
       id: "status",
       label: "Status",
@@ -93,11 +120,42 @@ export function AutomationsScreen() {
     },
   ];
 
-  function handleToggleFacet(groupId: string, value: string) {
+  const alertFacets: FacetGroup[] = [
+    {
+      id: "status",
+      label: "Status",
+      selected: alertStatuses,
+      options: [
+        { value: "ACTIVE", label: "Active" },
+        { value: "SNOOZED", label: "Snoozed" },
+        { value: "COMPLETED", label: "Completed" },
+        { value: "OVERRIDDEN", label: "Overridden" },
+      ],
+    },
+    {
+      id: "severity",
+      label: "Severity",
+      selected: alertSeverities,
+      options: [
+        { value: "HARD_BLOCK", label: "Hard Block" },
+        { value: "SOFT_NUDGE", label: "Soft Nudge" },
+      ],
+    },
+  ];
+
+  function handleToggleRuleFacet(groupId: string, value: string) {
     if (groupId === "status") {
       void toggleEnabledFilter(value as EnabledFacetValue);
     } else if (groupId === "trigger") {
       void toggleTriggerFilter(value as AutomationTriggerEvent);
+    }
+  }
+
+  function handleToggleAlertFacet(groupId: string, value: string) {
+    if (groupId === "status") {
+      void toggleAlertStatus(value as BlockingAlertStatus);
+    } else if (groupId === "severity") {
+      void toggleAlertSeverity(value as BlockingAlertSeverity);
     }
   }
 
@@ -124,7 +182,16 @@ export function AutomationsScreen() {
       action:
         actionType === "capture_inbox"
           ? { type: "capture_inbox", raw_text: actionMessage.trim() }
-          : { type: "log_event", message: actionMessage.trim() },
+          : actionType === "fire_blocking_alert"
+            ? {
+                type: "fire_blocking_alert",
+                title: name.trim(),
+                message: actionMessage.trim(),
+                severity: "HARD_BLOCK",
+                required_action_type: "acknowledge_rule_alert",
+                max_snoozes: 2,
+              }
+            : { type: "log_event", message: actionMessage.trim() },
     });
     if (created) {
       setName("");
@@ -137,9 +204,22 @@ export function AutomationsScreen() {
   return (
     <Screen>
       <NavHeader
-        title="Automations"
+        title="Automations & Alerts"
         onBack={() => setRoute("authenticated")}
-        right={<Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />}
+        right={
+          tab === "rules" ? (
+            <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />
+          ) : null
+        }
+      />
+
+      <SegmentedControl<"rules" | "alerts">
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "rules", label: `Rules (${rules.length})` },
+          { value: "alerts", label: `Alerts (${alerts.length})` },
+        ]}
       />
 
       {error ? (
@@ -148,86 +228,186 @@ export function AutomationsScreen() {
         </View>
       ) : null}
 
-      <DataToolbar<AutomationSortField>
-        searchQuery={searchQuery}
-        onSearchChange={(q) => void setSearchQuery(q)}
-        searchPlaceholder="Search rules..."
-        facets={facets}
-        onToggleFacet={handleToggleFacet}
-        sortField={sortBy}
-        sortDir={sortDir}
-        sortOptions={[
-          { field: "updated_at_ms", label: "Updated" },
-          { field: "created_at_ms", label: "Created" },
-        ]}
-        onSortChange={(field, dir) => void setSort(field, dir)}
-        onResetAll={() => void resetFilters()}
-      />
+      {tab === "rules" ? (
+        <>
+          <DataToolbar<AutomationSortField>
+            searchQuery={searchQuery}
+            onSearchChange={(q) => void setSearchQuery(q)}
+            searchPlaceholder="Search rules..."
+            facets={ruleFacets}
+            onToggleFacet={handleToggleRuleFacet}
+            sortField={sortBy}
+            sortDir={sortDir}
+            sortOptions={[
+              { field: "updated_at_ms", label: "Updated" },
+              { field: "created_at_ms", label: "Created" },
+            ]}
+            onSortChange={(field, dir) => void setSort(field, dir)}
+            onResetAll={() => void resetFilters()}
+          />
 
-      <SectionLabel label={`${rules.length} Rule${rules.length === 1 ? "" : "s"}`} />
+          <SectionLabel label={`${rules.length} Rule${rules.length === 1 ? "" : "s"}`} />
 
-      {rules.length === 0 ? (
-        <Card>
-          <Text variant="subtitle">No automation rules yet</Text>
-          <Text variant="muted">
-            Create offline Trigger → Condition → Action rules that run automatically on-device.
-          </Text>
-          <Button label="Create First Rule" onPress={() => setCreateOpen(true)} />
-        </Card>
-      ) : (
-        <View style={styles.listStack}>
-          {rules.map((rule) => (
-            <Card key={rule.id}>
-              <View style={styles.rowBetween}>
-                <View style={styles.ruleHeaderText}>
-                  <Text variant="subtitle">{rule.name}</Text>
-                  <Badge label={rule.trigger_event} />
-                </View>
-                <Switch
-                  value={rule.is_enabled}
-                  onValueChange={(val) => void toggleRule(rule.id, val)}
-                  trackColor={{ false: BW.borderStrong, true: BW.invertedBg }}
-                  thumbColor={BW.surface}
-                />
-              </View>
-
-              <View style={styles.actionsRow}>
-                <Pressable
-                  onPress={() => void testRunRule(rule)}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                >
-                  <RNText style={styles.actionText}>Test Run</RNText>
-                </Pressable>
-                <Pressable
-                  onPress={() => void deleteRule(rule.id)}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                >
-                  <RNText style={styles.deleteText}>Delete</RNText>
-                </Pressable>
-              </View>
+          {rules.length === 0 ? (
+            <Card>
+              <Text variant="subtitle">No automation rules yet</Text>
+              <Text variant="muted">
+                Create offline Trigger → Condition → Action rules that run automatically on-device.
+              </Text>
+              <Button label="Create First Rule" onPress={() => setCreateOpen(true)} />
             </Card>
-          ))}
-        </View>
-      )}
+          ) : (
+            <View style={styles.listStack}>
+              {rules.map((rule) => (
+                <Card key={rule.id}>
+                  <View style={styles.rowBetween}>
+                    <View style={styles.ruleHeaderText}>
+                      <Text variant="subtitle">{rule.name}</Text>
+                      <Badge label={rule.trigger_event} />
+                    </View>
+                    <Switch
+                      value={rule.is_enabled}
+                      onValueChange={(val) => void toggleRule(rule.id, val)}
+                      trackColor={{ false: BW.borderStrong, true: BW.invertedBg }}
+                      thumbColor={BW.surface}
+                    />
+                  </View>
 
-      <SectionLabel label="Recent Runs" />
-      {runs.length === 0 ? (
-        <Card>
-          <Text variant="muted">No rule executions recorded yet.</Text>
-        </Card>
+                  <View style={styles.actionsRow}>
+                    <Pressable
+                      onPress={() => void testRunRule(rule)}
+                      style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                    >
+                      <RNText style={styles.actionText}>Test Run</RNText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void deleteRule(rule.id)}
+                      style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                    >
+                      <RNText style={styles.deleteText}>Delete</RNText>
+                    </Pressable>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          )}
+
+          <SectionLabel label="Recent Runs" />
+          {runs.length === 0 ? (
+            <Card>
+              <Text variant="muted">No rule executions recorded yet.</Text>
+            </Card>
+          ) : (
+            <ListGroup>
+              {runs.slice(0, 10).map((run, idx) => (
+                <ListRow
+                  key={run.id}
+                  label={run.trigger_event}
+                  subtitle={new Date(run.executed_at_ms).toLocaleTimeString()}
+                  value={run.status}
+                  mono
+                  isLast={idx === Math.min(runs.length, 10) - 1}
+                />
+              ))}
+            </ListGroup>
+          )}
+        </>
       ) : (
-        <ListGroup>
-          {runs.slice(0, 10).map((run, idx) => (
-            <ListRow
-              key={run.id}
-              label={run.trigger_event}
-              subtitle={new Date(run.executed_at_ms).toLocaleTimeString()}
-              value={run.status}
-              mono
-              isLast={idx === Math.min(runs.length, 10) - 1}
-            />
-          ))}
-        </ListGroup>
+        <>
+          <DataToolbar<AlertSortField>
+            searchQuery={alertSearch}
+            onSearchChange={(q) => void setAlertSearch(q)}
+            searchPlaceholder="Search alerts..."
+            facets={alertFacets}
+            onToggleFacet={handleToggleAlertFacet}
+            sortField={alertSortBy}
+            sortDir={alertSortDir}
+            sortOptions={[
+              { field: "triggered_at_ms", label: "Triggered" },
+              { field: "updated_at_ms", label: "Updated" },
+            ]}
+            onSortChange={(field, dir) => void setAlertSort(field, dir)}
+            onResetAll={() => void resetAlertFilters()}
+          />
+
+          <View style={styles.testAlertRow}>
+            <View style={styles.testAlertCol}>
+              <Button
+                label="Test Hard Block"
+                size="sm"
+                onPress={() =>
+                  void createAlert({
+                    title: "Action Required",
+                    message: "Complete this enforced check-in to unlock Spine.",
+                    severity: "HARD_BLOCK",
+                    required_action_type: "manual_check_in",
+                    max_snoozes: 1,
+                  })
+                }
+              />
+            </View>
+            <View style={styles.testAlertCol}>
+              <Button
+                label="Test Soft Nudge"
+                variant="outline"
+                size="sm"
+                onPress={() =>
+                  void createAlert({
+                    title: "Hydration Reminder",
+                    message: "Log +250 ml water.",
+                    severity: "SOFT_NUDGE",
+                    required_action_type: "log_water",
+                  })
+                }
+              />
+            </View>
+          </View>
+
+          <SectionLabel label={`${alerts.length} Alert${alerts.length === 1 ? "" : "s"}`} />
+          {alerts.length === 0 ? (
+            <Card>
+              <Text variant="muted">No matching alerts.</Text>
+            </Card>
+          ) : (
+            <View style={styles.listStack}>
+              {alerts.map((alert) => (
+                <Card key={alert.id}>
+                  <View style={styles.rowBetween}>
+                    <Badge
+                      label={alert.severity === "HARD_BLOCK" ? "HARD BLOCK" : "SOFT NUDGE"}
+                      inverted={alert.severity === "HARD_BLOCK"}
+                    />
+                    <Badge label={alert.status} />
+                  </View>
+                  <Text variant="subtitle">{alert.title}</Text>
+                  <Text variant="muted">{alert.message}</Text>
+                  {alert.status === "ACTIVE" ? (
+                    <View style={styles.actionsRow}>
+                      <Pressable
+                        onPress={() => void completeAlert(alert.id)}
+                        style={({ pressed }) => [
+                          styles.actionBtn,
+                          styles.actionBtnPrimary,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <RNText style={styles.actionBtnPrimaryText}>Complete</RNText>
+                      </Pressable>
+                      {alert.snooze_count < alert.max_snoozes ? (
+                        <Pressable
+                          onPress={() => void snoozeAlert(alert.id, 10)}
+                          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                        >
+                          <RNText style={styles.actionText}>Snooze 10m</RNText>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </Card>
+              ))}
+            </View>
+          )}
+        </>
       )}
 
       <Modal visible={createOpen} animationType="slide" presentationStyle="pageSheet">
@@ -281,17 +461,24 @@ export function AutomationsScreen() {
               />
 
               <SectionLabel label="Action" />
-              <SegmentedControl<"capture_inbox" | "log_event">
+              <SegmentedControl<"capture_inbox" | "fire_blocking_alert" | "log_event">
                 value={actionType}
                 onChange={setActionType}
                 options={[
-                  { value: "capture_inbox", label: "Capture to Inbox" },
-                  { value: "log_event", label: "Log Audit" },
+                  { value: "capture_inbox", label: "Inbox" },
+                  { value: "fire_blocking_alert", label: "Block Alert" },
+                  { value: "log_event", label: "Audit" },
                 ]}
               />
 
               <Input
-                label={actionType === "capture_inbox" ? "Follow-up Text" : "Audit Message"}
+                label={
+                  actionType === "capture_inbox"
+                    ? "Follow-up Text"
+                    : actionType === "fire_blocking_alert"
+                      ? "Blocking Alert Message"
+                      : "Audit Message"
+                }
                 value={actionMessage}
                 onChangeText={setActionMessage}
                 placeholder="e.g., Review urgent follow-up"
@@ -335,6 +522,11 @@ const styles = StyleSheet.create({
     borderColor: BW.border,
     backgroundColor: BW.surface,
   },
+  actionBtnPrimary: {
+    backgroundColor: BW.invertedBg,
+    borderColor: BW.invertedBg,
+  },
+  actionBtnPrimaryText: { fontSize: 12, fontWeight: "600", color: BW.invertedFg },
   actionText: { fontSize: 12, fontWeight: "600", color: BW.fg },
   deleteText: { fontSize: 12, fontWeight: "600", color: BW.danger },
   pressed: { opacity: 0.7 },
@@ -346,6 +538,8 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
+  testAlertRow: { flexDirection: "row", gap: 10 },
+  testAlertCol: { flex: 1 },
   modalSafe: { flex: 1, backgroundColor: BW.bg },
   modalBody: { padding: 20, gap: 14 },
   triggerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

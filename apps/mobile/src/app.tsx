@@ -2,6 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BlockingAlertGate } from "./components/blocking-alert-gate";
 import { PageTransition } from "./components/motion";
 import { AuthenticatedShell } from "./screens/authenticated-shell";
 import { AutomationsScreen } from "./screens/automations-screen";
@@ -21,6 +22,7 @@ import { TwoFactorSettingsScreen } from "./screens/two-factor-settings-screen";
 import { TwoFactorSetupScreen } from "./screens/two-factor-setup-screen";
 import { VaultSecurityScreen } from "./screens/vault-security-screen";
 import { WelcomeScreen } from "./screens/welcome-screen";
+import { useAlertStore } from "./state/alert-store";
 import { useAuthStore } from "./state/auth-store";
 import { useVaultKeyStore } from "./state/vault-key-store";
 import { BW } from "./theme/bw";
@@ -33,6 +35,12 @@ export function App() {
   useEffect(() => {
     void hydrateSession();
   }, [hydrateSession]);
+
+  useEffect(() => {
+    if (route === "authenticated") {
+      void useAlertStore.getState().loadAlerts();
+    }
+  }, [route]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
@@ -79,6 +87,7 @@ export function App() {
         {route === "vault_security" ? <VaultSecurityScreen /> : null}
         {route === "automations" ? <AutomationsScreen /> : null}
       </PageTransition>
+      <BlockingAlertGate />
     </SafeAreaProvider>
   );
 }
