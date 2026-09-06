@@ -1,5 +1,10 @@
 # Spine — Product Requirements & Complete Feature List (`SPINE-0.1.0` to `SPINE-3.2.2`)
 
+> **Status note:** this document is the product target. The implemented subset
+> is documented in [02-ARCHITECTURE.md](./02-ARCHITECTURE.md) and
+> [03-SCHEMA-AND-SYNC.md](./03-SCHEMA-AND-SYNC.md). OS-level enforcement,
+> email ingestion, native hooks, desktop and web expansion are **not built**.
+
 ## 1. Product Vision
 
 Spine is an open-source, self-hosted, offline-first, **extensible Personal Operating System**. It unifies a **top-tier Notion/Obsidian-style Second Brain**, a **native Zapier-style internal automation engine**, and **strict self-control & blocking enforcement** across **4 Platform Core modules and 13 Domain Modules** (17 modules total) in one private, mobile-first app backed by a lightweight single-user modular monolith (~400–600 MB RAM on a 1–2 GB RAM VPS).
@@ -40,7 +45,7 @@ Spine is an open-source, self-hosted, offline-first, **extensible Personal Opera
 ### Module 4: Blocking Alerts & Enforced Action Gate
 
 - **Non-Dismissible Action Gate:** Any Spine alert marked **Blocking** (or defaulting to blocking) takes over with a full-screen gate that cannot be dismissed until the underlying action is actually completed (e.g., log workout, check off habit, reply to follow-up, triage spend).
-- **OS-Level Mobile Enforcement:**
+- **OS-Level Mobile Enforcement (deferred to `SPINE-1.3.x`; today the gate is in-app only):**
   - _Android:_ Full-screen overlay + Accessibility & UsageStats app-blocker that locks other apps until the Spine alert is cleared.
   - _iOS:_ Screen Time / FamilyControls shield blocking distracting apps + persistent critical/time-sensitive prompts until cleared in Spine.
 - **Severity & Safety Controls:** Configurable severity tiers (_Soft Nudge_ vs. _Hard Block_), strict snooze limits (e.g., max 1 snooze or zero snooze), and a high-friction emergency override (e.g., typing a confirmation phrase + 60s cooldown).

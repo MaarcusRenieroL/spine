@@ -1,56 +1,166 @@
-# Spine — System Architecture & Self-Hosting Design
+# Spine — System Architecture
 
-## 1. High-Level Topology
-- **Client (Mobile `SPINE-0.1` to `SPINE-1.1` — Cross-Platform iOS + Android + SQLite):**
-  - Local SQLite database (`WAL` mode + `FTS5`) stores all domain entities, offline seeded datasets (`free-exercise-db`, IFCT + USDA food staples), `entity_links`, `automation_rules`, and `local_sync_outbox`.
-  - Crypto engine runs natively/WASM on device (`Argon2id` + `AES-256-GCM`).
-  - **On-Device Enforcement & OS Hooks:**
-    - *Android:* Overlay + Accessibility Service + UsageStats (for Blocking Alerts, Allowlist App Blocker, Reels/Shorts view detection, NSFW keyword/input blocking), Local VPN/DNS filter (NSFW domain blocking), Device Admin anti-tamper guard, System Autofill Service, SMS/Notification finance listener, and Ongoing Notification live timers.
-    - *iOS:* Screen Time / FamilyControls shield + Content Blocker + Local DNS/VPN filter (Blocking Alerts, Allowlist, NSFW restrictions), AutoFill Credential Provider, Shortcuts hook (finance ingestion), Share Sheet extension, and Live Activities (Focus & Rest timers).
-- **Backend (Modular Monolith):**
-  - Lightweight single-process modular monolith + PostgreSQL (or SQLite selectable for ultra-small setups) so total stack RAM stays under **~400–600 MB** on a 1–2 GB RAM VPS.
-  - Domain modules: `auth`, `inbox`, `links`, `automations`, `alerts`, `vault`, `ledger`, `tasks`, `calendar`, `goals`, `habits`, `focus`, `knowledge`, `health`, `career`, `comms`, `contacts`, `reviews`, `sync`.
-  - **Shared Email / IMAP Ingestion Service:** Single background worker polling Gmail/IMAP App-Password (or receiving custom-domain inbound webhooks) that feeds both **INR Finance** (transaction email parsing) and **Email Tracker** (reply detection & follow-up resolution).
-  - Exposes REST/JSON APIs (`/api/v1/auth`, `/api/v1/sync/push`, `/api/v1/sync/pull`, `/api/v1/ingest/...`, `/api/v1/mail/...`).
-- **Storage & Deployment:**
-  - Single relational database + local filesystem volume (or optional S3-compatible MinIO/R2) for encrypted Vault attachments, personal documents, journal media, and PDF statements.
-  - Packaged as a 2-container `docker-compose.yml` (`spine-server` + `postgres`) + optional Caddy reverse proxy for automatic HTTPS.
-- **Desktop & Browser Surfaces (`SPINE-2.0` / `SPINE-2.1`):**
-  - Tauri desktop app shares the local-first sync model and runs a companion **Desktop Allowlist / NSFW Blocker** (local DNS/hosts + process/app guard) synced with mobile rules.
-  - Browser extensions & standalone hardened browser connect to the local Vault/Knowledge/Job services.
+This document describes what is actually implemented in the repository. Product
+ambitions live in [01-PRD.md](./01-PRD.md); anything not listed here is not built
+yet, regardless of what the PRD says.
 
-## 2. Locked-In Tech Stack
+## 1. Current Topology
 
-- **Monorepo & Shared Core:** `pnpm` workspaces + **Turborepo** (`packages/core` sharing TypeScript types, Drizzle schemas, Zod validators, offline sync engine, double-entry paise math, automation rule evaluator, and finance/email parsers across all surfaces).
-- **Mobile Client (`SPINE-0.1.x`–`1.3.x`):** **React Native (Expo Prebuild / Dev Client)** + **TypeScript**, local **SQLite (`WAL` + `FTS5`)** via `op-sqlite` + **Drizzle ORM**, **Zustand**, **NativeWind** (Tailwind CSS), and **Expo Router**.
-- **Native Mobile OS Bridges (`SPINE-1.1.x`–`1.3.x`, via Expo Modules API):**
-  - *Android (Kotlin):* `AccessibilityService`, `UsageStatsManager`, `SYSTEM_ALERT_WINDOW`, `VpnService`, `DevicePolicyManager`, `AutofillService`, `NotificationListenerService` + SMS Receiver, and Jetpack Glance Widgets.
-  - *iOS (Swift):* `FamilyControls` + `ManagedSettings` + `DeviceActivity`, `ASCredentialProviderViewController`, `NEPacketTunnelProvider`, `ActivityKit`, `WidgetKit`, and `AppIntents`.
-- **Backend Modular Monolith (`SPINE-0.1.x`–`1.0.x`):** **TypeScript** running on **Bun** (or **Node 22**) with **Hono** + **Drizzle ORM** (~60–120 MB RAM), **PostgreSQL 16** (tuned for low RAM ~128–256 MB) or optional **SQLite (`WAL`)** mode; `imapflow` for Gmail/IMAP polling; `pdftotext` (`poppler`) / `pdf-parse` for PDF statements; local Docker volume (with optional S3-compatible MinIO/R2 adapter) for encrypted blobs.
-- **Cryptography & Security:** **Argon2id** (KDF & password hashing), **AES-256-GCM** (envelope encryption with AAD), RFC 6238 **TOTP**, **WebAuthn / FIDO2**, **UUIDv7**, **SHA-256** dedupe, **HIBP k-anonymity**, and **zstd + AES-256-GCM** (`.spinebackup`).
-- **Web, Desktop & Extensions (`SPINE-2.0.x`–`2.2.x`):** **React + Vite + TypeScript + Tailwind CSS** + **SQLite-WASM (`wa-sqlite` + OPFS)** (Web); **Tauri v2** (Rust shell + shared React frontend + native SQLite + OS keychain + local DNS/process blocker); **WXT** + React + TypeScript (Manifest V3 extensions for Chrome, Brave, Firefox, Safari); **GeckoView** (Android) / **WebKit** (iOS) for Standalone Hardened Browser.
-- **DevOps, Datasets & Testing:** **Docker + Docker Compose** (`spine-server` + `postgres`) + **Caddy** (automatic HTTPS); bundled offline datasets (`free-exercise-db`, **IFCT 2017 + USDA**); **Vitest**, **Playwright**, **Maestro**, and **Biome / ESLint**.
-- **Deferred (`SPINE-3.x`):** OpenAI-compatible AI SDK (BYOK + local **Ollama**) + `sqlite-vec` (`3.0.x`); Android **Health Connect** / Apple **HealthKit** & Jetpack Compose for Wear OS / SwiftUI for watchOS (`3.2.x`).
+```
+apps/
+  server/   Hono API on Node 24 (SQLite or PostgreSQL)
+  mobile/   Expo SDK 52 + React Native 0.76 + Expo Router
+  web/      React 18 + Vite (early shell)
+packages/
+  types/    Zod schemas, entity specs, sync + auth contracts
+  crypto/   Argon2id KDF, AES-256-GCM envelope encryption, TOTP
+  core/     Local SQLite store, migrations, sync engine, domain services
+  db/       Server adapters: node:sqlite and PostgreSQL
+  api-client/ Typed client shared by mobile and web
+  ui/       Design tokens and primitives
+```
 
-## 3. Internal Automation & Linking Architecture
-- **Universal Entity Graph (`entity_links`):** Every module entity uses UUIDv7 IDs and can link to any other entity via typed or untyped edges (`source_type`, `source_id`, `target_type`, `target_id`, `relation`).
-- **Event-Driven Local Automation Engine:**
-  1. Local domain writes emit internal events (e.g., `ledger.tx_created`, `job.stage_changed`, `habit.cutoff_missed`, `vault.item_expiring`).
-  2. `automation_rules` evaluates `trigger_event` + `condition_json` on-device (works 100% offline).
-  3. Matching rules execute `action_json` (create Task, create Calendar block, create Knowledge Base note, fire `blocking_alert`, update Goal metric) inside the same local transaction/outbox pipeline.
-  4. *(External webhooks/connectors are deferred to post-v1.)*
+There is no Rust/Tauri app, no browser extension, and no native Android/iOS
+module in this tree. Those remain roadmap items (`SPINE-1.x`/`2.x`).
 
-## 4. Offline Sync Protocol
-1. **Local Write:** Client writes entity row + `local_sync_outbox` row (`mutation_id`, `entity_type`, `entity_id`, `op`, `payload_json`, `base_version`) inside one SQLite transaction.
-2. **Push (`POST /api/v1/sync/push`):** Client sends batched outbox mutations. Server checks `processed_mutations(mutation_id)` for idempotency, validates `base_version == current_version` (or applies deterministic field merge), increments `version`, and assigns a monotonic `server_seq`.
-3. **Pull (`GET /api/v1/sync/pull?after_seq=N`):** Server returns all rows with `server_seq > N` (including tombstones `deleted_at_ms != null`). Client upserts into SQLite and advances `last_pulled_seq`.
+## 2. Stack (as of `SPINE-0.1.x`)
 
-## 5. Data Views, Search, Sort & Filter Standard (`tablecn`)
-- Every record list and table across Spine (Web, Desktop, and Mobile) must support advanced searching, multi-facet filtering, and sorting modeled on **tablecn.com**:
-- **Web / Desktop:** Full `tablecn`-style data table with instant search, faceted multi-select filter popovers, column sort toggles, removable active filter chips, and clear-all reset, built with **shadcn/ui + tablecn** (shared by both Web and Tauri Desktop).
-- **Mobile:** Lightweight custom React Native UI kit (`apps/mobile/src/components/ui/`, sharing monochrome tokens from `packages/ui/src/tokens`, with optional AniUI primitives when native Prebuild begins in `SPINE-1.1.x`) featuring the thumb-friendly **`DataToolbar`** pattern — a compact single-line search bar paired with Filter/Sort controls, anchored floating `Select`/`MultiSelect` dropdowns, horizontal removable active filter chips, and a Filter & Sort bottom-sheet modal.
-  - **Backend / Local Store:** Powered by SQLite `FTS5` for search and deterministic multi-facet + sort queries in `@spine/core` services.
+| Layer | Implementation |
+| --- | --- |
+| Package manager | pnpm workspaces + Turborepo |
+| Runtime | Node.js **24** (pinned in `Dockerfile`, `engines`, CI, `.node-version`) |
+| API | Hono (`@hono/node-server`), Zod validation, `jose` JWTs |
+| Server DB | SQLite via built-in `node:sqlite` (default) or PostgreSQL 16 via `pg` |
+| Mobile | Expo SDK 52, React Native 0.76, Expo Router 4, Zustand |
+| Mobile storage | `expo-sqlite` with WAL + FTS5 |
+| Web | React 18 + Vite |
+| Crypto | `@noble/hashes` Argon2id, WebCrypto AES-256-GCM, RFC 6238 TOTP |
+| Lint/test | Biome, Vitest, Playwright |
 
-## 6. Token-Efficient Verification Policy
-- Implement each module completely before running full unit/integration test suites, linters, and browser/app UI tests.
-- Keep agent logs concise—report changed files, pass/fail summaries, and actionable errors without line-by-line step chatter.
+`drizzle-orm` is **not** used. Schema changes are plain SQL migrations in
+`packages/core/src/sqlite/migrations.ts`, `packages/db/src/sqlite/client.ts` and
+`packages/db/src/pg/client.ts`, plus generated entity tables (see §4).
+
+## 3. Authentication & Key Hierarchy
+
+Two independent layers:
+
+1. **Account login** — email + password hashed with Argon2id, optional TOTP,
+   eight single-use backup codes (also Argon2id-hashed since the hardening
+   pass). Sessions are JWT access tokens plus rotating refresh tokens stored as
+   SHA-256 hashes.
+2. **Vault** — the Vault Master Password derives a 256-bit DEK with Argon2id
+   (64 MiB / t=3 / p=1). The DEK is wrapped for the master password and for a
+   24-word recovery key. The server only ever stores an opaque bundle.
+
+On mobile the wrapped DEK is kept in SecureStore behind
+`requireAuthentication` (Face ID / Touch ID). The OS prompt is the gate; the
+app does not fake it with a JS check. A background transition locks the vault.
+
+Production startup refuses to boot without `SPINE_PASSWORD_PEPPER`, a non-dev
+JWT secret of at least 32 characters, and a non-dev master key.
+
+## 4. Entity Registry
+
+`packages/types/src/entity-specs.ts` is the single source of truth for syncable
+entities. Each `EntitySpec` declares the table name, Zod payload schema, domain
+columns and search projection. From it the packages derive:
+
+- local and server sync registries (`validatePayload`, `rowToPayload`, search doc)
+- SQLite and PostgreSQL `CREATE TABLE` / index DDL
+- payload ⇄ column conversion (booleans as `0/1`, timestamps as numbers)
+
+Adding a module means adding its name to `entity-types.ts` and one spec object;
+the local DB, server DB, sync registry and payload validation follow
+automatically. The four entities registered today are `universal_inbox_item`,
+`entity_link`, `automation_rule` and `blocking_alert`.
+
+## 5. Offline Sync Protocol
+
+**Local write.** A domain write updates the entity row and appends a
+`local_sync_outbox` row in the same SQLite transaction. Outbox rows carry the
+client mutation id, op, payload, `base_version`, and — when available — the
+`base_payload_json` snapshot used for three-way merges.
+
+**Push** (`POST /api/v1/sync/push`). The server:
+
+1. returns `DUPLICATE` for a mutation id already in `processed_mutations`
+2. validates the payload through the entity spec
+3. applies a three-way field merge when `base_version` is stale and a
+   `base_payload` exists (non-overlapping fields merge; true conflicts keep the
+   server value and are reported in `field_conflicts`)
+4. otherwise returns `CONFLICT` with `server_record`
+5. assigns `version + 1` and a monotonic per-user `server_seq`
+
+Deleting an entity that is already absent on the server is idempotent: with
+`base_version > 0` it returns `APPLIED`.
+
+**Pull** (`GET /api/v1/sync/pull?after_seq=N`). Returns rows ordered by
+`server_seq`, tombstones included.
+
+**Client reconciliation.** Applied results clear the outbox row and adopt the
+server version/seq (and the merged record when present). Conflicts with a
+server record replace the local row and are recorded in the local
+`sync_conflicts` table for review. Rejections and unresolvable conflicts bump
+`retry_count`; after `maxRetries` they move to the dead-letter queue
+(`dead_lettered_at_ms`) instead of retrying forever.
+
+**Cursor safety.** If a pulled record belongs to an entity with an unpushed
+local mutation, the client defers it and caps `last_pulled_seq` at
+`first_deferred_seq - 1`. The cursor never advances past a record that was
+skipped, so no change is silently lost.
+
+## 6. Blocking Alerts
+
+`BlockingAlertService` enforces snooze caps and requires the emergency override
+phrase plus a reason of at least 10 characters. Reads no longer write:
+`getActiveBlockingAlert` reports an expired snooze as active, while
+`reactivateExpiredSnoozes` persists the transition when the list loads.
+
+Completion is verified, not trusted. If an alert references a
+`required_entity_type` / `required_entity_id`, `COMPLETED` is only accepted when
+that entity exists and is in a terminal state (`TRIAGED` inbox item, `DONE`
+task, and so on). The same rule runs in `@spine/core` and in both server
+adapters, so a hand-crafted sync mutation cannot dismiss the gate. Alerts
+without a linked entity remain attestation-based.
+
+This is an **in-app** gate. OS-level overlays, Accessibility Services, Screen
+Time and DNS blocking are explicitly deferred to `SPINE-1.3.x`.
+
+## 7. HTTP Surface
+
+- `GET /health`
+- `GET /api/v1/auth/status`
+- `POST /api/v1/auth/sign-up`, `sign-in`, `sign-out`
+- `POST /api/v1/auth/2fa/*`, `forgot-password/*`, `reset-password`
+- `GET /api/v1/auth/session`, `POST /api/v1/auth/refresh`
+- `GET/PATCH /api/v1/auth/settings`
+- `GET/POST/DELETE /api/v1/auth/sessions`
+- `GET/PUT /api/v1/auth/vault-keys`
+- `POST /api/v1/sync/push`, `GET /api/v1/sync/pull`
+
+CORS is deny-by-default and only allows origins listed in
+`SPINE_CORS_ORIGINS`. Responses carry Hono's secure headers and request bodies
+are capped at 1 MiB. The rate limiter uses the socket address unless
+`SPINE_TRUST_PROXY=1`, and prunes its buckets.
+
+## 8. Deployment
+
+`docker/docker-compose.yml` runs the server plus PostgreSQL 16. The default
+server adapter is selected from `DATABASE_URL`: set it for PostgreSQL, leave it
+empty for the local SQLite file. The container follows the Node 24 pin.
+
+## 9. Testing
+
+- `pnpm test` runs Vitest across packages.
+- `packages/db/src/__tests__/pg.test.ts` runs only when
+  `SPINE_TEST_DATABASE_URL` is set. CI starts a real PostgreSQL 16 service for
+  it; locally you can point it at a disposable database.
+- CI also runs `expo export` for iOS to catch Metro/Expo Router resolution
+  errors that `tsc` cannot see.
+
+## 10. Explicitly Not Built Yet
+
+OS enforcement, desktop/Tauri, browser extensions, email/IMAP ingestion, PDF
+parsing, native autofill, widgets/Live Activities, passkeys, and AI features.
+The mobile app is an in-app experience only.

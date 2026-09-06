@@ -13,9 +13,9 @@
 - [x] **`SPINE-0.1.1`:** Local SQLite (`WAL` + `FTS5`) engine, schema migrations, common sync columns (UUIDv7, tombstones), and `local_sync_outbox`.
 - [x] **`SPINE-0.1.2`:** Offline Sync Protocol (`/api/v1/sync/push` idempotent batching + optimistic `base_version`, `/api/v1/sync/pull?after_seq=N` cursor delta sync).
 - [x] **`SPINE-0.1.3`:** Dual-Layer Auth (Account email/password Argon2id + TOTP + 8 single-use backup codes) & Zero-Knowledge Key Hierarchy (Vault Master Password, DEK wrapping, 24-word Recovery Key, biometric unlock).
-- [x] **`SPINE-0.1.4`:** Universal Inbox (text, link, photo, voice capture + 1-tap triage) & Unified "Today" Command Center shell.
+- [x] **`SPINE-0.1.4`:** Universal Inbox (text and link capture + 1-tap triage) & Unified "Today" Command Center shell. Photo/voice capture is deferred.
 - [x] **`SPINE-0.1.5`:** Universal Linking (`entity_links` graph) & Internal Automation Engine (`automation_rules` Trigger → Condition → Action + `automation_runs`).
-- [x] **`SPINE-0.1.6`:** Blocking Alerts & Enforced Action Gate core (non-dismissible in-app full-screen gate, severity tiers, snooze caps, high-friction emergency override).
+- [x] **`SPINE-0.1.6`:** Blocking Alerts & Enforced Action Gate core (non-dismissible in-app full-screen gate, severity tiers, snooze caps, high-friction emergency override, verified completion). OS-level enforcement is `SPINE-1.3.x`.
 
 ## `SPINE-0.2.x` — Vault (Passwords, Secrets & Personal Documents)
 - **`SPINE-0.2.0`:** Client-side Argon2id + AES-256-GCM Vault engine, Vaults/Tags/Favorites, auto-lock, anti-screenshot, clipboard auto-clear (15–30s).

@@ -16,7 +16,7 @@ Unify a Second Brain, internal Trigger-Condition-Action automation engine, and s
 
 ## Positioning
 
-Local-first SQLite WAL + zero-knowledge Argon2id/AES-256-GCM Vault + OS-level self-control enforcement running on a single-user ~400–600 MB RAM self-hosted modular monolith.
+Local-first SQLite WAL + zero-knowledge Argon2id/AES-256-GCM Vault running on a single-user self-hosted modular monolith, with an in-app blocking gate today and OS-level enforcement deferred to `SPINE-1.3.x`.
 
 ## Operating Context
 
@@ -24,7 +24,8 @@ Daily mobile and desktop check-ins, offline-capable capture & triage, Indian per
 
 ## Capabilities and Constraints
 
-- Monorepo: pnpm workspaces + Turborepo + Hono + Drizzle ORM + SQLite WAL/FTS5 + PostgreSQL 16 + Expo (React Native) + React/Vite + shadcn/ui.
+- Monorepo: pnpm workspaces + Turborepo + Hono on Node 24 + SQLite (node:sqlite / expo-sqlite, WAL/FTS5) or PostgreSQL 16 + Expo SDK 52 (React Native 0.76, Expo Router) + React/Vite + a custom monochrome UI kit.
+- Current scope is the `SPINE-0.1.x` backbone; domain modules and OS-level enforcement are roadmap items, not shipped features.
 - Zero-knowledge Vault secrets and encrypted journals remain strictly client-encrypted.
 
 ## Product Principles
