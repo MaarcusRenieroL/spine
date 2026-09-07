@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { EMERGENCY_OVERRIDE_PHRASE } from "@spine/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { type EnforcementStatus, getEnforcementBridge } from "../lib/enforcement";
 import { useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
@@ -19,6 +20,19 @@ export function BlockingAlertGate() {
   const [phrase, setPhrase] = useState("");
   const [reason, setReason] = useState("");
   const [activeAction, setActiveAction] = useState<"complete" | "snooze" | "override" | null>(null);
+  const [enforcement, setEnforcement] = useState<EnforcementStatus | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getEnforcementBridge()
+      .status()
+      .then((status) => {
+        if (!cancelled) setEnforcement(status);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isAuthenticated = Boolean(user) && !locked && onboardingStep === null;
   const visible = Boolean(activeHardBlock && isAuthenticated);
@@ -89,6 +103,7 @@ export function BlockingAlertGate() {
             <Text variant="muted">
               This gate cannot be dismissed until you complete the action or use a capped snooze.
             </Text>
+            {enforcement ? <Text variant="muted">{enforcement.notice}</Text> : null}
           </Card>
 
           {error ? (
