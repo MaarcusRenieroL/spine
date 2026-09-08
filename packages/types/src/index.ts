@@ -36,4 +36,5 @@ export * from "./entity-specs.js";
 export * from "./entity-types.js";
 export * from "./backbone.js";
 export * from "./sync.js";
+export * from "./vault.js";
 export * from "./vault-keys.js";
