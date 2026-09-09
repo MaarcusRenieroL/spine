@@ -16,4 +16,5 @@ export {
   type PasswordStrengthResult,
 } from "./password-strength-input";
 export { QrCode } from "./qr-code";
+export { MultiSelect, Select, type SelectOption } from "./select";
 export { Text, type UiTextVariant } from "./text";
