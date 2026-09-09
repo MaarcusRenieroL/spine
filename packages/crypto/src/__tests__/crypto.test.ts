@@ -33,7 +33,8 @@ describe("@spine/crypto", () => {
   it("encrypts and decrypts via dual-layer AEAD with AAD binding", () => {
     const key = randomBytes(64);
     const env = encryptDualLayer(key, "JBSWY3DPEHPK3PXP", "two_factor:u1");
-    expect(decryptDualLayerUtf8(key, env)).toBe("JBSWY3DPEHPK3PXP");
+    expect(decryptDualLayerUtf8(key, env, "two_factor:u1")).toBe("JBSWY3DPEHPK3PXP");
+    expect(() => decryptDualLayerUtf8(key, env, "two_factor:u2")).toThrow();
     expect(() => decryptDualLayerUtf8(key, { ...env, aad_context: "tampered" })).toThrow();
   });
 

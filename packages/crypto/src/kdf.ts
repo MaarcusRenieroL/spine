@@ -1,4 +1,4 @@
-import { argon2id } from "@noble/hashes/argon2";
+import { argon2id, argon2idAsync } from "@noble/hashes/argon2";
 import { hkdf } from "@noble/hashes/hkdf";
 import { hmac } from "@noble/hashes/hmac";
 import { sha512 } from "@noble/hashes/sha2";
@@ -32,9 +32,8 @@ export const ARGON2ID_TEST_PARAMS: Argon2idParams = {
 };
 
 /**
- * Vault Master Password KDF. OWASP-aligned: 64 MiB, 3 iterations, single lane
- * (mobile devices rarely benefit from parallelism, and p=1 keeps unlock time
- * predictable across Android hardware).
+ * Vault Master Password KDF. Mobile clients execute these parameters in native
+ * code; reducing them to compensate for pure-JS Hermes would weaken every vault.
  */
 export const ARGON2ID_VAULT_PARAMS: Argon2idParams = {
   m: 65536,
@@ -108,6 +107,28 @@ export function deriveKeyArgon2id(
     dkLen: params.dkLen,
   });
 }
+
+export async function deriveKeyArgon2idAsync(
+  secret: string | Uint8Array,
+  salt: Uint8Array,
+  params: Argon2idParams = ARGON2ID_VAULT_PARAMS,
+): Promise<Uint8Array> {
+  const input = typeof secret === "string" ? utf8Encoder.encode(secret) : secret;
+  return argon2idAsync(input, salt, {
+    m: params.m,
+    t: params.t,
+    p: params.p,
+    dkLen: params.dkLen,
+    asyncTick: 25,
+  });
+}
+
+/** Allows platform clients to supply a native Argon2id implementation. */
+export type AsyncArgon2idDeriver = (
+  secret: string | Uint8Array,
+  salt: Uint8Array,
+  params: Argon2idParams,
+) => Promise<Uint8Array>;
 
 export function hkdfSha512(
   ikm: Uint8Array,
