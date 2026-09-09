@@ -24,6 +24,8 @@ export interface LocalSyncTableSpec {
   entityType: SyncEntityType;
   tableName: string;
   domainColumns: readonly string[];
+  /** False for entities whose payload is encrypted and must stay out of FTS5. */
+  searchable: boolean;
   validatePayload(payload: Record<string, unknown>): Record<string, SqliteParam>;
   rowToPayload(row: Record<string, unknown>): Record<string, unknown>;
   toSearchDocument(payload: Record<string, unknown>): LocalSearchDocument;
@@ -34,6 +36,7 @@ function buildLocalSpec(spec: EntitySpec): LocalSyncTableSpec {
     entityType: spec.type,
     tableName: spec.tableName,
     domainColumns: entityDomainColumns(spec),
+    searchable: Boolean(spec.search),
     validatePayload(payload) {
       const parsed = spec.schema.parse(payload) as Record<string, unknown>;
       return payloadToDbValues(spec, parsed);
