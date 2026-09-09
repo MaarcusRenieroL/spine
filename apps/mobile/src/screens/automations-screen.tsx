@@ -1,5 +1,6 @@
 import type { AlertSortField, AutomationSortField } from "@spine/core";
 import type {
+  AutomationConditionOp,
   AutomationTriggerEvent,
   BlockingAlertSeverity,
   BlockingAlertStatus,
@@ -24,7 +25,7 @@ import {
   SectionLabel,
   SegmentedControl,
 } from "../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
 import { useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
@@ -41,6 +42,21 @@ const TRIGGER_OPTIONS: readonly { value: AutomationTriggerEvent; label: string }
   { value: "vault.item_expiring", label: "Vault Expiring" },
   { value: "job.stage_changed", label: "Job Stage Changed" },
   { value: "email.reply_overdue", label: "Email Reply Overdue" },
+];
+
+const CONDITION_OP_OPTIONS: readonly SelectOption<AutomationConditionOp>[] = [
+  { value: "contains", label: "Text contains" },
+  { value: "eq", label: "Equals" },
+  { value: "neq", label: "Does not equal" },
+  { value: "exists", label: "Exists (non-empty)" },
+];
+
+const ACTION_TYPE_OPTIONS: readonly SelectOption<
+  "capture_inbox" | "fire_blocking_alert" | "log_event"
+>[] = [
+  { value: "capture_inbox", label: "Capture to Inbox" },
+  { value: "fire_blocking_alert", label: "Fire Blocking Alert" },
+  { value: "log_event", label: "Log Audit Event" },
 ];
 
 export function AutomationsScreen() {
@@ -90,6 +106,7 @@ export function AutomationsScreen() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [triggerEvent, setTriggerEvent] = useState<AutomationTriggerEvent>("inbox.item_captured");
+  const [conditionOp, setConditionOp] = useState<AutomationConditionOp>("contains");
   const [containsText, setContainsText] = useState("");
   const [actionType, setActionType] = useState<
     "capture_inbox" | "log_event" | "fire_blocking_alert"
@@ -173,12 +190,15 @@ export function AutomationsScreen() {
     const created = await createRule({
       name: name.trim(),
       trigger_event: triggerEvent,
-      condition: containsText.trim()
-        ? {
-            mode: "all",
-            clauses: [{ field: "raw_text", op: "contains", value: containsText.trim() }],
-          }
-        : { mode: "all", clauses: [] },
+      condition:
+        conditionOp === "exists"
+          ? { mode: "all", clauses: [{ field: "raw_text", op: "exists" }] }
+          : containsText.trim()
+            ? {
+                mode: "all",
+                clauses: [{ field: "raw_text", op: conditionOp, value: containsText.trim() }],
+              }
+            : { mode: "all", clauses: [] },
       action:
         actionType === "capture_inbox"
           ? { type: "capture_inbox", raw_text: actionMessage.trim() }
@@ -433,42 +453,34 @@ export function AutomationsScreen() {
                 autoCapitalize="sentences"
               />
 
-              <SectionLabel label="Trigger Event" />
-              <View style={styles.triggerGrid}>
-                {TRIGGER_OPTIONS.slice(0, 4).map((opt) => {
-                  const selected = triggerEvent === opt.value;
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      onPress={() => setTriggerEvent(opt.value)}
-                      style={[styles.triggerChip, selected && styles.triggerChipSelected]}
-                    >
-                      <RNText
-                        style={[styles.triggerChipText, selected && styles.triggerChipTextSelected]}
-                      >
-                        {opt.label}
-                      </RNText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Input
-                label="Condition: text contains (optional)"
-                value={containsText}
-                onChangeText={setContainsText}
-                placeholder="e.g., urgent"
+              <Select<AutomationTriggerEvent>
+                label="Trigger Event"
+                value={triggerEvent}
+                options={TRIGGER_OPTIONS}
+                onChange={setTriggerEvent}
               />
 
-              <SectionLabel label="Action" />
-              <SegmentedControl<"capture_inbox" | "fire_blocking_alert" | "log_event">
+              <Select<AutomationConditionOp>
+                label="Condition (optional)"
+                value={conditionOp}
+                options={CONDITION_OP_OPTIONS}
+                onChange={setConditionOp}
+              />
+
+              {conditionOp !== "exists" ? (
+                <Input
+                  label="Condition Value (optional)"
+                  value={containsText}
+                  onChangeText={setContainsText}
+                  placeholder="e.g., urgent"
+                />
+              ) : null}
+
+              <Select<"capture_inbox" | "fire_blocking_alert" | "log_event">
+                label="Action"
                 value={actionType}
+                options={ACTION_TYPE_OPTIONS}
                 onChange={setActionType}
-                options={[
-                  { value: "capture_inbox", label: "Inbox" },
-                  { value: "fire_blocking_alert", label: "Block Alert" },
-                  { value: "log_event", label: "Audit" },
-                ]}
               />
 
               <Input
@@ -542,19 +554,4 @@ const styles = StyleSheet.create({
   testAlertCol: { flex: 1 },
   modalSafe: { flex: 1, backgroundColor: BW.bg },
   modalBody: { padding: 20, gap: 14 },
-  triggerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  triggerChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  triggerChipSelected: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  triggerChipText: { fontSize: 12, fontWeight: "500", color: BW.fg },
-  triggerChipTextSelected: { color: BW.invertedFg },
 });
