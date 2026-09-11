@@ -20,6 +20,8 @@ describe("auth routing", () => {
     expect(resolveRedirect("/sign-in", base)).toBeNull();
     expect(resolveRedirect("/forgot-password", base)).toBeNull();
     expect(resolveRedirect("/settings", base)).toBe("/welcome");
+    expect(resolveRedirect("/vault", base)).toBe("/welcome");
+    expect(resolveRedirect("/modules/finance", base)).toBe("/welcome");
     expect(resolveRedirect("/", base)).toBe("/welcome");
   });
 
@@ -62,6 +64,8 @@ describe("auth routing", () => {
       "/",
       "/automations",
       "/inbox",
+      "/vault",
+      "/modules/finance",
       "/settings",
       "/settings/password",
       "/setup/modules",

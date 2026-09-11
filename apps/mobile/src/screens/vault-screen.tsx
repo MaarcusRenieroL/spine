@@ -1,0 +1,497 @@
+import { Ionicons } from "@expo/vector-icons";
+import type { DecryptedVaultItem, VaultSortField } from "@spine/core";
+import type { VaultItemType } from "@spine/types";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { DataToolbar } from "../components/data-toolbar";
+import { ModuleSwitcherModal } from "../components/module-switcher";
+import {
+  ListGroup,
+  ListRow,
+  NavHeader,
+  Screen,
+  SectionLabel,
+  SegmentedControl,
+  SwitchRow,
+} from "../components/primitives";
+import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { VaultGeneratorTab } from "../components/vault/vault-generator-tab";
+import { VaultItemDetailModal } from "../components/vault/vault-item-detail-modal";
+import { VaultItemEditorModal } from "../components/vault/vault-item-editor-modal";
+import {
+  VAULT_TYPE_META,
+  VAULT_TYPE_OPTIONS,
+  getQuickCopyValue,
+  getVaultItemSubtitle,
+} from "../components/vault/vault-metadata";
+import { VaultUnlockGate } from "../components/vault/vault-unlock-gate";
+import { copySensitiveToClipboard } from "../lib/clipboard";
+import type { FacetGroup } from "../lib/table-filter";
+import { useVaultKeyStore } from "../state/vault-key-store";
+import { useVaultStore } from "../state/vault-store";
+import { BW } from "../theme/bw";
+
+type VaultTab = "items" | "generator" | "watchtower" | "tools";
+
+export function VaultScreen() {
+  const router = useRouter();
+  const configured = useVaultKeyStore((s) => s.configured);
+  const unlocked = useVaultKeyStore((s) => s.unlocked);
+  const fetchVaultKeys = useVaultKeyStore((s) => s.fetchVaultKeys);
+  const lockVault = useVaultKeyStore((s) => s.lockVault);
+
+  const {
+    items,
+    travelMode,
+    searchQuery,
+    typeFilters,
+    favoritesOnly,
+    sortBy,
+    sortDir,
+    healthReport,
+    saving,
+    error,
+    clearError,
+    loadItems,
+    setSearchQuery,
+    toggleTypeFilter,
+    toggleFavoritesOnly,
+    setSort,
+    resetFilters,
+    setTravelMode,
+    importLoginsJson,
+  } = useVaultStore();
+
+  const [tab, setTab] = useState<VaultTab>("items");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<DecryptedVaultItem | null>(null);
+  const [detailItem, setDetailItem] = useState<DecryptedVaultItem | null>(null);
+  const [quickCopiedMsg, setQuickCopiedMsg] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importSummary, setImportSummary] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetchVaultKeys();
+  }, [fetchVaultKeys]);
+
+  useEffect(() => {
+    if (unlocked) {
+      void loadItems();
+    }
+  }, [unlocked, loadItems]);
+
+  const facets: FacetGroup[] = [
+    {
+      id: "type",
+      label: "Item Type",
+      options: VAULT_TYPE_OPTIONS,
+      selected: typeFilters,
+    },
+    {
+      id: "favorites",
+      label: "Filter",
+      options: [{ value: "only", label: "Favorites Only" }],
+      selected: favoritesOnly ? ["only"] : [],
+    },
+  ];
+
+  const handleToggleFacet = (groupId: string, value: string) => {
+    if (groupId === "type") {
+      toggleTypeFilter(value as VaultItemType);
+    } else if (groupId === "favorites") {
+      toggleFavoritesOnly();
+    }
+  };
+
+  const handleQuickCopy = (item: DecryptedVaultItem) => {
+    const quick = getQuickCopyValue(item);
+    if (!quick) return;
+    void copySensitiveToClipboard(quick.value);
+    setQuickCopiedMsg(`${item.secret.title} ${quick.label} copied (auto-clears in 20s)`);
+  };
+
+  const handleImport = async () => {
+    if (!importText.trim()) return;
+    const res = await importLoginsJson(importText);
+    if (res) {
+      setImportSummary(`Imported ${res.imported} login(s), skipped ${res.skipped}.`);
+      setImportText("");
+      setImportOpen(false);
+    }
+  };
+
+  const nowMs = Date.now();
+
+  return (
+    <Screen
+      header={
+        <NavHeader
+          title="Vault"
+          onBack={() => {
+            clearError();
+            router.back();
+          }}
+          right={
+            <View style={styles.headerRight}>
+              {unlocked ? (
+                <Pressable
+                  onPress={lockVault}
+                  accessibilityLabel="Lock vault"
+                  hitSlop={8}
+                  style={styles.iconBtn}
+                >
+                  <Ionicons name="lock-closed-outline" size={18} color={BW.fg} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => setSwitcherOpen(true)}
+                accessibilityLabel="Switch module"
+                hitSlop={8}
+                style={styles.iconBtn}
+              >
+                <Ionicons name="grid-outline" size={18} color={BW.fg} />
+              </Pressable>
+            </View>
+          }
+        />
+      }
+    >
+      {!configured || !unlocked ? (
+        <VaultUnlockGate />
+      ) : (
+        <View style={styles.container}>
+          <SegmentedControl<VaultTab>
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "items", label: "Items" },
+              { value: "generator", label: "Generator" },
+              { value: "watchtower", label: "Health" },
+              { value: "tools", label: "Tools" },
+            ]}
+          />
+
+          {error ? (
+            <View style={styles.errorBanner}>
+              <RNText style={styles.errorText}>{error}</RNText>
+            </View>
+          ) : null}
+
+          {quickCopiedMsg ? (
+            <View style={styles.copiedBanner}>
+              <RNText style={styles.copiedText}>{quickCopiedMsg}</RNText>
+            </View>
+          ) : null}
+
+          {tab === "items" ? (
+            <>
+              <View style={styles.itemsHeader}>
+                <Text variant="subtitle">
+                  {items.length} {items.length === 1 ? "Item" : "Items"}
+                  {travelMode ? " (Travel Mode)" : ""}
+                </Text>
+                <Button
+                  label="+ New Item"
+                  size="sm"
+                  onPress={() => {
+                    setEditingItem(null);
+                    setEditorOpen(true);
+                  }}
+                />
+              </View>
+
+              <DataToolbar<VaultSortField>
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search logins, cards, docs, tags..."
+                facets={facets}
+                onToggleFacet={handleToggleFacet}
+                sortField={sortBy}
+                sortDir={sortDir}
+                sortOptions={[
+                  { field: "updated_at_ms", label: "Updated" },
+                  { field: "title", label: "Title" },
+                  { field: "item_type", label: "Type" },
+                ]}
+                onSortChange={setSort}
+                onResetAll={resetFilters}
+              />
+
+              {items.length === 0 ? (
+                <Card>
+                  <Text variant="subtitle">No Vault Items</Text>
+                  <Text variant="muted">
+                    Tap &ldquo;+ New Item&rdquo; to store encrypted logins, TOTP secrets, cards,
+                    documents, or Wi-Fi networks locally.
+                  </Text>
+                </Card>
+              ) : (
+                <ListGroup>
+                  {items.map((item, idx) => {
+                    const meta = VAULT_TYPE_META[item.item_type];
+                    const quick = getQuickCopyValue(item);
+                    const isExpired = item.expires_at_ms !== null && item.expires_at_ms <= nowMs;
+                    const isRotationDue =
+                      item.rotation_due_at_ms !== null && item.rotation_due_at_ms <= nowMs;
+                    const statusBadge = isExpired
+                      ? "Expired"
+                      : isRotationDue
+                        ? "Rotate"
+                        : item.is_favorite
+                          ? "★"
+                          : undefined;
+
+                    return (
+                      <ListRow
+                        key={item.id}
+                        label={item.secret.title}
+                        subtitle={`${meta.label} · ${getVaultItemSubtitle(item)}`}
+                        value={statusBadge}
+                        chevron
+                        isLast={idx === items.length - 1}
+                        onPress={() => setDetailItem(item)}
+                        right={
+                          quick ? (
+                            <Pressable
+                              onPress={() => handleQuickCopy(item)}
+                              hitSlop={8}
+                              style={styles.copyChip}
+                            >
+                              <RNText style={styles.copyChipText}>Copy</RNText>
+                            </Pressable>
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </ListGroup>
+              )}
+            </>
+          ) : null}
+
+          {tab === "generator" ? <VaultGeneratorTab /> : null}
+
+          {tab === "watchtower" ? (
+            <View style={styles.sectionStack}>
+              <Card>
+                <View style={styles.rowBetween}>
+                  <Text variant="subtitle">Vault Health Score</Text>
+                  <Badge label={`${healthReport?.score ?? 100} / 100`} inverted />
+                </View>
+                <Text variant="muted">
+                  Local zero-knowledge audit across {healthReport?.totalItems ?? 0} decrypted items.
+                </Text>
+                <View style={styles.countsRow}>
+                  <Badge label={`${healthReport?.counts.critical ?? 0} Critical`} />
+                  <Badge label={`${healthReport?.counts.warning ?? 0} Warnings`} />
+                  <Badge label={`${healthReport?.counts.info ?? 0} Info`} />
+                </View>
+              </Card>
+
+              <SectionLabel label="Findings" />
+              {!healthReport || healthReport.findings.length === 0 ? (
+                <Card>
+                  <Text variant="muted">No security issues detected in your Vault.</Text>
+                </Card>
+              ) : (
+                <ListGroup>
+                  {healthReport.findings.map((finding, idx) => (
+                    <ListRow
+                      key={finding.id}
+                      label={finding.item_title}
+                      subtitle={finding.message}
+                      value={finding.severity.toUpperCase()}
+                      chevron
+                      isLast={idx === healthReport.findings.length - 1}
+                      onPress={() => {
+                        const target = items.find((i) => i.id === finding.item_id);
+                        if (target) setDetailItem(target);
+                      }}
+                    />
+                  ))}
+                </ListGroup>
+              )}
+            </View>
+          ) : null}
+
+          {tab === "tools" ? (
+            <View style={styles.sectionStack}>
+              {importSummary ? (
+                <View style={styles.copiedBanner}>
+                  <RNText style={styles.copiedText}>{importSummary}</RNText>
+                </View>
+              ) : null}
+
+              <SectionLabel label="Protection" />
+              <Card>
+                <SwitchRow
+                  label="Travel Mode"
+                  description="Hide items marked 'Hide in Travel Mode' from the Vault list"
+                  value={travelMode}
+                  onValueChange={(val) => void setTravelMode(val)}
+                />
+              </Card>
+
+              <SectionLabel label="Key & Access Management" />
+              <ListGroup>
+                <ListRow
+                  label="Vault Key Security & Biometrics"
+                  subtitle="Biometric unlock & recovery status"
+                  chevron
+                  onPress={() => router.push("/settings/vault")}
+                />
+                <ListRow
+                  label="Change Master Password"
+                  subtitle="Re-wrap your 256-bit DEK locally"
+                  chevron
+                  isLast
+                  onPress={() => router.push("/settings/master-password")}
+                />
+              </ListGroup>
+
+              <SectionLabel label="Import & Emergency" />
+              <ListGroup>
+                <ListRow
+                  label="Import Logins (JSON)"
+                  subtitle="Bitwarden or Spine JSON login export"
+                  chevron
+                  onPress={() => setImportOpen(true)}
+                />
+                <ListRow
+                  label="Emergency Kit"
+                  subtitle="24-word offline recovery key configured"
+                  value={configured ? "Ready" : "Pending"}
+                  isLast
+                />
+              </ListGroup>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      <VaultItemDetailModal
+        item={detailItem}
+        onClose={() => setDetailItem(null)}
+        onEdit={(item) => {
+          setDetailItem(null);
+          setEditingItem(item);
+          setEditorOpen(true);
+        }}
+      />
+
+      <VaultItemEditorModal
+        visible={editorOpen}
+        editingItem={editingItem}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingItem(null);
+        }}
+      />
+
+      <Modal
+        visible={importOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setImportOpen(false)}
+      >
+        <SafeAreaView style={styles.modalSafe}>
+          <NavHeader
+            title="Import Logins (JSON)"
+            right={
+              <Button
+                label="Cancel"
+                variant="ghost"
+                size="sm"
+                onPress={() => setImportOpen(false)}
+              />
+            }
+          />
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            <Text variant="muted">
+              Paste a Bitwarden JSON export (`{`{ "items": [...] }`}`) or an array of Spine login
+              objects. All items are encrypted locally with your 256-bit DEK.
+            </Text>
+            <Input
+              label="JSON Payload"
+              value={importText}
+              onChangeText={setImportText}
+              multiline
+              mono
+              placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
+            />
+            <Button
+              label={saving ? "Importing..." : "Encrypt & Import"}
+              loading={saving}
+              disabled={!importText.trim() || saving}
+              onPress={() => void handleImport()}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: 14 },
+  sectionStack: { gap: 14 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: BW.border,
+    backgroundColor: BW.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  countsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  copyChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: BW.borderStrong,
+    backgroundColor: BW.surfaceAlt,
+  },
+  copyChipText: { fontSize: 12, fontWeight: "600", color: BW.fg },
+  errorBanner: {
+    borderWidth: 1,
+    borderColor: BW.danger,
+    backgroundColor: BW.dangerSurface,
+    borderRadius: 10,
+    padding: 10,
+  },
+  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
+  copiedBanner: {
+    borderWidth: 1,
+    borderColor: BW.borderStrong,
+    backgroundColor: BW.surfaceAlt,
+    borderRadius: 10,
+    padding: 10,
+  },
+  copiedText: { fontSize: 12.5, color: BW.fg, fontWeight: "500" },
+  modalSafe: { flex: 1, backgroundColor: BW.bg },
+  modalBody: { padding: 20, gap: 14 },
+});
