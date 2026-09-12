@@ -63,6 +63,15 @@ Mobile (Expo):
 pnpm --filter @spine/mobile start
 ```
 
+Vault password setup/unlock uses native Argon2id and therefore requires a
+development or production build rather than Expo Go. Build the development
+client once, then use the Metro server above:
+
+```bash
+pnpm --filter @spine/mobile exec expo run:ios
+# or: pnpm --filter @spine/mobile exec expo run:android
+```
+
 PostgreSQL integration tests (skipped unless the env var is set):
 
 ```bash
