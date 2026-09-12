@@ -3,68 +3,9 @@ import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { SpringScale, animateLayout } from "../components/motion";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Text } from "../components/ui";
+import { MODULE_GROUPS } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
-
-interface ModuleGroup {
-  group: string;
-  items: { id: string; name: string; desc: string }[];
-}
-
-const MODULE_GROUPS: ModuleGroup[] = [
-  {
-    group: "Daily Core",
-    items: [
-      { id: "today", name: "Today & Inbox", desc: "Daily command center & quick capture" },
-      {
-        id: "automations",
-        name: "Automations & Alerts",
-        desc: "Offline rules & blocking action gates",
-      },
-    ],
-  },
-  {
-    group: "Productivity",
-    items: [
-      { id: "tasks", name: "Tasks & Projects", desc: "Checklists, Kanban, and dependencies" },
-      { id: "calendar", name: "Calendar", desc: "Standalone time-blocking & events" },
-      {
-        id: "goals",
-        name: "Goals & Milestones",
-        desc: "Quarterly targets & cross-module progress",
-      },
-    ],
-  },
-  {
-    group: "Discipline",
-    items: [
-      { id: "habits", name: "Habits & Reset Arcs", desc: "Daily quests, streaks & heatmaps" },
-      { id: "focus", name: "Focus & App Blocker", desc: "Deep-work timer, allowlist & limits" },
-    ],
-  },
-  {
-    group: "Knowledge & Life",
-    items: [
-      {
-        id: "knowledge",
-        name: "Knowledge Base & Journal",
-        desc: "Notes, wiki-links, bookmarks & daily log",
-      },
-      { id: "health", name: "Health & Fitness", desc: "Workouts, nutrition, hydration & sleep" },
-      { id: "finance", name: "Finance (INR)", desc: "Double-entry ledger, budgets, cards & EMIs" },
-    ],
-  },
-  {
-    group: "Security & Career",
-    items: [
-      { id: "vault", name: "Vault", desc: "Passwords, TOTP, passkeys & documents" },
-      { id: "jobs", name: "Job Tracker", desc: "Application pipeline & interview notes" },
-      { id: "email", name: "Email Follow-Ups", desc: "Reply tracking & outreach reminders" },
-      { id: "contacts", name: "Personal CRM", desc: "People directory & interaction logs" },
-      { id: "reviews", name: "Reviews & Analytics", desc: "Weekly, monthly & yearly scorecards" },
-    ],
-  },
-];
 
 const ALL_MODULE_IDS = MODULE_GROUPS.flatMap((g) => g.items.map((i) => i.id));
 const STARTER_IDS = ["today", "tasks", "calendar", "habits", "knowledge", "finance"];
@@ -165,7 +106,7 @@ export function ModuleOnboardingScreen() {
                 >
                   <View style={styles.flex}>
                     <RNText style={styles.name}>{item.name}</RNText>
-                    <RNText style={styles.desc}>{item.desc}</RNText>
+                    <RNText style={styles.desc}>{item.description}</RNText>
                   </View>
                   <View style={[styles.checkCircle, selected && styles.checkCircleActive]}>
                     {selected ? (
