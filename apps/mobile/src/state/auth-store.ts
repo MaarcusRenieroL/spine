@@ -9,6 +9,7 @@ import {
   saveServerUrl,
   saveTokens,
 } from "../lib/secure-storage";
+import { isLoopbackUrl, resolveDefaultServerUrl } from "../lib/server-url";
 import { useSyncStore } from "./sync-store";
 import { useVaultKeyStore } from "./vault-key-store";
 
@@ -126,7 +127,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
   ownerExists: null,
   sessions: [],
   returnRouteAfterModules: "authenticated",
-  serverUrl: "http://127.0.0.1:3000",
+  serverUrl: resolveDefaultServerUrl(),
   serverReachable: false,
   loading: false,
   apiError: null,
@@ -159,8 +160,11 @@ export const useAuthStore = create<AppState>((set, get) => ({
     set({ hydrating: true });
     try {
       const [savedUrl, savedTokens] = await Promise.all([loadServerUrl(), loadTokens()]);
-      if (savedUrl) {
+      const detectedUrl = resolveDefaultServerUrl();
+      if (savedUrl && !(isLoopbackUrl(savedUrl) && !isLoopbackUrl(detectedUrl))) {
         set({ serverUrl: savedUrl });
+      } else {
+        set({ serverUrl: detectedUrl });
       }
       if (savedTokens) {
         set({ tokens: savedTokens });
