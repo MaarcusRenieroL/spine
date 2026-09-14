@@ -118,7 +118,7 @@ export function InboxView() {
             if (formError) setFormError(null);
           }}
           placeholder="Capture a thought or link..."
-          autoCapitalize="sentences"
+          autoCapitalize="none"
           error={formError ?? error ?? undefined}
           onSubmitEditing={() => void handleCapture()}
           returnKeyType="done"
