@@ -7,6 +7,7 @@ import {
 } from "@spine/crypto";
 
 export interface ServerConfig {
+  host: string;
   port: number;
   dbMode: "sqlite" | "postgres";
   sqlitePath: string;
@@ -33,28 +34,38 @@ function deriveMasterKeyBytes(raw: string): Uint8Array {
   return new Uint8Array(Buffer.from(hex, "hex"));
 }
 
+/**
+ * Enforces that production secrets are explicitly set via environment variables.
+ * Dev defaults are only allowed when explicitly opted into for local development.
+ */
 export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
   const isProd = process.env.NODE_ENV === "production";
   const jwtSecret =
     overrides.jwtSecret ??
     process.env.SPINE_JWT_SECRET ??
-    "dev_secret_change_in_production_32chars_min";
+    (isProd ? "" : "dev_secret_change_in_production_32chars_min");
   const rawMasterKey =
-    process.env.SPINE_SERVER_MASTER_KEY ?? "dev_server_master_key_change_in_prod";
+    process.env.SPINE_SERVER_MASTER_KEY ?? (isProd ? "" : "dev_server_master_key_change_in_prod");
   const passwordPepper =
     overrides.passwordPepper ??
     process.env.SPINE_PASSWORD_PEPPER ??
-    "dev_password_pepper_change_in_prod";
+    (isProd ? "" : "dev_password_pepper_change_in_prod");
 
-  if (isProd && jwtSecret.startsWith("dev_")) {
-    throw new Error("SPINE_JWT_SECRET must be set in production");
+  // In production, require non-empty, non-dev secrets (honoring explicit overrides).
+  if (isProd) {
+    if (!jwtSecret || jwtSecret.startsWith("dev_")) {
+      throw new Error(
+        "SPINE_JWT_SECRET must be set to a non-dev value (at least 32 characters) in production",
+      );
+    }
+    if (!overrides.serverMasterKey && (!rawMasterKey || rawMasterKey.startsWith("dev_"))) {
+      throw new Error("SPINE_SERVER_MASTER_KEY must be set to a non-dev value in production");
+    }
+    if (!passwordPepper || passwordPepper.startsWith("dev_")) {
+      throw new Error("SPINE_PASSWORD_PEPPER must be set to a non-dev value in production");
+    }
   }
-  if (isProd && rawMasterKey.startsWith("dev_")) {
-    throw new Error("SPINE_SERVER_MASTER_KEY must be set in production");
-  }
-  if (isProd && passwordPepper.startsWith("dev_")) {
-    throw new Error("SPINE_PASSWORD_PEPPER must be set in production");
-  }
+
   if (isProd && jwtSecret.length < 32) {
     throw new Error("SPINE_JWT_SECRET must be at least 32 characters in production");
   }
@@ -68,6 +79,7 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
   ).filter((origin) => origin !== "*");
 
   return {
+    host: overrides.host ?? process.env.HOST ?? "0.0.0.0",
     port: overrides.port ?? Number(process.env.PORT ?? 3000),
     dbMode: overrides.dbMode ?? (process.env.SPINE_DB_MODE === "postgres" ? "postgres" : "sqlite"),
     sqlitePath: overrides.sqlitePath ?? process.env.SPINE_SQLITE_PATH ?? "./spine-server.db",
