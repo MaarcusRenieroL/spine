@@ -1,4 +1,10 @@
-import { PgServerDbAdapter, openPgPool, runPgMigrations } from "@spine/db";
+import {
+  PgServerDbAdapter,
+  VaultKeyBundleAlreadyExistsError,
+  VaultKeyBundleRevisionConflictError,
+  openPgPool,
+  runPgMigrations,
+} from "@spine/db";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -189,13 +195,42 @@ suite("@spine/db postgres adapter", () => {
     expect(blocked.results[0]?.error).toContain("not finished");
   });
 
-  it("stores and returns opaque vault key bundles", async () => {
-    await adapter.upsertVaultKeyBundle("pg_user", '{"v":1}', now);
-    const bundle = await adapter.getVaultKeyBundle("pg_user");
-    expect(bundle?.bundle_json).toBe('{"v":1}');
+  it("creates once and compare-and-swaps opaque vault key bundles", async () => {
+    if (!(await adapter.getUserById("pg_user"))) {
+      await seedOwner();
+    }
 
-    await adapter.upsertVaultKeyBundle("pg_user", '{"v":1,"rotated":true}', now + 5);
-    const rotated = await adapter.getVaultKeyBundle("pg_user");
-    expect(rotated?.bundle_json).toBe('{"v":1,"rotated":true}');
+    const created = await adapter.createVaultKeyBundle("pg_user", '{"v":1}', now);
+    expect(created.revision).toBe(1);
+    expect(created.bundle_json).toBe('{"v":1}');
+
+    await expect(
+      adapter.createVaultKeyBundle("pg_user", '{"v":1,"duplicate":true}', now + 1),
+    ).rejects.toBeInstanceOf(VaultKeyBundleAlreadyExistsError);
+    expect((await adapter.getVaultKeyBundle("pg_user"))?.bundle_json).toBe('{"v":1}');
+
+    await expect(
+      adapter.compareAndSwapVaultKeyBundle("pg_user", '{"v":1,"stale":true}', 0, now + 2),
+    ).rejects.toBeInstanceOf(VaultKeyBundleRevisionConflictError);
+    expect((await adapter.getVaultKeyBundle("pg_user"))?.bundle_json).toBe('{"v":1}');
+
+    const rotated = await adapter.compareAndSwapVaultKeyBundle(
+      "pg_user",
+      '{"v":1,"rotated":true}',
+      1,
+      now + 5,
+    );
+    expect(rotated.revision).toBe(2);
+    expect(rotated.bundle_json).toBe('{"v":1,"rotated":true}');
+
+    const concurrent = await Promise.allSettled([
+      adapter.compareAndSwapVaultKeyBundle("pg_user", '{"v":1,"winner":"a"}', 2, now + 6),
+      adapter.compareAndSwapVaultKeyBundle("pg_user", '{"v":1,"winner":"b"}', 2, now + 7),
+    ]);
+    expect(concurrent.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(concurrent.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const persisted = await adapter.getVaultKeyBundle("pg_user");
+    expect(persisted?.revision).toBe(3);
+    expect(['{"v":1,"winner":"a"}', '{"v":1,"winner":"b"}']).toContain(persisted?.bundle_json);
   });
 });

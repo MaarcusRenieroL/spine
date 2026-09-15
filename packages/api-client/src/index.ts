@@ -6,6 +6,7 @@ import type {
   AuthUser,
   BackupCodeVerifyRequest,
   ChangePasswordRequest,
+  CreateVaultKeyBundleRequest,
   ForgotPasswordVerifyRequest,
   ForgotPasswordVerifyResponse,
   ListSessionsResponse,
@@ -23,6 +24,7 @@ import type {
   TotpConfirmRequest,
   TotpVerifyRequest,
   UpdateSettingsRequest,
+  UpdateVaultKeyBundleRequest,
   VaultKeyBundleResponse,
 } from "@spine/types";
 
@@ -280,6 +282,21 @@ export class SpineApiClient {
     return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", { method: "GET" });
   }
 
+  createVaultKeys(payload: CreateVaultKeyBundleRequest) {
+    return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateVaultKeys(payload: UpdateVaultKeyBundleRequest) {
+    return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /** @deprecated Prefer createVaultKeys or updateVaultKeys for explicit intent. */
   saveVaultKeys(payload: SaveVaultKeyBundleRequest) {
     return this.request<VaultKeyBundleResponse>("/api/v1/auth/vault-keys", {
       method: "PUT",

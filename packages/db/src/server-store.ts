@@ -68,6 +68,25 @@ export class OwnerAlreadyExistsError extends Error {
   }
 }
 
+export class VaultKeyBundleAlreadyExistsError extends Error {
+  constructor() {
+    super("A vault key bundle already exists for this user");
+    this.name = "VaultKeyBundleAlreadyExistsError";
+  }
+}
+
+export class VaultKeyBundleRevisionConflictError extends Error {
+  constructor(
+    readonly expectedRevision: number,
+    readonly currentRevision: number | null,
+  ) {
+    super(
+      `Vault key bundle revision conflict: expected ${expectedRevision}, current ${currentRevision ?? "none"}`,
+    );
+    this.name = "VaultKeyBundleRevisionConflictError";
+  }
+}
+
 export interface DbUserRecord {
   id: string;
   email: string;
@@ -127,6 +146,7 @@ export interface DbVerificationRecord {
 export interface DbVaultKeyRecord {
   user_id: string;
   bundle_json: string;
+  revision: number;
   created_at_ms: number;
   updated_at_ms: number;
 }
@@ -206,9 +226,15 @@ export interface ServerDbAdapter {
   deleteUser(userId: string): Promise<void>;
 
   getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null>;
-  upsertVaultKeyBundle(
+  createVaultKeyBundle(
     userId: string,
     bundleJson: string,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord>;
+  compareAndSwapVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    expectedRevision: number,
     nowMs: number,
   ): Promise<DbVaultKeyRecord>;
 
@@ -250,6 +276,16 @@ function mapSessionRow(row: Record<string, unknown>): DbSessionRecord {
     revoked_at_ms: row.revoked_at_ms === null ? null : Number(row.revoked_at_ms),
     ip_address: row.ip_address === null ? null : String(row.ip_address),
     user_agent: row.user_agent === null ? null : String(row.user_agent),
+    created_at_ms: Number(row.created_at_ms),
+    updated_at_ms: Number(row.updated_at_ms),
+  };
+}
+
+function mapVaultKeyRow(row: Record<string, unknown>): DbVaultKeyRecord {
+  return {
+    user_id: String(row.user_id),
+    bundle_json: String(row.bundle_json),
+    revision: Number(row.revision ?? 0),
     created_at_ms: Number(row.created_at_ms),
     updated_at_ms: Number(row.updated_at_ms),
   };
@@ -1046,30 +1082,47 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
       | Record<string, unknown>
       | undefined;
     if (!row) return null;
-    return {
-      user_id: String(row.user_id),
-      bundle_json: String(row.bundle_json),
-      created_at_ms: Number(row.created_at_ms),
-      updated_at_ms: Number(row.updated_at_ms),
-    };
+    return mapVaultKeyRow(row);
   }
 
-  async upsertVaultKeyBundle(
+  async createVaultKeyBundle(
     userId: string,
     bundleJson: string,
     nowMs: number,
   ): Promise<DbVaultKeyRecord> {
-    this.db
+    const row = this.db
       .prepare(
-        `INSERT INTO vault_keys (user_id, bundle_json, created_at_ms, updated_at_ms)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(user_id) DO UPDATE SET
-           bundle_json = excluded.bundle_json,
-           updated_at_ms = excluded.updated_at_ms`,
+        `INSERT INTO vault_keys (user_id, bundle_json, revision, created_at_ms, updated_at_ms)
+         VALUES (?, ?, 1, ?, ?)
+         ON CONFLICT(user_id) DO NOTHING
+         RETURNING *`,
       )
-      .run(userId, bundleJson, nowMs, nowMs);
-    const saved = await this.getVaultKeyBundle(userId);
-    return saved!;
+      .get(userId, bundleJson, nowMs, nowMs) as Record<string, unknown> | undefined;
+    if (!row) {
+      throw new VaultKeyBundleAlreadyExistsError();
+    }
+    return mapVaultKeyRow(row);
+  }
+
+  async compareAndSwapVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    expectedRevision: number,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord> {
+    const row = this.db
+      .prepare(
+        `UPDATE vault_keys
+         SET bundle_json = ?, revision = revision + 1, updated_at_ms = ?
+         WHERE user_id = ? AND revision = ?
+         RETURNING *`,
+      )
+      .get(bundleJson, nowMs, userId, expectedRevision) as Record<string, unknown> | undefined;
+    if (!row) {
+      const current = await this.getVaultKeyBundle(userId);
+      throw new VaultKeyBundleRevisionConflictError(expectedRevision, current?.revision ?? null);
+    }
+    return mapVaultKeyRow(row);
   }
 
   async close(): Promise<void> {
@@ -1866,35 +1919,45 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     const res = await this.pool.query("SELECT * FROM vault_keys WHERE user_id = $1", [userId]);
     const row = res.rows[0] as Record<string, unknown> | undefined;
     if (!row) return null;
-    return {
-      user_id: String(row.user_id),
-      bundle_json: String(row.bundle_json),
-      created_at_ms: Number(row.created_at_ms),
-      updated_at_ms: Number(row.updated_at_ms),
-    };
+    return mapVaultKeyRow(row);
   }
 
-  async upsertVaultKeyBundle(
+  async createVaultKeyBundle(
     userId: string,
     bundleJson: string,
     nowMs: number,
   ): Promise<DbVaultKeyRecord> {
     const res = await this.pool.query(
-      `INSERT INTO vault_keys (user_id, bundle_json, created_at_ms, updated_at_ms)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT(user_id) DO UPDATE SET
-         bundle_json = EXCLUDED.bundle_json,
-         updated_at_ms = EXCLUDED.updated_at_ms
+      `INSERT INTO vault_keys (user_id, bundle_json, revision, created_at_ms, updated_at_ms)
+       VALUES ($1, $2, 1, $3, $4)
+       ON CONFLICT (user_id) DO NOTHING
        RETURNING *`,
       [userId, bundleJson, nowMs, nowMs],
     );
-    const row = res.rows[0] as Record<string, unknown>;
-    return {
-      user_id: String(row.user_id),
-      bundle_json: String(row.bundle_json),
-      created_at_ms: Number(row.created_at_ms),
-      updated_at_ms: Number(row.updated_at_ms),
-    };
+    if ((res.rowCount ?? 0) === 0) {
+      throw new VaultKeyBundleAlreadyExistsError();
+    }
+    return mapVaultKeyRow(res.rows[0] as Record<string, unknown>);
+  }
+
+  async compareAndSwapVaultKeyBundle(
+    userId: string,
+    bundleJson: string,
+    expectedRevision: number,
+    nowMs: number,
+  ): Promise<DbVaultKeyRecord> {
+    const res = await this.pool.query(
+      `UPDATE vault_keys
+       SET bundle_json = $1, revision = revision + 1, updated_at_ms = $2
+       WHERE user_id = $3 AND revision = $4
+       RETURNING *`,
+      [bundleJson, nowMs, userId, expectedRevision],
+    );
+    if ((res.rowCount ?? 0) === 0) {
+      const current = await this.getVaultKeyBundle(userId);
+      throw new VaultKeyBundleRevisionConflictError(expectedRevision, current?.revision ?? null);
+    }
+    return mapVaultKeyRow(res.rows[0] as Record<string, unknown>);
   }
 
   async close(): Promise<void> {
