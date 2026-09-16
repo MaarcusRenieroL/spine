@@ -9,6 +9,7 @@ import {
 import type { LocalDatabase } from "../sqlite/local-store.js";
 import type { LocalEntityRecord } from "../sqlite/registry.js";
 import { uuidv7 } from "../utils/index.js";
+import { preserveRecoveryCodeUsedFlags, sanitizeVaultSecretForType } from "./secret-fields.js";
 
 export interface DecryptedVaultItem {
   id: string;
@@ -57,9 +58,37 @@ export interface ListVaultItemsOptions {
   favoritesOnly?: boolean;
   sortBy?: VaultSortField;
   sortDir?: "asc" | "desc";
+  /** Maximum number of items to return; omit for all matching items. */
+  limit?: number;
+  /** Number of matching items to skip after filtering and sorting. */
+  offset?: number;
+  /** Explicitly request all matching items (the default). */
+  all?: boolean;
+}
+
+export interface ListVaultHistoryOptions {
+  /** Maximum number of entries to return; omit for all entries. */
+  limit?: number;
+  /** Number of matching entries to skip after sorting. */
+  offset?: number;
+  /** Explicitly request all entries (the default). */
+  all?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function normalizePageValue(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.floor(value));
+}
+
+function applyPage<T>(items: readonly T[], limit?: number, offset?: number, all?: boolean): T[] {
+  const start = normalizePageValue(offset);
+  const effectiveLimit = limit ?? (all === false ? 200 : undefined);
+  if (effectiveLimit === undefined) return items.slice(start);
+  const end = start + normalizePageValue(effectiveLimit);
+  return items.slice(start, end);
+}
 
 function computeRotationDueMs(
   intervalDays: number | null | undefined,
@@ -97,21 +126,48 @@ function decryptVaultRow(dek: Uint8Array, row: LocalEntityRecord): DecryptedVaul
 function matchesQuery(item: DecryptedVaultItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
+
+  // These are identifiers and descriptive metadata already present in the
+  // encrypted secret schema. They are searched after decryption only; the
+  // encrypted vault payload is intentionally absent from FTS5.
   const fields: Array<string | undefined> = [
     item.secret.title,
     item.secret.vault_name,
     item.secret.username,
     item.secret.email,
     item.secret.bank_name,
+    item.secret.account_number,
+    item.secret.ifsc,
     item.secret.upi_id,
+    item.secret.customer_id,
+    item.secret.account_type,
+    item.secret.cardholder_name,
+    item.secret.card_number,
+    item.secret.card_brand,
+    item.secret.exp_month,
+    item.secret.exp_year,
+    item.secret.full_name,
+    item.secret.phone,
+    item.secret.address,
+    item.secret.date_of_birth,
+    item.secret.secret_kind,
+    item.secret.public_key,
+    item.secret.host,
     item.secret.ssid,
     item.secret.document_kind,
     item.secret.document_number,
+    item.secret.issued_date,
+    item.secret.expiry_date,
+    item.secret.issuer,
     item.secret.service_name,
     item.secret.rp_id,
+    item.secret.credential_id,
+    item.secret.user_handle,
     item.secret.notes,
     ...(item.secret.urls ?? []),
+    ...(item.secret.app_ids ?? []),
     ...item.secret.tags,
+    ...item.secret.custom_fields.map((field) => field.label),
   ];
   return fields.some((f) => typeof f === "string" && f.toLowerCase().includes(q));
 }
@@ -122,10 +178,11 @@ export class VaultService {
   async createItem(dek: Uint8Array, input: CreateVaultItemInput): Promise<DecryptedVaultItem> {
     const nowMs = Date.now();
     const id = uuidv7(nowMs);
-    const hasPassword = Boolean(input.secret.password || input.secret.secret_value);
+    const typeSecret = sanitizeVaultSecretForType(input.secret, input.item_type);
+    const hasPassword = Boolean(typeSecret.password || typeSecret.secret_value);
     const normalizedSecret = VaultItemSecretSchema.parse({
-      ...input.secret,
-      password_updated_at_ms: input.secret.password_updated_at_ms ?? (hasPassword ? nowMs : null),
+      ...typeSecret,
+      password_updated_at_ms: typeSecret.password_updated_at_ms ?? (hasPassword ? nowMs : null),
     });
 
     const rotationDue =
@@ -166,19 +223,36 @@ export class VaultService {
 
     const existing = decryptVaultRow(dek, existingRow);
     const nowMs = Date.now();
-    const nextSecretRaw = {
+    const nextItemType = patch.item_type ?? existing.item_type;
+    const mergedSecret = {
       ...existing.secret,
       ...(patch.secret ?? {}),
     };
 
+    // Recovery-code editors commonly send a fresh list containing only the
+    // code and its display state. Preserve a previously consumed marker
+    // before sanitizing the list to the new item type.
+    const mergedWithRecoveryFlags = {
+      ...mergedSecret,
+      recovery_codes: preserveRecoveryCodeUsedFlags(
+        existing.secret.recovery_codes,
+        mergedSecret.recovery_codes,
+      ),
+    };
+    const nextSecretRaw = sanitizeVaultSecretForType(mergedWithRecoveryFlags, nextItemType);
+
     const passwordChanged =
+      nextItemType === "LOGIN" &&
       patch.secret?.password !== undefined &&
-      existing.secret.password &&
-      patch.secret.password !== existing.secret.password;
+      existing.secret.password !== undefined &&
+      nextSecretRaw.password !== undefined &&
+      nextSecretRaw.password !== existing.secret.password;
     const devSecretChanged =
+      nextItemType === "DEV_SECRET" &&
       patch.secret?.secret_value !== undefined &&
-      existing.secret.secret_value &&
-      patch.secret.secret_value !== existing.secret.secret_value;
+      existing.secret.secret_value !== undefined &&
+      nextSecretRaw.secret_value !== undefined &&
+      nextSecretRaw.secret_value !== existing.secret.secret_value;
 
     if (passwordChanged || devSecretChanged) {
       await this.recordHistory(
@@ -192,6 +266,13 @@ export class VaultService {
         nowMs,
       );
       nextSecretRaw.password_updated_at_ms = nowMs;
+    } else if (
+      nextSecretRaw.password === undefined &&
+      patch.secret?.password_updated_at_ms === undefined
+    ) {
+      // A type change or an explicit password removal must not leave a stale
+      // password timestamp behind.
+      nextSecretRaw.password_updated_at_ms = null;
     }
 
     const nextSecret = VaultItemSecretSchema.parse(nextSecretRaw);
@@ -208,7 +289,7 @@ export class VaultService {
     const updated = await this.db.upsertEntity(
       "vault_item",
       {
-        item_type: patch.item_type ?? existing.item_type,
+        item_type: nextItemType,
         is_favorite: patch.is_favorite ?? existing.is_favorite,
         travel_hidden: patch.travel_hidden ?? existing.travel_hidden,
         expires_at_ms:
@@ -233,6 +314,9 @@ export class VaultService {
       throw new Error(`Vault item not found: ${id}`);
     }
     const existing = decryptVaultRow(dek, existingRow);
+    if (existing.item_type !== "LOGIN") {
+      throw new Error(`Password rotation is only supported for LOGIN vault items: ${id}`);
+    }
     const nowMs = Date.now();
 
     if (existing.secret.password) {
@@ -283,14 +367,16 @@ export class VaultService {
   }
 
   async deleteItem(id: string): Promise<void> {
-    await this.db.deleteEntity("vault_item", id);
+    // Tombstone the item and its history together so an orphaned history
+    // record cannot remain searchable or be resurrected independently.
+    await this.db.deleteVaultItemWithHistory(id);
   }
 
   async listItems(
     dek: Uint8Array,
     options: ListVaultItemsOptions = {},
   ): Promise<DecryptedVaultItem[]> {
-    const rows = await this.db.listEntities("vault_item");
+    const rows = await this.db.listEntities("vault_item", { all: true });
     const decrypted = rows.map((row) => decryptVaultRow(dek, row));
 
     const filtered = decrypted.filter((item) => {
@@ -321,16 +407,19 @@ export class VaultService {
       return (a.updated_at_ms - b.updated_at_ms) * dir;
     });
 
-    return filtered;
+    return applyPage(filtered, options.limit, options.offset, options.all);
   }
 
   async getItemHistory(
     dek: Uint8Array,
     vaultItemId: string,
+    options: ListVaultHistoryOptions = {},
   ): Promise<DecryptedVaultHistoryEntry[]> {
-    const rows = await this.db.listEntities("vault_item_history");
-    const matching = rows.filter((row) => String(row.payload.vault_item_id) === vaultItemId);
-    const decrypted = matching.map((row) => {
+    const rows = await this.db.listEntities("vault_item_history", {
+      all: true,
+      where: { vault_item_id: vaultItemId },
+    });
+    const decrypted = rows.map((row) => {
       const envelope = JSON.parse(String(row.payload.encrypted_blob_json)) as DualLayerEnvelope;
       const plaintext = decryptDualLayerUtf8(dek, envelope, `vault_item_history:${row.id}`);
       const secret = VaultItemHistorySecretSchema.parse(JSON.parse(plaintext));
@@ -342,7 +431,7 @@ export class VaultService {
       };
     });
     decrypted.sort((a, b) => b.changed_at_ms - a.changed_at_ms);
-    return decrypted;
+    return applyPage(decrypted, options.limit, options.offset, options.all);
   }
 
   async importLoginsJson(

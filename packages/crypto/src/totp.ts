@@ -1,6 +1,6 @@
 import { hmac } from "@noble/hashes/hmac";
 import { sha1 } from "@noble/hashes/sha1";
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256, sha512 } from "@noble/hashes/sha2";
 import {
   ARGON2ID_BACKUP_CODE_PARAMS,
   type Argon2idParams,
@@ -13,6 +13,34 @@ import {
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const BACKUP_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+export const TOTP_ALGORITHMS = ["SHA1", "SHA256", "SHA512"] as const;
+export type TotpAlgorithm = (typeof TOTP_ALGORITHMS)[number];
+export type TotpAlgorithmInput = TotpAlgorithm | Lowercase<TotpAlgorithm>;
+
+/**
+ * Normalizes the algorithm spelling used by `otpauth://` URIs.  Keeping this
+ * in the crypto package ensures URI parsing and code generation use exactly
+ * the same algorithm set.
+ */
+export function normalizeTotpAlgorithm(algorithm: string | null | undefined): TotpAlgorithm {
+  if (algorithm === null || algorithm === undefined) return "SHA1";
+
+  const normalized = algorithm
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_-]/g, "");
+  switch (normalized) {
+    case "SHA1":
+      return "SHA1";
+    case "SHA256":
+      return "SHA256";
+    case "SHA512":
+      return "SHA512";
+    default:
+      throw new Error(`Unsupported TOTP algorithm: ${algorithm}`);
+  }
+}
 
 export function base32Encode(bytes: Uint8Array): string {
   let bits = 0;
@@ -63,9 +91,11 @@ export function generateTotpCode(
   timestampMs = Date.now(),
   stepSecs = 30,
   digits = 6,
+  algorithm: TotpAlgorithmInput = "SHA1",
 ): string {
   const key = base32Decode(secretBase32);
   const counter = Math.floor(timestampMs / 1000 / stepSecs);
+  const resolvedAlgorithm = normalizeTotpAlgorithm(algorithm);
 
   const counterBytes = new Uint8Array(8);
   let temp = BigInt(counter);
@@ -74,7 +104,9 @@ export function generateTotpCode(
     temp >>= 8n;
   }
 
-  const digest = hmac(sha1, key, counterBytes);
+  const hash =
+    resolvedAlgorithm === "SHA1" ? sha1 : resolvedAlgorithm === "SHA256" ? sha256 : sha512;
+  const digest = hmac(hash, key, counterBytes);
   const offset = (digest[digest.length - 1] ?? 0) & 0x0f;
   const binary =
     (((digest[offset] ?? 0) & 0x7f) << 24) |
@@ -93,6 +125,7 @@ export function verifyTotpCode(
   window = 1,
   stepSecs = 30,
   digits = 6,
+  algorithm: TotpAlgorithmInput = "SHA1",
 ): boolean {
   const normalized = code.trim();
   if (normalized.length !== digits || !/^\d+$/.test(normalized)) {
@@ -107,6 +140,7 @@ export function verifyTotpCode(
       timestampMs + offset * stepSecs * 1000,
       stepSecs,
       digits,
+      algorithm,
     );
     if (constantTimeEqual(actualBytes, encoder.encode(candidate))) {
       return true;
@@ -119,10 +153,12 @@ export function buildOtpAuthUri(params: {
   issuer: string;
   accountName: string;
   secret: string;
+  algorithm?: TotpAlgorithmInput;
 }): string {
   const label = encodeURIComponent(`${params.issuer}:${params.accountName}`);
   const issuer = encodeURIComponent(params.issuer);
-  return `otpauth://totp/${label}?secret=${params.secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+  const algorithm = normalizeTotpAlgorithm(params.algorithm);
+  return `otpauth://totp/${label}?secret=${params.secret}&issuer=${issuer}&algorithm=${algorithm}&digits=6&period=30`;
 }
 
 export function generateBackupCodes(count = 8): string[] {

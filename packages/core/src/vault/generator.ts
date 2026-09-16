@@ -375,15 +375,84 @@ export function generatePin(length = 6): string {
   return pin;
 }
 
+function shannonEntropyBits(value: string): number {
+  if (!value) return 0;
+
+  const counts = new Map<string, number>();
+  for (const character of value) {
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  }
+
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const probability = count / value.length;
+    entropy -= probability * Math.log2(probability);
+  }
+  return entropy;
+}
+
+function exactPeriodicEntropy(password: string): number | null {
+  const length = password.length;
+  if (length < 2) return null;
+
+  // A repeated block has far less freedom than the same characters in a
+  // random order. Detect the shortest exact period, including a final
+  // partial block (for example "abababa").
+  for (let period = 1; period <= Math.floor(length / 2); period++) {
+    let matches = true;
+    for (let index = period; index < length; index++) {
+      if (password[index] !== password[index - period]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      const block = password.slice(0, period);
+      return period * shannonEntropyBits(block);
+    }
+  }
+  return null;
+}
+
+function isConsecutiveSequence(password: string): boolean {
+  if (password.length < 4) return false;
+
+  let ascending = true;
+  let descending = true;
+  for (let index = 1; index < password.length; index++) {
+    const previous = password.charCodeAt(index - 1);
+    const current = password.charCodeAt(index);
+    if (current !== previous + 1) ascending = false;
+    if (current !== previous - 1) descending = false;
+  }
+  return ascending || descending;
+}
+
+/**
+ * Estimates password entropy using the observed character distribution.
+ * The old length-times-alphabet-size estimate treated `aaaaaaaa` and a
+ * random 24-character password as equally strong. Shannon entropy naturally
+ * penalizes repeated characters; exact periodic patterns and consecutive
+ * sequences receive an additional conservative cap.
+ */
 export function estimatePasswordEntropyBits(password: string): number {
   if (!password) return 0;
-  let charsetSize = 0;
-  if (/[a-z]/.test(password)) charsetSize += 26;
-  if (/[A-Z]/.test(password)) charsetSize += 26;
-  if (/[0-9]/.test(password)) charsetSize += 10;
-  if (/[^a-zA-Z0-9]/.test(password)) charsetSize += 32;
-  if (charsetSize === 0) charsetSize = 1;
-  return Math.round(password.length * Math.log2(charsetSize));
+
+  const length = password.length;
+  let bits = length * shannonEntropyBits(password);
+
+  const periodicBits = exactPeriodicEntropy(password);
+  if (periodicBits !== null) {
+    bits = Math.min(bits, periodicBits);
+  }
+
+  // Consecutive runs such as "abcdefgh" are predictable even though every
+  // character is otherwise distinct.
+  if (isConsecutiveSequence(password)) {
+    bits = Math.min(bits, 2 * Math.log2(Math.max(2, length)));
+  }
+
+  return Math.max(0, Math.round(bits));
 }
 
 export type PasswordStrengthLabel = "Weak" | "Fair" | "Strong" | "Very Strong";
