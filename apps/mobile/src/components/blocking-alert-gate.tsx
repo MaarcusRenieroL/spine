@@ -1,26 +1,40 @@
 import { Ionicons } from "@expo/vector-icons";
 import { EMERGENCY_OVERRIDE_PHRASE } from "@spine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { createAccountScopeId } from "../lib/account-scope";
 import { type EnforcementStatus, getEnforcementBridge } from "../lib/enforcement";
-import { useAlertStore } from "../state/alert-store";
+import { isBlockingAlertForAccount, useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 import { Badge, Button, Card, Input, Text } from "./ui";
 
 export function BlockingAlertGate() {
   const user = useAuthStore((s) => s.user);
+  const serverUrl = useAuthStore((s) => s.serverUrl);
   const locked = useAuthStore((s) => s.locked);
   const onboardingStep = useAuthStore((s) => s.onboardingStep);
-  const { activeHardBlock, saving, error, snoozeAlert, completeAlert, overrideAlert, clearError } =
-    useAlertStore();
+  const {
+    scopeId,
+    activeHardBlock,
+    saving,
+    error,
+    snoozeAlert,
+    completeAlert,
+    overrideAlert,
+    clearError,
+  } = useAlertStore();
 
   const [showOverride, setShowOverride] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [reason, setReason] = useState("");
   const [activeAction, setActiveAction] = useState<"complete" | "snooze" | "override" | null>(null);
   const [enforcement, setEnforcement] = useState<EnforcementStatus | null>(null);
+  const accountScopeId = useMemo(
+    () => (user ? createAccountScopeId({ serverUrl, userId: user.id }) : null),
+    [serverUrl, user],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +49,9 @@ export function BlockingAlertGate() {
   }, []);
 
   const isAuthenticated = Boolean(user) && !locked && onboardingStep === null;
-  const visible = Boolean(activeHardBlock && isAuthenticated);
+  const visible = Boolean(
+    activeHardBlock && isAuthenticated && isBlockingAlertForAccount(scopeId, accountScopeId),
+  );
 
   if (!activeHardBlock || !visible) {
     return null;

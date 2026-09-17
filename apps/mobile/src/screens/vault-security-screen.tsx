@@ -3,9 +3,15 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
-import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primitives";
+import {
+  NavHeader,
+  Screen,
+  SectionLabel,
+  SegmentedControl,
+  SwitchRow,
+} from "../components/primitives";
 import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
-import { copyToClipboard } from "../lib/clipboard";
+import { copySensitiveToClipboard } from "../lib/clipboard";
 import {
   type VaultRecoverValues,
   type VaultSetupValues,
@@ -20,10 +26,11 @@ import { BW } from "../theme/bw";
 export function VaultSecurityScreen() {
   const router = useRouter();
   const {
-    configured,
+    configurationStatus,
     unlocked,
     biometricVaultEnabled,
     pendingRecoveryWords,
+    recoveryDraftMatchesBundle,
     fetching,
     loading,
     error,
@@ -31,15 +38,21 @@ export function VaultSecurityScreen() {
     fetchVaultKeys,
     setupVaultMasterPassword,
     acknowledgeRecoveryKey,
+    discardRecoveryKeyDraft,
     unlockWithMasterPassword,
     unlockWithBiometrics,
     setBiometricVaultEnabled,
+    setVaultPreferences,
+    autoLockTimeoutSec,
+    clipboardClearSec,
+    preventScreenCapture,
     recoverWithRecoveryKey,
     lockVault,
   } = useVaultKeyStore();
 
   const [showRecovery, setShowRecovery] = useState(false);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [discardArmed, setDiscardArmed] = useState(false);
   const [activeAction, setActiveAction] = useState<
     "setup" | "unlock" | "biometric" | "recover" | null
   >(null);
@@ -65,6 +78,18 @@ export function VaultSecurityScreen() {
   useEffect(() => {
     void fetchVaultKeys();
   }, [fetchVaultKeys]);
+
+  useEffect(() => {
+    if (unlocked) return;
+    // A lock boundary must discard every plaintext credential still held by
+    // the forms, even when this screen stays mounted in the background.
+    setupForm.reset();
+    unlockForm.reset();
+    recoverForm.reset();
+    setShowRecovery(false);
+    setCopiedRecovery(false);
+    setDiscardArmed(false);
+  }, [unlocked, setupForm, unlockForm, recoverForm]);
 
   const handleSetup = setupForm.handleSubmit(async (vals) => {
     clearError();
@@ -136,12 +161,22 @@ export function VaultSecurityScreen() {
         <Card>
           <View style={styles.rowBetween}>
             <Text variant="subtitle">Vault Recovery Key</Text>
-            <Badge label="Save Offline" inverted />
+            <Badge
+              label={recoveryDraftMatchesBundle === false ? "Does Not Match" : "Save Offline"}
+              inverted={recoveryDraftMatchesBundle !== false}
+            />
           </View>
           <Text variant="muted">
             This 24-word key is the only way to recover your Vault and encrypted journal if you
             forget your Master Password. The server never sees it.
           </Text>
+          {recoveryDraftMatchesBundle === false ? (
+            <Text variant="muted">
+              This Recovery Key belongs to a different Vault key than the one this account currently
+              uses. It cannot recover the current Vault. Keep it only if it belongs to another
+              Vault; otherwise discard it after confirming you have another recovery method.
+            </Text>
+          ) : null}
           <View style={styles.wordsGrid}>
             {pendingRecoveryWords.map((word, idx) => (
               <View key={`${idx}-${word}`} style={styles.wordPill}>
@@ -151,26 +186,53 @@ export function VaultSecurityScreen() {
             ))}
           </View>
           <Button
-            label={copiedRecovery ? "Copied (auto-clears in 30s)" : "Copy 24-Word Key"}
+            label={
+              copiedRecovery ? `Copied (auto-clears in ${clipboardClearSec}s)` : "Copy 24-Word Key"
+            }
             variant="outline"
             onPress={() => {
-              void copyToClipboard(pendingRecoveryWords.join(" "));
-              setTimeout(() => {
-                void copyToClipboard("");
-              }, 30_000);
+              void copySensitiveToClipboard(pendingRecoveryWords.join(" "));
               setCopiedRecovery(true);
             }}
           />
-          <Button label="I Saved My Recovery Key" onPress={acknowledgeRecoveryKey} />
+          {recoveryDraftMatchesBundle === false ? (
+            <Button
+              label={discardArmed ? "Tap Again to Discard" : "Discard Mismatched Recovery Key"}
+              variant="outline"
+              onPress={() => {
+                if (!discardArmed) {
+                  setDiscardArmed(true);
+                  return;
+                }
+                setDiscardArmed(false);
+                void discardRecoveryKeyDraft();
+              }}
+            />
+          ) : (
+            <Button label="I Saved My Recovery Key" onPress={() => void acknowledgeRecoveryKey()} />
+          )}
         </Card>
-      ) : fetching && !configured ? (
+      ) : fetching && configurationStatus === "unknown" ? (
         <Card>
           <View style={styles.loadingState}>
             <ActivityIndicator size="small" color={BW.fg} />
             <Text variant="muted">Loading vault security...</Text>
           </View>
         </Card>
-      ) : !configured ? (
+      ) : configurationStatus === "unknown" ? (
+        <Card>
+          <Text variant="subtitle">Vault Status Unknown</Text>
+          <Text variant="muted">
+            Spine could not determine whether this account already has a Vault. Setup stays disabled
+            until the server confirms the current state.
+          </Text>
+          <Button
+            label="Retry Connection"
+            loading={fetching}
+            onPress={() => void fetchVaultKeys()}
+          />
+        </Card>
+      ) : configurationStatus === "unconfigured" ? (
         <Card>
           <Text variant="subtitle">Set Vault Master Password</Text>
           <Text variant="muted">
@@ -362,13 +424,50 @@ export function VaultSecurityScreen() {
           <Card>
             <SwitchRow
               label="Biometric Vault Unlock"
-              description="Store wrapped DEK in device SecureStore"
+              description="Store the DEK behind your device's biometric or passcode gate"
               value={biometricVaultEnabled}
               onValueChange={(val) => void setBiometricVaultEnabled(val)}
             />
           </Card>
         </>
       )}
+
+      <SectionLabel label="Session & Screen Security" />
+      <Card>
+        <Text variant="subtitle">Auto-Lock</Text>
+        <Text variant="muted">Lock after inactivity. Backgrounding always locks immediately.</Text>
+        <SegmentedControl
+          options={[
+            { value: "60", label: "1m" },
+            { value: "300", label: "5m" },
+            { value: "900", label: "15m" },
+            { value: "1800", label: "30m" },
+            { value: "0", label: "Never" },
+          ]}
+          value={String(autoLockTimeoutSec)}
+          onChange={(value) => void setVaultPreferences({ autoLockTimeoutSec: Number(value) })}
+        />
+
+        <Text variant="subtitle">Clipboard Auto-Clear</Text>
+        <Text variant="muted">Wipe copied passwords, codes, and recovery keys automatically.</Text>
+        <SegmentedControl
+          options={[
+            { value: "15", label: "15s" },
+            { value: "20", label: "20s" },
+            { value: "25", label: "25s" },
+            { value: "30", label: "30s" },
+          ]}
+          value={String(clipboardClearSec)}
+          onChange={(value) => void setVaultPreferences({ clipboardClearSec: Number(value) })}
+        />
+
+        <SwitchRow
+          label="Prevent Screen Capture"
+          description="Blocks screenshots and recording on Android; blocks recording on iOS"
+          value={preventScreenCapture}
+          onValueChange={(value) => void setVaultPreferences({ preventScreenCapture: value })}
+        />
+      </Card>
     </Screen>
   );
 }

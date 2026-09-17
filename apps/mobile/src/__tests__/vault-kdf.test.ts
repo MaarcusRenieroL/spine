@@ -44,6 +44,18 @@ describe("native vault KDF", () => {
     ).rejects.toBeInstanceOf(NativeVaultKdfError);
   });
 
+  it("rejects hostile server-supplied KDF parameters before native allocation", async () => {
+    await expect(
+      deriveVaultKeyNative("VaultMasterPassword#1", new Uint8Array(16), {
+        m: 2_147_483_647,
+        t: 3,
+        p: 1,
+        dkLen: 32,
+      }),
+    ).rejects.toThrow("outside the safe range");
+    expect(nativeArgon2.argon2).not.toHaveBeenCalled();
+  });
+
   it("reports native failures separately from an incorrect password", async () => {
     nativeArgon2.argon2.mockRejectedValue(new Error("native failure"));
 

@@ -88,11 +88,12 @@ export class SpineApiClient {
           | (T & { error?: string; code?: string })
           | null;
         return retryRes.ok
-          ? { ok: true, data: retryBody as T }
+          ? { ok: true, data: retryBody as T, status: retryRes.status }
           : {
               ok: false,
               error: retryBody?.error ?? `HTTP ${retryRes.status}`,
               code: retryBody?.code,
+              status: retryRes.status,
             };
       }
     }
@@ -101,8 +102,13 @@ export class SpineApiClient {
       | (T & { error?: string; code?: string })
       | null;
     return res.ok
-      ? { ok: true, data: body as T }
-      : { ok: false, error: body?.error ?? `HTTP ${res.status}`, code: body?.code };
+      ? { ok: true, data: body as T, status: res.status }
+      : {
+          ok: false,
+          error: body?.error ?? `HTTP ${res.status}`,
+          code: body?.code,
+          status: res.status,
+        };
   }
 
   private async tryRefreshSingleFlight(): Promise<AuthTokens | null> {

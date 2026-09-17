@@ -17,13 +17,15 @@ import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../ui";
 
 export function VaultUnlockGate() {
   const {
-    configured,
+    configurationStatus,
     biometricVaultEnabled,
     pendingRecoveryWords,
+    clipboardClearSec,
     fetching,
     loading,
     error,
     clearError,
+    fetchVaultKeys,
     setupVaultMasterPassword,
     acknowledgeRecoveryKey,
     unlockWithMasterPassword,
@@ -128,23 +130,39 @@ export function VaultUnlockGate() {
             ))}
           </View>
           <Button
-            label={copiedRecovery ? "Copied (auto-clears in 20s)" : "Copy 24-Word Key"}
+            label={
+              copiedRecovery ? `Copied (auto-clears in ${clipboardClearSec}s)` : "Copy 24-Word Key"
+            }
             variant="outline"
             onPress={() => {
               void copySensitiveToClipboard(pendingRecoveryWords.join(" "));
               setCopiedRecovery(true);
             }}
           />
-          <Button label="I Saved My Recovery Key" onPress={acknowledgeRecoveryKey} />
+          <Button label="I Saved My Recovery Key" onPress={() => void acknowledgeRecoveryKey()} />
         </Card>
-      ) : fetching && !configured ? (
+      ) : fetching && configurationStatus === "unknown" ? (
         <Card>
           <View style={styles.loadingState}>
             <ActivityIndicator size="small" color={BW.fg} />
             <Text variant="muted">Loading zero-knowledge vault...</Text>
           </View>
         </Card>
-      ) : !configured ? (
+      ) : configurationStatus === "unknown" ? (
+        <Card>
+          <Text variant="subtitle">Vault Status Unknown</Text>
+          <Text variant="muted">
+            Spine could not determine whether this account already has a Vault. Creating a new Vault
+            here could orphan existing encrypted items, so setup is disabled until the server
+            confirms the current state.
+          </Text>
+          <Button
+            label="Retry Connection"
+            loading={fetching}
+            onPress={() => void fetchVaultKeys()}
+          />
+        </Card>
+      ) : configurationStatus === "unconfigured" ? (
         <Card>
           <Text variant="subtitle">Set Up Zero-Knowledge Vault</Text>
           <Text variant="muted">

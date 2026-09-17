@@ -28,6 +28,8 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
   code?: string;
+  /** HTTP status when a response was received; absent for transport failures. */
+  status?: number;
 }
 
 export * from "./alert-verification.js";

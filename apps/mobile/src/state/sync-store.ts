@@ -1,14 +1,15 @@
 import { SpineApiClient } from "@spine/api-client";
 import { SyncEngine } from "@spine/core";
 import { create } from "zustand";
-import { getLocalDb } from "../lib/local-db";
+import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { clearTokens, saveTokens } from "../lib/secure-storage";
-import { useAuthStore } from "./auth-store";
+import { getAuthSessionEpoch, useAuthStore } from "./auth-store";
 
 export type SyncStatus = "idle" | "syncing" | "error";
 
 type PostSyncHook = () => Promise<void> | void;
 const postSyncHooks = new Set<PostSyncHook>();
+let syncRunSequence = 0;
 
 export function registerPostSyncHook(hook: PostSyncHook): () => void {
   postSyncHooks.add(hook);
@@ -38,6 +39,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   lastError: null,
 
   hydrateSyncStatus: async () => {
+    const scopeId = getLocalDbScopeId();
     try {
       const db = await getLocalDb();
       const [pendingCount, conflictCount, deadLetterCount, lastSyncRaw, lastErrorRaw] =
@@ -48,6 +50,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           db.getSyncState("last_sync_at_ms"),
           db.getSyncState("last_sync_error"),
         ]);
+      if (getLocalDbScopeId() !== scopeId) return;
       set({
         pendingCount,
         conflictCount,
@@ -66,14 +69,42 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     const auth = useAuthStore.getState();
     if (!auth.tokens?.access_token) return false;
 
+    const scopeId = getLocalDbScopeId();
+    const authEpoch = getAuthSessionEpoch();
+    const runId = ++syncRunSequence;
+    // An auth identity transition (even to the same account) must invalidate
+    // this run: its tokens, post-sync hooks, and status updates belong to the
+    // previous session.
+    const isCurrentRun = () =>
+      getLocalDbScopeId() === scopeId && getAuthSessionEpoch() === authEpoch;
+    const abandonStaleRun = () => {
+      // Only clear "syncing" if no newer run has taken ownership. The status
+      // must not stay stuck when the stale run is the last one to finish.
+      if (runId === syncRunSequence && get().status === "syncing") {
+        set({ status: "idle" });
+      }
+      return false;
+    };
+    const capturedAccessToken = auth.tokens.access_token;
+    const capturedRefreshToken = auth.tokens.refresh_token;
+    const capturedServerUrl = auth.serverUrl;
+    let activeAccessToken: string | null = capturedAccessToken;
+    let activeRefreshToken: string | null = capturedRefreshToken;
+
     set({ status: "syncing", lastError: null });
     try {
       const db = await getLocalDb();
       const client = new SpineApiClient({
-        baseUrl: auth.serverUrl.replace(/\/+$/, ""),
-        getAccessToken: () => useAuthStore.getState().tokens?.access_token ?? null,
-        getRefreshToken: () => useAuthStore.getState().tokens?.refresh_token ?? null,
+        baseUrl: capturedServerUrl.replace(/\/+$/, ""),
+        // Bind this sync run to the account that started it. Reading tokens
+        // dynamically would let an in-flight sync for account A authenticate
+        // as account B after a sign-in or sign-out.
+        getAccessToken: () => activeAccessToken,
+        getRefreshToken: () => activeRefreshToken,
         onTokensUpdated: (tokens) => {
+          activeAccessToken = tokens?.access_token ?? null;
+          activeRefreshToken = tokens?.refresh_token ?? null;
+          if (!isCurrentRun()) return;
           useAuthStore.setState({ tokens });
           if (tokens) {
             void saveTokens(tokens);
@@ -91,6 +122,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         db.countDeadLetterOutbox(),
       ]);
       const lastSyncRaw = await db.getSyncState("last_sync_at_ms");
+      if (!isCurrentRun()) return abandonStaleRun();
 
       set({
         status: res.ok ? "idle" : "error",
@@ -107,6 +139,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       }
       return res.ok;
     } catch (err) {
+      if (!isCurrentRun()) return abandonStaleRun();
       const msg = err instanceof Error ? err.message : "Sync failed";
       set({ status: "error", lastError: msg });
       return false;
