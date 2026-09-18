@@ -1,8 +1,20 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
+import {
+  type VaultChangeMasterValues,
+  type VaultRecoverValues,
+  type VaultSetupValues,
+  type VaultUnlockValues,
+  vaultChangeMasterSchema,
+  vaultRecoverSchema,
+  vaultSetupSchema,
+  vaultUnlockSchema,
+} from "../schemas/vault-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { BW } from "../theme/bw";
@@ -28,80 +40,69 @@ export function VaultSecurityScreen() {
     lockVault,
   } = useVaultKeyStore();
 
-  const [masterPassword, setMasterPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [recoveryInput, setRecoveryInput] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+
+  const setupForm = useForm<VaultSetupValues>({
+    resolver: zodResolver(vaultSetupSchema),
+    defaultValues: { masterPassword: "", confirmPassword: "" },
+    mode: "onChange",
+  });
+
+  const unlockForm = useForm<VaultUnlockValues>({
+    resolver: zodResolver(vaultUnlockSchema),
+    defaultValues: { masterPassword: "" },
+    mode: "onChange",
+  });
+
+  const changeForm = useForm<VaultChangeMasterValues>({
+    resolver: zodResolver(vaultChangeMasterSchema),
+    defaultValues: { currentPassword: "", newPassword: "", confirmNewPassword: "" },
+    mode: "onChange",
+  });
+
+  const recoverForm = useForm<VaultRecoverValues>({
+    resolver: zodResolver(vaultRecoverSchema),
+    defaultValues: { recoveryKey: "", newPassword: "", confirmNewPassword: "" },
+    mode: "onChange",
+  });
 
   useEffect(() => {
     void fetchVaultKeys();
   }, [fetchVaultKeys]);
 
-  async function handleSetup() {
+  const handleSetup = setupForm.handleSubmit(async (vals) => {
     clearError();
-    if (masterPassword.length < 8) {
-      setLocalError("Master Password must be at least 8 characters");
-      return;
-    }
-    if (masterPassword !== confirmPassword) {
-      setLocalError("Master Passwords do not match");
-      return;
-    }
-    setLocalError(null);
-    const ok = await setupVaultMasterPassword(masterPassword);
+    const ok = await setupVaultMasterPassword(vals.masterPassword);
     if (ok) {
-      setMasterPassword("");
-      setConfirmPassword("");
+      setupForm.reset();
     }
-  }
+  });
 
-  async function handleUnlock() {
+  const handleUnlock = unlockForm.handleSubmit(async (vals) => {
     clearError();
-    if (!masterPassword) {
-      setLocalError("Enter your Vault Master Password");
-      return;
-    }
-    setLocalError(null);
-    const ok = await unlockWithMasterPassword(masterPassword);
+    const ok = await unlockWithMasterPassword(vals.masterPassword);
     if (ok) {
-      setMasterPassword("");
+      unlockForm.reset();
     }
-  }
+  });
 
-  async function handleChangeMaster() {
+  const handleChangeMaster = changeForm.handleSubmit(async (vals) => {
     clearError();
-    if (!currentPassword || newPassword.length < 8) {
-      setLocalError("Enter current password and a new password (8+ chars)");
-      return;
-    }
-    setLocalError(null);
-    const ok = await changeMasterPassword(currentPassword, newPassword);
+    const ok = await changeMasterPassword(vals.currentPassword, vals.newPassword);
     if (ok) {
-      setCurrentPassword("");
-      setNewPassword("");
+      changeForm.reset();
     }
-  }
+  });
 
-  async function handleRecover() {
+  const handleRecover = recoverForm.handleSubmit(async (vals) => {
     clearError();
-    if (!recoveryInput.trim() || newPassword.length < 8) {
-      setLocalError("Enter your 24-word recovery key and a new password (8+ chars)");
-      return;
-    }
-    setLocalError(null);
-    const ok = await recoverWithRecoveryKey(recoveryInput, newPassword);
+    const ok = await recoverWithRecoveryKey(vals.recoveryKey, vals.newPassword);
     if (ok) {
-      setRecoveryInput("");
-      setNewPassword("");
+      recoverForm.reset();
       setShowRecovery(false);
     }
-  }
-
-  const displayError = localError ?? error;
+  });
 
   return (
     <Screen>
@@ -113,9 +114,9 @@ export function VaultSecurityScreen() {
         }}
       />
 
-      {displayError ? (
+      {error ? (
         <View style={styles.errorBanner}>
-          <RNText style={styles.errorText}>{displayError}</RNText>
+          <RNText style={styles.errorText}>{error}</RNText>
         </View>
       ) : null}
 
@@ -157,23 +158,48 @@ export function VaultSecurityScreen() {
             Separate from your account password. Derives your local 256-bit Data Encryption Key
             (Argon2id + AES-256-GCM + XChaCha20-Poly1305).
           </Text>
-          <Input
-            label="Vault Master Password"
-            value={masterPassword}
-            onChangeText={setMasterPassword}
-            placeholder="At least 8 characters"
-            secureTextEntry
+          <Controller
+            control={setupForm.control}
+            name="masterPassword"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <PasswordStrengthInput
+                label="Vault Master Password"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="At least 8 characters"
+                error={
+                  setupForm.formState.touchedFields.masterPassword ||
+                  setupForm.formState.isSubmitted
+                    ? setupForm.formState.errors.masterPassword?.message
+                    : undefined
+                }
+              />
+            )}
           />
-          <Input
-            label="Confirm Master Password"
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Re-enter Master Password"
-            secureTextEntry
+          <Controller
+            control={setupForm.control}
+            name="confirmPassword"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="Confirm Master Password"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Re-enter Master Password"
+                secureTextEntry
+                error={
+                  setupForm.formState.touchedFields.confirmPassword ||
+                  setupForm.formState.isSubmitted
+                    ? setupForm.formState.errors.confirmPassword?.message
+                    : undefined
+                }
+              />
+            )}
           />
           <Button
             label={loading ? "Generating Keys..." : "Create Vault Keys"}
-            disabled={loading}
+            disabled={!setupForm.formState.isValid || loading}
             onPress={() => void handleSetup()}
           />
         </Card>
@@ -184,17 +210,30 @@ export function VaultSecurityScreen() {
               <Text variant="subtitle">Vault Locked</Text>
               <Badge label="Locked" />
             </View>
-            <Input
-              label="Vault Master Password"
-              value={masterPassword}
-              onChangeText={setMasterPassword}
-              placeholder="Enter Master Password"
-              secureTextEntry
-              onSubmitEditing={() => void handleUnlock()}
+            <Controller
+              control={unlockForm.control}
+              name="masterPassword"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Input
+                  label="Vault Master Password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Enter Master Password"
+                  secureTextEntry
+                  onSubmitEditing={() => void handleUnlock()}
+                  error={
+                    unlockForm.formState.touchedFields.masterPassword ||
+                    unlockForm.formState.isSubmitted
+                      ? unlockForm.formState.errors.masterPassword?.message
+                      : undefined
+                  }
+                />
+              )}
             />
             <Button
               label={loading ? "Unlocking..." : "Unlock Vault"}
-              disabled={loading}
+              disabled={!unlockForm.formState.isValid || loading}
               onPress={() => void handleUnlock()}
             />
             {biometricVaultEnabled ? (
@@ -216,23 +255,68 @@ export function VaultSecurityScreen() {
           {showRecovery ? (
             <Card>
               <Text variant="subtitle">Recover with 24-Word Key</Text>
-              <Input
-                label="24-Word Vault Recovery Key"
-                value={recoveryInput}
-                onChangeText={setRecoveryInput}
-                placeholder="Enter 24 words separated by spaces"
-                multiline
+              <Controller
+                control={recoverForm.control}
+                name="recoveryKey"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="24-Word Vault Recovery Key"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Enter 24 words separated by spaces"
+                    multiline
+                    error={
+                      recoverForm.formState.touchedFields.recoveryKey ||
+                      recoverForm.formState.isSubmitted
+                        ? recoverForm.formState.errors.recoveryKey?.message
+                        : undefined
+                    }
+                  />
+                )}
               />
-              <Input
-                label="New Vault Master Password"
-                value={newPassword}
-                onChangeText={setNewPassword}
-                placeholder="At least 8 characters"
-                secureTextEntry
+              <Controller
+                control={recoverForm.control}
+                name="newPassword"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <PasswordStrengthInput
+                    label="New Vault Master Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="At least 8 characters"
+                    error={
+                      recoverForm.formState.touchedFields.newPassword ||
+                      recoverForm.formState.isSubmitted
+                        ? recoverForm.formState.errors.newPassword?.message
+                        : undefined
+                    }
+                  />
+                )}
+              />
+              <Controller
+                control={recoverForm.control}
+                name="confirmNewPassword"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Confirm New Master Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Re-enter new Master Password"
+                    secureTextEntry
+                    error={
+                      recoverForm.formState.touchedFields.confirmNewPassword ||
+                      recoverForm.formState.isSubmitted
+                        ? recoverForm.formState.errors.confirmNewPassword?.message
+                        : undefined
+                    }
+                  />
+                )}
               />
               <Button
                 label={loading ? "Recovering..." : "Recover & Set New Password"}
-                disabled={loading}
+                disabled={!recoverForm.formState.isValid || loading}
                 onPress={() => void handleRecover()}
               />
             </Card>
@@ -263,23 +347,68 @@ export function VaultSecurityScreen() {
 
           <SectionLabel label="Change Master Password" />
           <Card>
-            <Input
-              label="Current Master Password"
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              placeholder="Current Master Password"
-              secureTextEntry
+            <Controller
+              control={changeForm.control}
+              name="currentPassword"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Input
+                  label="Current Master Password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Current Master Password"
+                  secureTextEntry
+                  error={
+                    changeForm.formState.touchedFields.currentPassword ||
+                    changeForm.formState.isSubmitted
+                      ? changeForm.formState.errors.currentPassword?.message
+                      : undefined
+                  }
+                />
+              )}
             />
-            <Input
-              label="New Master Password"
-              value={newPassword}
-              onChangeText={setNewPassword}
-              placeholder="New Master Password (8+ chars)"
-              secureTextEntry
+            <Controller
+              control={changeForm.control}
+              name="newPassword"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <PasswordStrengthInput
+                  label="New Master Password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="New Master Password (8+ chars)"
+                  error={
+                    changeForm.formState.touchedFields.newPassword ||
+                    changeForm.formState.isSubmitted
+                      ? changeForm.formState.errors.newPassword?.message
+                      : undefined
+                  }
+                />
+              )}
+            />
+            <Controller
+              control={changeForm.control}
+              name="confirmNewPassword"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Input
+                  label="Confirm New Master Password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Re-enter new Master Password"
+                  secureTextEntry
+                  error={
+                    changeForm.formState.touchedFields.confirmNewPassword ||
+                    changeForm.formState.isSubmitted
+                      ? changeForm.formState.errors.confirmNewPassword?.message
+                      : undefined
+                  }
+                />
+              )}
             />
             <Button
               label={loading ? "Updating..." : "Update Master Password"}
-              disabled={loading}
+              disabled={!changeForm.formState.isValid || loading}
               onPress={() => void handleChangeMaster()}
             />
           </Card>
