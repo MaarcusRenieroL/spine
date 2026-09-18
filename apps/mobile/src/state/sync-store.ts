@@ -1,5 +1,5 @@
 import { SpineApiClient } from "@spine/api-client";
-import { SyncEngine } from "@spine/core";
+import { type SyncConflictResolution, type SyncConflictRow, SyncEngine } from "@spine/core";
 import { create } from "zustand";
 import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { clearTokens, saveTokens } from "../lib/secure-storage";
@@ -23,9 +23,13 @@ interface SyncState {
   pendingCount: number;
   conflictCount: number;
   deadLetterCount: number;
+  conflicts: SyncConflictRow[];
+  conflictsLoading: boolean;
   lastSyncedAtMs: number | null;
   lastError: string | null;
   hydrateSyncStatus: () => Promise<void>;
+  loadConflicts: () => Promise<void>;
+  resolveConflict: (conflictId: string, strategy: SyncConflictResolution) => Promise<boolean>;
   syncNow: () => Promise<boolean>;
   resetSyncState: () => void;
 }
@@ -35,6 +39,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   pendingCount: 0,
   conflictCount: 0,
   deadLetterCount: 0,
+  conflicts: [],
+  conflictsLoading: false,
   lastSyncedAtMs: null,
   lastError: null,
 
@@ -61,6 +67,56 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       });
     } catch {
       // Non-fatal during startup
+    }
+  },
+
+  loadConflicts: async () => {
+    const scopeId = getLocalDbScopeId();
+    const authEpoch = getAuthSessionEpoch();
+    set({ conflictsLoading: true });
+    try {
+      const db = await getLocalDb();
+      const [conflicts, conflictCount] = await Promise.all([
+        db.listSyncConflicts({ limit: 100 }),
+        db.countSyncConflicts(),
+      ]);
+      if (getLocalDbScopeId() !== scopeId || getAuthSessionEpoch() !== authEpoch) return;
+      set({ conflicts, conflictCount, conflictsLoading: false });
+    } catch (err) {
+      if (getLocalDbScopeId() !== scopeId || getAuthSessionEpoch() !== authEpoch) return;
+      set({
+        conflictsLoading: false,
+        lastError: err instanceof Error ? err.message : "Failed to load sync conflicts",
+      });
+    }
+  },
+
+  resolveConflict: async (conflictId, strategy) => {
+    const scopeId = getLocalDbScopeId();
+    const authEpoch = getAuthSessionEpoch();
+    try {
+      const db = await getLocalDb();
+      const resolved = await db.resolveSyncConflictWithStrategy(conflictId, strategy);
+      if (getLocalDbScopeId() !== scopeId || getAuthSessionEpoch() !== authEpoch) return false;
+      if (!resolved) {
+        set({ lastError: "This conflict was already resolved." });
+        return false;
+      }
+      const [conflicts, conflictCount] = await Promise.all([
+        db.listSyncConflicts({ limit: 100 }),
+        db.countSyncConflicts(),
+      ]);
+      if (getLocalDbScopeId() !== scopeId || getAuthSessionEpoch() !== authEpoch) return false;
+      set({ conflicts, conflictCount, lastError: null });
+      for (const hook of postSyncHooks) {
+        void Promise.resolve(hook()).catch(() => {});
+      }
+      void get().syncNow();
+      return true;
+    } catch (err) {
+      if (getLocalDbScopeId() !== scopeId || getAuthSessionEpoch() !== authEpoch) return false;
+      set({ lastError: err instanceof Error ? err.message : "Failed to resolve sync conflict" });
+      return false;
     }
   },
 
@@ -152,6 +208,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       pendingCount: 0,
       conflictCount: 0,
       deadLetterCount: 0,
+      conflicts: [],
+      conflictsLoading: false,
       lastSyncedAtMs: null,
       lastError: null,
     });

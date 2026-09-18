@@ -21,7 +21,13 @@ function formatTodayDate(date: Date): string {
   });
 }
 
-export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
+export function TodayView({
+  onOpenInbox,
+  onOpenConflicts,
+}: {
+  onOpenInbox: () => void;
+  onOpenConflicts: () => void;
+}) {
   const { displayName } = useAuthStore();
   const { counts, saving, captureItem } = useInboxStore();
   const {
@@ -107,8 +113,10 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
             {conflictCount > 0 ? (
               <ListRow
                 label="Unresolved conflicts"
-                subtitle="Fields kept on the server; review when convenient"
+                subtitle="Review local and server versions"
                 value={`${conflictCount}`}
+                chevron
+                onPress={onOpenConflicts}
                 isLast={deadLetterCount === 0}
               />
             ) : null}

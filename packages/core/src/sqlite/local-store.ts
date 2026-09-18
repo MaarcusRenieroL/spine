@@ -51,6 +51,8 @@ export interface SyncConflictRow {
   resolution: string | null;
 }
 
+export type SyncConflictResolution = "keep-local" | "keep-server" | "merge";
+
 function sanitizeFtsQuery(raw: string): string {
   const tokens = raw
     .trim()
@@ -545,6 +547,67 @@ export class LocalDatabase {
       "UPDATE sync_conflicts SET resolved_at_ms = ?, resolution = ? WHERE id = ?",
       [nowMs, resolution, conflictId],
     );
+  }
+
+  async getSyncConflict(conflictId: string): Promise<SyncConflictRow | null> {
+    return this.executor.get<SyncConflictRow>("SELECT * FROM sync_conflicts WHERE id = ?", [
+      conflictId,
+    ]);
+  }
+
+  /**
+   * Applies a user-selected resolution to a recorded sync conflict.
+   *
+   * The server version is already present locally when an entity conflict is
+   * recorded. "keep-server" therefore only marks the conflict resolved, while
+   * "keep-local" and "merge" re-enqueue the local value as a fresh UPSERT with
+   * the conflict's server revision as its base. For encrypted Vault payloads
+   * the payload is opaque ciphertext, so "merge" prefers local fields and is
+   * only meaningfully different for plaintext entities.
+   */
+  async resolveSyncConflictWithStrategy(
+    conflictId: string,
+    strategy: SyncConflictResolution,
+    nowMs: number = Date.now(),
+  ): Promise<boolean> {
+    const conflict = await this.getSyncConflict(conflictId);
+    if (!conflict || conflict.resolved_at_ms !== null) return false;
+
+    if (strategy !== "keep-server") {
+      let localValue: unknown = null;
+      if (conflict.local_value_json) {
+        try {
+          localValue = JSON.parse(conflict.local_value_json) as unknown;
+        } catch {
+          localValue = null;
+        }
+      }
+
+      const current = await this.getEntity(conflict.entity_type, conflict.entity_id);
+      let nextPayload: Record<string, unknown> | null = null;
+
+      if (conflict.field_name === "*") {
+        if (localValue && typeof localValue === "object" && !Array.isArray(localValue)) {
+          const localPayload = localValue as Record<string, unknown>;
+          nextPayload =
+            strategy === "merge" && current
+              ? { ...current.payload, ...localPayload }
+              : localPayload;
+        }
+      } else if (current) {
+        nextPayload = { ...current.payload, [conflict.field_name]: localValue };
+      }
+
+      if (nextPayload) {
+        await this.upsertEntity(conflict.entity_type, nextPayload, {
+          id: conflict.entity_id,
+          nowMs,
+        });
+      }
+    }
+
+    await this.resolveSyncConflict(conflictId, strategy, nowMs);
+    return true;
   }
 
   async reconcilePushResults(
