@@ -27,6 +27,7 @@ const AUTHENTICATED_PREFIXES = [
   "/modules",
   "/setup/modules",
   "/sync-conflicts",
+  "/emergency-kit",
 ];
 
 export interface AuthRoutingState {
