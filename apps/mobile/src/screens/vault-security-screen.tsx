@@ -46,25 +46,25 @@ export function VaultSecurityScreen() {
   const setupForm = useForm<VaultSetupValues>({
     resolver: zodResolver(vaultSetupSchema),
     defaultValues: { masterPassword: "", confirmPassword: "" },
-    mode: "onChange",
+    mode: "onTouched",
   });
 
   const unlockForm = useForm<VaultUnlockValues>({
     resolver: zodResolver(vaultUnlockSchema),
     defaultValues: { masterPassword: "" },
-    mode: "onChange",
+    mode: "onTouched",
   });
 
   const changeForm = useForm<VaultChangeMasterValues>({
     resolver: zodResolver(vaultChangeMasterSchema),
     defaultValues: { currentPassword: "", newPassword: "", confirmNewPassword: "" },
-    mode: "onChange",
+    mode: "onTouched",
   });
 
   const recoverForm = useForm<VaultRecoverValues>({
     resolver: zodResolver(vaultRecoverSchema),
     defaultValues: { recoveryKey: "", newPassword: "", confirmNewPassword: "" },
-    mode: "onChange",
+    mode: "onTouched",
   });
 
   useEffect(() => {
