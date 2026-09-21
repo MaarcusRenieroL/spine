@@ -1,5 +1,10 @@
 import { type AlertSortDirection, type AlertSortField, BlockingAlertService } from "@spine/core";
-import type { BlockingAlertRecord, BlockingAlertSeverity, BlockingAlertStatus } from "@spine/types";
+import type {
+  BlockingAlertRecord,
+  BlockingAlertSeverity,
+  BlockingAlertStatus,
+  SyncEntityType,
+} from "@spine/types";
 import { create } from "zustand";
 import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { toggleFacetValue } from "../lib/table-filter";
@@ -34,6 +39,8 @@ interface AlertState extends AlertAccountState {
     message: string;
     severity?: BlockingAlertSeverity;
     required_action_type: string;
+    required_entity_type?: SyncEntityType | null;
+    required_entity_id?: string | null;
     max_snoozes?: number;
   }) => Promise<BlockingAlertRecord | null>;
   snoozeAlert: (id: string, durationMins?: number) => Promise<boolean>;

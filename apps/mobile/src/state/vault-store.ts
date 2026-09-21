@@ -23,6 +23,7 @@ import {
   loadAuditSchedule,
   saveAuditSchedule,
 } from "../lib/vault-audit-schedule";
+import { useAlertStore } from "./alert-store";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
 import {
   type VaultOperationContext,
@@ -200,6 +201,33 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
       const healthReport = analyzeVaultHealth(allItems, nowMs, breachCounts);
       set({ items: filtered, healthReport, loading: false });
+
+      // Fire blocking alerts for critical breach findings that don't already have one
+      const criticalBreachFindings = healthReport.findings.filter(
+        (f) => f.kind === "breached_password" && f.severity === "critical",
+      );
+      if (criticalBreachFindings.length > 0) {
+        for (const finding of criticalBreachFindings) {
+          const alertState = useAlertStore.getState();
+          const hasExisting = alertState.alerts?.some(
+            (a) =>
+              a.required_entity_type === "vault_item" &&
+              a.required_entity_id === finding.item_id &&
+              ["ACTIVE", "SNOOZED"].includes(a.status),
+          );
+          if (!hasExisting) {
+            void alertState.createAlert({
+              title: "Breached Password Detected",
+              message: finding.message,
+              severity: "HARD_BLOCK",
+              required_action_type: "rotate_vault_password",
+              required_entity_type: "vault_item" as const,
+              required_entity_id: finding.item_id,
+              max_snoozes: 2,
+            });
+          }
+        }
+      }
     } catch (err) {
       if (!isVaultStillUnlocked(context)) return;
       set({
