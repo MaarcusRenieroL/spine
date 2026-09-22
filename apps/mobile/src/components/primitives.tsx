@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Platform,
@@ -197,23 +198,26 @@ export function Button({
   onPress,
   variant = "primary",
   disabled = false,
+  loading = false,
   compact = false,
 }: {
   label: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "ghost";
   disabled?: boolean;
+  loading?: boolean;
   compact?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
+  const isDisabled = disabled || loading;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
       <Pressable
         onPress={onPress}
-        disabled={disabled}
+        disabled={isDisabled}
         onPressIn={() => {
-          if (disabled) return;
+          if (isDisabled) return;
           Animated.spring(scale, {
             toValue: 0.97,
             tension: 220,
@@ -235,10 +239,14 @@ export function Button({
           variant === "primary" && styles.btnPrimary,
           variant === "secondary" && styles.btnSecondary,
           variant === "ghost" && styles.btnGhost,
-          pressed && !disabled && styles.btnPressed,
-          disabled && styles.btnDisabled,
+          pressed && !isDisabled && styles.btnPressed,
+          loading && styles.btnLoading,
+          !loading && disabled && styles.btnDisabled,
         ]}
       >
+        {loading ? (
+          <ActivityIndicator size="small" color={variant === "primary" ? BW.invertedFg : BW.fg} />
+        ) : null}
         <Text
           style={[
             styles.btnText,
@@ -516,6 +524,8 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     paddingHorizontal: 18,
+    flexDirection: "row",
+    gap: 8,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -539,6 +549,7 @@ const styles = StyleSheet.create({
     height: 40,
   },
   btnPressed: { opacity: 0.72 },
+  btnLoading: { opacity: 0.75 },
   btnDisabled: { opacity: 0.35 },
   btnText: { fontSize: 15, fontWeight: "600" },
   btnTextCompact: { fontSize: 13 },
