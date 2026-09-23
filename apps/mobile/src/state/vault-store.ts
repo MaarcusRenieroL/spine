@@ -28,6 +28,7 @@ import { registerPostSyncHook, useSyncStore } from "./sync-store";
 import {
   type VaultOperationContext,
   captureVaultOperationContext,
+  incrementVaultLoadGeneration,
   isVaultOperationContextCurrent,
   useVaultKeyStore,
 } from "./vault-key-store";
@@ -131,6 +132,12 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       saving: false,
       error: null,
       auditSchedule: DEFAULT_AUDIT_SCHEDULE,
+      searchQuery: "",
+      typeFilters: [],
+      vaultFilter: null,
+      favoritesOnly: false,
+      sortBy: "updated_at_ms",
+      sortDir: "desc",
     }),
 
   loadItems: async () => {
@@ -140,6 +147,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       return;
     }
 
+    // Increment load generation to invalidate any in-flight loads from previous generations
+    incrementVaultLoadGeneration();
     const context = captureVaultOperationContext();
     set({ loading: true, error: null });
     let dek: Uint8Array | null = null;
@@ -182,6 +191,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           const fetcher = createHibpRangeFetcher();
           try {
             const counts = await checkPasswordBreaches(passwords, fetcher);
+            // Check load generation again after network request
+            if (!isVaultStillUnlocked(context)) return;
             for (const [password, count] of counts) {
               breachCounts.set(password, count);
             }
@@ -190,6 +201,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
             // last successful check. The due flag will be retried later.
           }
         }
+        // Check load generation after breach check before updating state
+        if (!isVaultStillUnlocked(context)) return;
         const updatedSchedule: typeof auditSchedule = { ...auditSchedule };
         if (localAuditDue) updatedSchedule.lastLocalAuditAtMs = nowMs;
         if (breachCheckDue) updatedSchedule.lastBreachCheckAtMs = nowMs;
@@ -199,6 +212,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         }
       }
 
+      // Final check before publishing results
+      if (!isVaultStillUnlocked(context)) return;
       const healthReport = analyzeVaultHealth(allItems, nowMs, breachCounts);
       set({ items: filtered, healthReport, loading: false });
 
