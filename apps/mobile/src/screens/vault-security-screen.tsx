@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primitives";
 import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
@@ -26,6 +26,7 @@ export function VaultSecurityScreen() {
     unlocked,
     biometricVaultEnabled,
     pendingRecoveryWords,
+    fetching,
     loading,
     error,
     clearError,
@@ -42,6 +43,9 @@ export function VaultSecurityScreen() {
 
   const [showRecovery, setShowRecovery] = useState(false);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [activeAction, setActiveAction] = useState<
+    "setup" | "unlock" | "biometric" | "recover" | "change" | null
+  >(null);
 
   const setupForm = useForm<VaultSetupValues>({
     resolver: zodResolver(vaultSetupSchema),
@@ -73,34 +77,64 @@ export function VaultSecurityScreen() {
 
   const handleSetup = setupForm.handleSubmit(async (vals) => {
     clearError();
-    const ok = await setupVaultMasterPassword(vals.masterPassword);
-    if (ok) {
-      setupForm.reset();
+    setActiveAction("setup");
+    try {
+      const ok = await setupVaultMasterPassword(vals.masterPassword);
+      if (ok) {
+        setupForm.reset();
+      }
+    } finally {
+      setActiveAction(null);
     }
   });
 
   const handleUnlock = unlockForm.handleSubmit(async (vals) => {
     clearError();
-    const ok = await unlockWithMasterPassword(vals.masterPassword);
-    if (ok) {
-      unlockForm.reset();
+    setActiveAction("unlock");
+    try {
+      const ok = await unlockWithMasterPassword(vals.masterPassword);
+      if (ok) {
+        unlockForm.reset();
+      }
+    } finally {
+      setActiveAction(null);
     }
   });
 
+  const handleBiometricUnlock = async () => {
+    clearError();
+    setActiveAction("biometric");
+    try {
+      await unlockWithBiometrics();
+    } finally {
+      setActiveAction(null);
+    }
+  };
+
   const handleChangeMaster = changeForm.handleSubmit(async (vals) => {
     clearError();
-    const ok = await changeMasterPassword(vals.currentPassword, vals.newPassword);
-    if (ok) {
-      changeForm.reset();
+    setActiveAction("change");
+    try {
+      const ok = await changeMasterPassword(vals.currentPassword, vals.newPassword);
+      if (ok) {
+        changeForm.reset();
+      }
+    } finally {
+      setActiveAction(null);
     }
   });
 
   const handleRecover = recoverForm.handleSubmit(async (vals) => {
     clearError();
-    const ok = await recoverWithRecoveryKey(vals.recoveryKey, vals.newPassword);
-    if (ok) {
-      recoverForm.reset();
-      setShowRecovery(false);
+    setActiveAction("recover");
+    try {
+      const ok = await recoverWithRecoveryKey(vals.recoveryKey, vals.newPassword);
+      if (ok) {
+        recoverForm.reset();
+        setShowRecovery(false);
+      }
+    } finally {
+      setActiveAction(null);
     }
   });
 
@@ -151,6 +185,13 @@ export function VaultSecurityScreen() {
           />
           <Button label="I Saved My Recovery Key" onPress={acknowledgeRecoveryKey} />
         </Card>
+      ) : fetching && !configured ? (
+        <Card>
+          <View style={styles.loadingState}>
+            <ActivityIndicator size="small" color={BW.fg} />
+            <Text variant="muted">Loading vault security...</Text>
+          </View>
+        </Card>
       ) : !configured ? (
         <Card>
           <Text variant="subtitle">Set Vault Master Password</Text>
@@ -198,7 +239,8 @@ export function VaultSecurityScreen() {
             )}
           />
           <Button
-            label={loading ? "Generating Keys..." : "Create Vault Keys"}
+            label={activeAction === "setup" ? "Generating Keys..." : "Create Vault Keys"}
+            loading={activeAction === "setup"}
             disabled={!setupForm.formState.isValid || loading}
             onPress={() => void handleSetup()}
           />
@@ -232,16 +274,18 @@ export function VaultSecurityScreen() {
               )}
             />
             <Button
-              label={loading ? "Unlocking..." : "Unlock Vault"}
+              label={activeAction === "unlock" ? "Unlocking..." : "Unlock Vault"}
+              loading={activeAction === "unlock"}
               disabled={!unlockForm.formState.isValid || loading}
               onPress={() => void handleUnlock()}
             />
             {biometricVaultEnabled ? (
               <Button
-                label="Unlock with Biometrics"
+                label={activeAction === "biometric" ? "Verifying..." : "Unlock with Biometrics"}
                 variant="outline"
+                loading={activeAction === "biometric"}
                 disabled={loading}
-                onPress={() => void unlockWithBiometrics()}
+                onPress={() => void handleBiometricUnlock()}
               />
             ) : null}
           </Card>
@@ -315,7 +359,8 @@ export function VaultSecurityScreen() {
                 )}
               />
               <Button
-                label={loading ? "Recovering..." : "Recover & Set New Password"}
+                label={activeAction === "recover" ? "Recovering..." : "Recover & Set New Password"}
+                loading={activeAction === "recover"}
                 disabled={!recoverForm.formState.isValid || loading}
                 onPress={() => void handleRecover()}
               />
@@ -407,7 +452,8 @@ export function VaultSecurityScreen() {
               )}
             />
             <Button
-              label={loading ? "Updating..." : "Update Master Password"}
+              label={activeAction === "change" ? "Updating..." : "Update Master Password"}
+              loading={activeAction === "change"}
               disabled={!changeForm.formState.isValid || loading}
               onPress={() => void handleChangeMaster()}
             />
@@ -423,6 +469,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  loadingState: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 20,
   },
   errorBanner: {
     borderWidth: 1,
