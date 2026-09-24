@@ -20,7 +20,7 @@ export function BiometricLockScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Unlocking..." : "Unlock with Face ID"}
-            disabled={loading}
+            loading={loading}
             onPress={() => void unlockBiometric()}
           />
           <Button label="Sign Out" variant="ghost" onPress={() => void signOut()} />

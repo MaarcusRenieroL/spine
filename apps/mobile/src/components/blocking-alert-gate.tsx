@@ -17,6 +17,7 @@ export function BlockingAlertGate() {
   const [showOverride, setShowOverride] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [reason, setReason] = useState("");
+  const [activeAction, setActiveAction] = useState<"complete" | "snooze" | "override" | null>(null);
 
   const isAuthenticated = Boolean(user) && route !== "biometric_lock";
   const visible = Boolean(activeHardBlock && isAuthenticated);
@@ -27,13 +28,41 @@ export function BlockingAlertGate() {
 
   const snoozesRemaining = Math.max(0, activeHardBlock.max_snoozes - activeHardBlock.snooze_count);
 
+  async function handleComplete() {
+    if (!activeHardBlock) return;
+    clearError();
+    setActiveAction("complete");
+    try {
+      await completeAlert(activeHardBlock.id);
+    } finally {
+      setActiveAction(null);
+    }
+  }
+
+  async function handleSnooze() {
+    if (!activeHardBlock) return;
+    clearError();
+    setActiveAction("snooze");
+    try {
+      await snoozeAlert(activeHardBlock.id, 10);
+    } finally {
+      setActiveAction(null);
+    }
+  }
+
   async function handleOverride() {
     if (!activeHardBlock) return;
-    const ok = await overrideAlert(activeHardBlock.id, phrase, reason);
-    if (ok) {
-      setPhrase("");
-      setReason("");
-      setShowOverride(false);
+    clearError();
+    setActiveAction("override");
+    try {
+      const ok = await overrideAlert(activeHardBlock.id, phrase, reason);
+      if (ok) {
+        setPhrase("");
+        setReason("");
+        setShowOverride(false);
+      }
+    } finally {
+      setActiveAction(null);
     }
   }
 
@@ -69,25 +98,23 @@ export function BlockingAlertGate() {
 
           <View style={styles.actions}>
             <Button
-              label={saving ? "Completing..." : "Complete Action"}
+              label={activeAction === "complete" ? "Completing..." : "Complete Action"}
+              loading={activeAction === "complete"}
               disabled={saving}
-              onPress={() => {
-                clearError();
-                void completeAlert(activeHardBlock.id);
-              }}
+              onPress={() => void handleComplete()}
             />
             <Button
               label={
-                snoozesRemaining > 0
-                  ? `Snooze 10m (${snoozesRemaining} left)`
-                  : "Snooze Limit Reached"
+                activeAction === "snooze"
+                  ? "Snoozing..."
+                  : snoozesRemaining > 0
+                    ? `Snooze 10m (${snoozesRemaining} left)`
+                    : "Snooze Limit Reached"
               }
               variant="outline"
+              loading={activeAction === "snooze"}
               disabled={saving || snoozesRemaining <= 0}
-              onPress={() => {
-                clearError();
-                void snoozeAlert(activeHardBlock.id, 10);
-              }}
+              onPress={() => void handleSnooze()}
             />
             <Button
               label={showOverride ? "Hide Emergency Override" : "Emergency Override"}
@@ -120,8 +147,9 @@ export function BlockingAlertGate() {
                 multiline
               />
               <Button
-                label={saving ? "Overriding..." : "Confirm Emergency Override"}
+                label={activeAction === "override" ? "Overriding..." : "Confirm Emergency Override"}
                 variant="outline"
+                loading={activeAction === "override"}
                 disabled={saving}
                 onPress={() => void handleOverride()}
               />

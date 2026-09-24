@@ -38,7 +38,8 @@ export function TwoFactorSetupScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Verifying..." : "Verify & Continue"}
-            disabled={!isValid || loading}
+            loading={loading}
+            disabled={!isValid}
             onPress={handleSubmit((vals) => void completeTwoFactorSetup(vals.code))}
           />
           <Button label="Skip for now" variant="ghost" onPress={skipTwoFactorSetup} />

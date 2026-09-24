@@ -1,7 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  Text as RNText,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ListGroup,
@@ -221,7 +228,8 @@ export function SettingsScreen() {
               />
               <Button
                 label={loading ? "Saving..." : "Save"}
-                disabled={!draftName.trim() || loading}
+                loading={loading}
+                disabled={!draftName.trim()}
                 onPress={() => void handleSaveName()}
               />
             </Card>
@@ -288,10 +296,12 @@ export function SettingsScreen() {
                 })}
                 style={({ pressed }) => [
                   styles.deleteConfirmBtn,
-                  (!isDeleteValid || loading) && { opacity: 0.45 },
+                  loading && { opacity: 0.75 },
+                  !loading && !isDeleteValid && { opacity: 0.45 },
                   pressed && styles.deleteBtnPressed,
                 ]}
               >
+                {loading ? <ActivityIndicator size="small" color={BW.invertedFg} /> : null}
                 <RNText style={styles.deleteConfirmText}>
                   {loading ? "Deleting..." : "Delete Permanently"}
                 </RNText>
@@ -329,6 +339,8 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     backgroundColor: BW.danger,
+    flexDirection: "row",
+    gap: 8,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -60,7 +60,8 @@ export function ResetPasswordScreen() {
       footer={
         <Button
           label={loading ? "Updating..." : "Update Password"}
-          disabled={!isValid || loading}
+          loading={loading}
+          disabled={!isValid}
           onPress={handleSubmit(async (vals) => {
             const ok = await completePasswordReset(vals.newPassword);
             if (ok) setCompleted(true);

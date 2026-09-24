@@ -84,7 +84,7 @@ export function WelcomeScreen() {
               label={loading ? "Checking..." : serverReachable ? "Connected" : "Verify Connection"}
               variant="secondary"
               compact
-              disabled={loading}
+              loading={loading}
               onPress={() => void checkConnection()}
             />
           </Card>

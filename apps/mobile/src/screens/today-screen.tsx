@@ -89,7 +89,7 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
         />
         <Button
           label={saving ? "Capturing..." : "+ Capture"}
-          disabled={saving}
+          loading={saving}
           onPress={() => void handleQuickCapture()}
         />
       </Card>

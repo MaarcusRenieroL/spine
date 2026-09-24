@@ -125,7 +125,7 @@ export function InboxView() {
         />
         <Button
           label={saving ? "Saving..." : "Capture"}
-          disabled={saving}
+          loading={saving}
           onPress={() => void handleCapture()}
         />
       </Card>

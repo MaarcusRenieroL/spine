@@ -30,7 +30,8 @@ export function SignInScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Signing In..." : "Sign In"}
-            disabled={!isValid || loading}
+            loading={loading}
+            disabled={!isValid}
             onPress={handleSubmit((vals) => void signIn(vals.email, vals.password))}
           />
           <Button

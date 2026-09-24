@@ -29,7 +29,8 @@ export function TwoFactorScreen() {
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify"}
-          disabled={!isValid || loading}
+          loading={loading}
+          disabled={!isValid}
           onPress={handleSubmit((vals) => void verifyTwoFactor(mode, vals.code))}
         />
       }
