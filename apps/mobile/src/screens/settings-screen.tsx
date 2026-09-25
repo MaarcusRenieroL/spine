@@ -188,6 +188,11 @@ export function SettingsScreen() {
         />
         <ListRow label="Change Password" chevron onPress={() => setRoute("change_password")} />
         <ListRow
+          label="Change Master Password"
+          chevron
+          onPress={() => setRoute("change_master_password")}
+        />
+        <ListRow
           label="Active Sessions"
           chevron
           isLast

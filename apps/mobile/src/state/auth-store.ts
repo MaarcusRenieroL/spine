@@ -28,6 +28,7 @@ export type AuthRoute =
   | "two_factor_settings"
   | "biometric_lock"
   | "change_password"
+  | "change_master_password"
   | "sessions_settings"
   | "vault_security"
   | "automations";
