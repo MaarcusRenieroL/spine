@@ -12,6 +12,19 @@
     "android": {
       "package": "com.spine.app"
     },
-    "plugins": ["expo-secure-store"]
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Allow Spine to unlock your vault with Face ID."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Spine to unlock with Face ID."
+        }
+      ]
+    ]
   }
 }
