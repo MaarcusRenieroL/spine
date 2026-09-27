@@ -40,3 +40,4 @@ export * from "./backbone.js";
 export * from "./sync.js";
 export * from "./vault.js";
 export * from "./vault-keys.js";
+export * from "./finance.js";
