@@ -1,9 +1,10 @@
+import { useLocalSearchParams } from "expo-router";
 import { MODULE_CATALOG } from "../../src/lib/modules";
 import { FinanceScreen } from "../../src/screens/finance/finance-screen";
 import { UpcomingModuleScreen } from "../../src/screens/upcoming-module-screen";
 
-export default function ModuleRoute({ params }: { params: { moduleId: string } }) {
-  const moduleId = params.moduleId;
+export default function ModuleRoute() {
+  const { moduleId } = useLocalSearchParams<{ moduleId: string }>();
   const mod = MODULE_CATALOG[moduleId];
 
   if (!mod) {
