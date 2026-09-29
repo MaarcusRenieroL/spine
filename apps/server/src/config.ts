@@ -1,4 +1,5 @@
 import {
+  ARGON2ID_BACKUP_CODE_PARAMS,
   ARGON2ID_DEV_PARAMS,
   ARGON2ID_PROD_PARAMS,
   type Argon2idParams,
@@ -16,8 +17,15 @@ export interface ServerConfig {
   accessTokenTtlSecs: number;
   refreshTokenTtlSecs: number;
   argon2Params: Argon2idParams;
+  backupCodeParams: Argon2idParams;
   rateLimitEnabled: boolean;
   rateLimitMax?: number;
+  /** Explicit allow-list for browser origins. Empty means no CORS headers. */
+  corsOrigins: string[];
+  /** Trust X-Forwarded-For / X-Real-IP from a reverse proxy. */
+  trustProxy: boolean;
+  /** Maximum accepted request body size in bytes. */
+  bodyLimitBytes: number;
 }
 
 function deriveMasterKeyBytes(raw: string): Uint8Array {
@@ -44,6 +52,20 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
   if (isProd && rawMasterKey.startsWith("dev_")) {
     throw new Error("SPINE_SERVER_MASTER_KEY must be set in production");
   }
+  if (isProd && passwordPepper.startsWith("dev_")) {
+    throw new Error("SPINE_PASSWORD_PEPPER must be set in production");
+  }
+  if (isProd && jwtSecret.length < 32) {
+    throw new Error("SPINE_JWT_SECRET must be at least 32 characters in production");
+  }
+
+  const corsOrigins = (
+    overrides.corsOrigins ??
+    (process.env.SPINE_CORS_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  ).filter((origin) => origin !== "*");
 
   return {
     port: overrides.port ?? Number(process.env.PORT ?? 3000),
@@ -59,7 +81,11 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     accessTokenTtlSecs: overrides.accessTokenTtlSecs ?? 15 * 60,
     refreshTokenTtlSecs: overrides.refreshTokenTtlSecs ?? 30 * 24 * 60 * 60,
     argon2Params: overrides.argon2Params ?? (isProd ? ARGON2ID_PROD_PARAMS : ARGON2ID_DEV_PARAMS),
+    backupCodeParams: overrides.backupCodeParams ?? ARGON2ID_BACKUP_CODE_PARAMS,
     rateLimitEnabled: overrides.rateLimitEnabled ?? true,
     rateLimitMax: overrides.rateLimitMax,
+    corsOrigins,
+    trustProxy: overrides.trustProxy ?? process.env.SPINE_TRUST_PROXY === "1",
+    bodyLimitBytes: overrides.bodyLimitBytes ?? 1024 * 1024,
   };
 }

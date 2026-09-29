@@ -1,16 +1,53 @@
-import type { MiddlewareHandler } from "hono";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import type { Context, MiddlewareHandler } from "hono";
 
 export interface RateLimiterOptions {
   windowMs: number;
   max: number;
   enabled?: boolean;
+  /**
+   * Trust X-Forwarded-For / X-Real-IP. Enable only when the server sits behind
+   * a reverse proxy that strips client-supplied forwarding headers.
+   */
+  trustProxy?: boolean;
+}
+
+/** Hard cap on tracked buckets; prevents unbounded growth under IP spoofing. */
+const MAX_BUCKETS = 10_000;
+
+function resolveClientIp(c: Context, trustProxy: boolean): string {
+  if (trustProxy) {
+    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) return forwarded;
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
+  try {
+    const info = getConnInfo(c);
+    const address = info?.remote?.address;
+    if (address) return address;
+  } catch {
+    // Not running under @hono/node-server (e.g. app.request in tests).
+  }
+  return "local";
+}
+
+function pruneExpired(buckets: Map<string, number[]>, cutoff: number): void {
+  for (const [key, timestamps] of buckets) {
+    const recent = timestamps.filter((ts) => ts > cutoff);
+    if (recent.length === 0) {
+      buckets.delete(key);
+    } else {
+      buckets.set(key, recent);
+    }
+  }
 }
 
 /**
  * In-memory sliding-window rate limiter keyed by client IP and request path.
  */
 export function createRateLimiter(options: RateLimiterOptions): MiddlewareHandler {
-  const { windowMs, max, enabled = true } = options;
+  const { windowMs, max, enabled = true, trustProxy = false } = options;
   const buckets = new Map<string, number[]>();
 
   return async (c, next) => {
@@ -19,12 +56,14 @@ export function createRateLimiter(options: RateLimiterOptions): MiddlewareHandle
       return;
     }
 
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    const realIp = c.req.header("x-real-ip")?.trim();
-    const ip = forwarded || realIp || "local";
+    const ip = resolveClientIp(c, trustProxy);
     const key = `${ip}:${c.req.path}`;
     const now = Date.now();
     const cutoff = now - windowMs;
+
+    if (buckets.size >= MAX_BUCKETS) {
+      pruneExpired(buckets, cutoff);
+    }
 
     const recent = (buckets.get(key) ?? []).filter((ts) => ts > cutoff);
     if (recent.length >= max) {

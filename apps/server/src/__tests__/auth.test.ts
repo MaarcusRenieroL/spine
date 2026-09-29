@@ -10,6 +10,7 @@ function setupTestServer(rateLimitMax?: number) {
   const db = new SqliteServerDbAdapter(sqlite);
   const config = loadServerConfig({
     argon2Params: ARGON2ID_TEST_PARAMS,
+    backupCodeParams: ARGON2ID_TEST_PARAMS,
     jwtSecret: "test_jwt_secret_at_least_32_characters_long",
     passwordPepper: "test-pepper",
     rateLimitMax,

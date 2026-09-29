@@ -165,11 +165,13 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     windowMs: 15 * 60 * 1000,
     max: config.rateLimitMax ?? 10,
     enabled: config.rateLimitEnabled,
+    trustProxy: config.trustProxy,
   });
   const recoveryRateLimit = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: config.rateLimitMax ?? 5,
     enabled: config.rateLimitEnabled,
+    trustProxy: config.trustProxy,
   });
 
   app.get("/status", async (c) => {
@@ -210,7 +212,9 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
       `two_factor:${userId}`,
     );
     const backupCodes = generateBackupCodes(8);
-    const hashedBackupCodes = backupCodes.map(hashBackupCode);
+    const hashedBackupCodes = backupCodes.map((code) =>
+      hashBackupCode(code, config.backupCodeParams),
+    );
 
     try {
       const user = await db.createOwnerUser({
@@ -478,7 +482,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     const now = Date.now();
     const secret = generateTotpSecret();
     const backupCodes = generateBackupCodes(8);
-    const backupHashes = backupCodes.map((code) => hashBackupCode(code));
+    const backupHashes = backupCodes.map((code) => hashBackupCode(code, config.backupCodeParams));
     const secretEnc = encryptDualLayer(config.serverMasterKey, secret, `two_factor:${user.id}`);
 
     await db.upsertTwoFactor({
