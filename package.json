@@ -5,7 +5,7 @@
   "description": "Spine — Self-hosted, offline-first extensible Personal Operating System",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build": "turbo run build",
