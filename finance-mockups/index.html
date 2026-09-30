@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finance Module - Layout Concepts</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8f9fa; min-height: 100vh; padding: 24px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { color: #1a1a2e; margin-bottom: 8px; font-size: 28px; font-weight: 700; }
+    .subtitle { color: #6b7280; margin-bottom: 32px; font-size: 16px; }
+    
+    .concept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 24px; }
+    .concept-card { background: white; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.06); overflow: hidden; transition: transform 0.2s, box-shadow 0.2s; }
+    .concept-card:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.1); }
+    .concept-header { padding: 20px 24px; border-bottom: 1px solid #f0f0f0; }
+    .concept-title { font-size: 18px; font-weight: 700; color: #1a1a2e; margin-bottom: 4px; }
+    .concept-desc { font-size: 13px; color: #6b7280; line-height: 1.5; }
+    .concept-preview { padding: 0; }
+    .phone-frame { background: #1a1a2e; border-radius: 0 0 16px 16px; overflow: hidden; position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 60px; height: 4px; background: #333; border-radius: 2px; z-index: 10; }
+    .phone-screen { width: 390px; height: 844px; margin: 0 auto; background: #f8f9fa; position: relative; }
+    
+    .tab { display: inline-block; padding: 8px 16px; margin-right: 8px; border-radius: 20px; font-size: 13px; font-weight: 600; color: #6b7280; background: transparent; cursor: pointer; transition: all 0.2s; }
+    .tab.active { color: #fff; background: #1a1a2e; }
+    .tab:hover:not(.active) { background: #f0f0f0; color: #374151; }
+    
+    /* Concept 1: Dashboard-First */
+    .concept1 .balance-card { background: linear-gradient(135deg, #1a1a2e 0%, #2d3748 100%); color: white; padding: 24px; margin: 16px; border-radius: 16px; position: relative; overflow: hidden; }
+    .concept1 .balance-card::after { content: ''; position: absolute; top: -50%; right: -50%; width: 200%; height: 200%; background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%); }
+    .concept1 .balance-label { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; opacity: 0.6; margin-bottom: 8px; }
+    .concept1 .balance-amount { font-size: 42px; font-weight: 700; letter-spacing: -1px; position: relative; z-index: 1; }
+    .concept1 .balance-change { font-size: 13px; display: flex; align-items: center; gap: 4px; margin-top: 8px; position: relative; z-index: 1; }
+    .concept1 .balance-change.positive { color: #34d399; }
+    .concept1 .quick-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 0 16px 16px; }
+    .concept1 .action-btn { background: white; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 12px; text-align: center; }
+    .concept1 .action-icon { width: 40px; height: 40px; border-radius: 10px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; margin: 0 auto 8px; }
+    .concept1 .action-label { font-size: 12px; font-weight: 600; color: #374151; }
+    .concept1 .section-title { padding: 16px 20px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; }
+    .concept1 .account-row { display: flex; align-items: center; padding: 14px 20px; border-bottom: 1px solid #f0f0f0; }
+    .concept1 .account-icon { width: 44px; height: 44px; border-radius: 12px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
+    .concept1 .account-info { flex: 1; }
+    .concept1 .account-name { font-weight: 600; color: #1a1a2e; font-size: 15px; }
+    .concept1 .account-type { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .concept1 .account-balance { text-align: right; }
+    .concept1 .account-amount { font-weight: 700; color: #1a1a2e; font-size: 15px; }
+    .concept1 .account-sub { font-size: 11px; color: #9ca3af; }
+    
+    /* Concept 2: Transaction-Centric */
+    .concept2 .summary-bar { display: flex; background: white; border-bottom: 1px solid #f0f0f0; padding: 0 16px; }
+    .concept2 .summary-item { flex: 1; padding: 16px 8px; text-align: center; border-right: 1px solid #f0f0f0; }
+    .concept2 .summary-item:last-child { border-right: none; }
+    .concept2 .summary-label { font-size: 11px; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .concept2 .summary-value { font-size: 18px; font-weight: 700; color: #1a1a2e; }
+    .concept2 .summary-value.income { color: #059669; }
+    .concept2 .summary-value.expense { color: #dc2626; }
+    .concept2 .txn-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; background: white; }
+    .concept2 .txn-filter { display: flex; gap: 8px; }
+    .concept2 .filter-chip { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #6b7280; background: #f3f4f6; border: none; }
+    .concept2 .filter-chip.active { background: #1a1a2e; color: white; }
+    .concept2 .txn-list { background: white; }
+    .concept2 .txn-row { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid #f0f0f0; }
+    .concept2 .txn-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
+    .concept2 .txn-info { flex: 1; min-width: 0; }
+    .concept2 .txn-merchant { font-weight: 600; color: #1a1a2e; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .concept2 .txn-meta { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; color: #6b7280; }
+    .concept2 .txn-amount { font-weight: 700; font-size: 15px; text-align: right; }
+    .concept2 .txn-amount.positive { color: #059669; }
+    .concept2 .txn-amount.negative { color: #dc2626; }
+    .concept2 .empty-state { padding: 40px 20px; text-align: center; color: #9ca3af; }
+    .concept2 .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+    
+    /* Concept 3: Insights/Budget-Focused */
+    .concept3 .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 24px; }
+    .concept3 .header-title { font-size: 14px; opacity: 0.9; margin-bottom: 4px; }
+    .concept3 .header-period { font-size: 28px; font-weight: 700; }
+    .concept3 .budget-overview { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; background: white; }
+    .concept3 .budget-card { background: #f8fafc; border-radius: 12px; padding: 16px; }
+    .concept3 .budget-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .concept3 .budget-name { font-size: 13px; font-weight: 600; color: #1a1a2e; }
+    .concept3 .budget-percent { font-size: 12px; font-weight: 700; }
+    .concept3 .budget-bar { height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; }
+    .concept3 .budget-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+    .concept3 .budget-fill.safe { background: linear-gradient(90deg, #34d399, #10b981); }
+    .concept3 .budget-fill.warn { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+    .concept3 .budget-fill.danger { background: linear-gradient(90deg, #f87171, #ef4444); }
+    .concept3 .budget-amounts { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: #6b7280; }
+    .concept3 .insight-cards { padding: 16px; display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
+    .concept3 .insight-card { background: white; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; }
+    .concept3 .insight-icon { width: 36px; height: 36px; border-radius: 10px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    .concept3 .insight-title { font-size: 13px; font-weight: 600; color: #1a1a2e; margin-bottom: 4px; }
+    .concept3 .insight-value { font-size: 20px; font-weight: 700; color: #1a1a2e; }
+    .concept3 .insight-desc { font-size: 11px; color: #9ca3af; margin-top: 4px; }
+    .concept3 .category-list { padding: 16px; background: white; }
+    .concept3 .cat-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f0f0f0; }
+    .concept3 .cat-info { display: flex; align-items: center; gap: 12px; }
+    .concept3 .cat-color { width: 12px; height: 12px; border-radius: 3px; }
+    .concept3 .cat-name { font-weight: 500; color: #1a1a2e; font-size: 14px; }
+    .concept3 .cat-amount { font-weight: 600; color: #dc2626; font-size: 14px; }
+    .concept3 .cat-percent { font-size: 12px; color: #9ca3af; }
+    
+    /* Tab Bar */
+    .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: white; border-top: 1px solid #f0f0f0; display: flex; justify-content: space-around; padding: 8px 0; z-index: 100; }
+    .tab-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #9ca3af; font-size: 11px; font-weight: 600; padding: 4px 8px; }
+    .tab-item.active { color: #1a1a2e; }
+    .tab-item svg { width: 24px; height: 24px; }
+    
+    /* Legend */
+    .legend { display: flex; gap: 16px; margin-top: 16px; padding: 16px; background: white; border-radius: 12px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #374151; }
+    .legend-color { width: 16px; height: 16px; border-radius: 4px; }
+    
+    @media (max-width: 800px) {
+      .concept-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Finance Module Layout Concepts</h1>
+    <p class="subtitle">Three distinct approaches for the Finance (INR) module — each optimized for a different primary user workflow.</p>
+    
+    <div class="concept-grid">
+      
+      <!-- CONCEPT 1: Dashboard-First -->
+      <div class="concept-card concept1">
+        <div class="concept-header">
+          <div class="concept-title">Concept 1: Dashboard-First</div>
+          <div class="concept-desc">Net worth front and center. Quick actions for common tasks. Accounts listed below. Best for users who want a financial snapshot at a glance.</div>
+        </div>
+        <div class="concept-preview">
+          <div class="phone-frame">
+            <div class="phone-screen" style="height: 100vh; max-height: 844px; overflow-y: auto;">
+              <div class="balance-card">
+                <div class="balance-label">Net Worth</div>
+                <div class="balance-amount">₹12,45,320</div>
+                <div class="balance-change positive">
+                  <span>↑</span> ₹23,450 this month
+                </div>
+              </div>
+              
+              <div class="quick-actions">
+                <div class="action-btn">
+                  <div class="action-icon" style="background: #dcfce7;">+</div>
+                  <div class="action-label">Add Income</div>
+                </div>
+                <div class="action-btn">
+                  <div class="action-icon" style="background: #fee2e2;">−</div>
+                  <div class="action-label">Add Expense</div>
+                </div>
+                <div class="action-btn">
+                  <div class="action-icon" style="background: #dbeafe;">↔</div>
+                  <div class="action-label">Transfer</div>
+                </div>
+                <div class="action-btn">
+                  <div class="action-icon" style="background: #fef3c7;">💳</div>
+                  <div class="action-label">Card Payment</div>
+                </div>
+              </div>
+              
+              <div class="section-title">Accounts</div>
+              <div class="account-row">
+                <div class="account-icon">🏦</div>
+                <div class="account-info">
+                  <div class="account-name">HDFC Savings</div>
+                  <div class="account-type">Asset • Bank</div>
+                </div>
+                <div class="account-balance">
+                  <div class="account-amount">₹4,23,150</div>
+                  <div class="account-sub">Available</div>
+                </div>
+              </div>
+              <div class="account-row">
+                <div class="account-icon" style="background: #dcfce7;">💳</div>
+                <div class="account-info">
+                  <div class="account-name">HDFC Regalia</div>
+                  <div class="account-type">Liability • Credit Card</div>
+                </div>
+                <div class="account-balance">
+                  <div class="account-amount" style="color: #dc2626;">-₹45,230</div>
+                  <div class="account-sub">Limit: ₹5,00,000</div>
+                </div>
+              </div>
+              <div class="account-row">
+                <div class="account-icon" style="background: #dbeafe;">💰</div>
+                <div class="account-info">
+                  <div class="account-name">Cash in Hand</div>
+                  <div class="account-type">Asset • Cash</div>
+                </div>
+                <div class="account-balance">
+                  <div class="account-amount">₹12,500</div>
+                  <div class="account-sub">Physical cash</div>
+                </div>
+              </div>
+              <div class="account-row" style="border-bottom: none;">
+                <div class="account-icon" style="background: #fef3c7;">🏠</div>
+                <div class="account-info">
+                  <div class="account-name">Home Loan</div>
+                  <div class="account-type">Liability • Loan</div>
+                </div>
+                <div class="account-balance">
+                  <div class="account-amount" style="color: #dc2626;">-₹32,45,000</div>
+                  <div class="account-sub">184 months left</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="legend">
+          <div class="legend-item"><span class="legend-color" style="background: linear-gradient(135deg, #1a1a2e, #2d3748);"></span> Net worth gradient card</div>
+          <div class="legend-item"><span class="legend-color" style="background: #dcfce7;"></span> Income actions (green)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #fee2e2;"></span> Expense actions (red)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #dbeafe;"></span> Transfers (blue)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #fef3c7;"></span> Card/Loan (amber)</div>
+        </div>
+      </div>
+      
+      <!-- CONCEPT 2: Transaction-Centric -->
+      <div class="concept-card concept2">
+        <div class="concept-header">
+          <div class="concept-title">Concept 2: Transaction-Centric</div>
+          <div class="concept-desc">Recent activity as the home screen. Summary pills at top. Filterable, searchable transaction feed. Best for daily bookkeeping & expense tracking.</div>
+        </div>
+        <div class="concept-preview">
+          <div class="phone-frame">
+            <div class="phone-screen" style="height: 100vh; max-height: 844px; overflow-y: auto;">
+              <div class="summary-bar">
+                <div class="summary-item">
+                  <div class="summary-label">Income</div>
+                  <div class="summary-value income">₹84,500</div>
+                </div>
+                <div class="summary-item">
+                  <div class="summary-label">Expense</div>
+                  <div class="summary-value expense">₹52,340</div>
+                </div>
+                <div class="summary-item">
+                  <div class="summary-label">Net</div>
+                  <div class="summary-value">₹32,160</div>
+                </div>
+                <div class="summary-item">
+                  <div class="summary-label">This Week</div>
+                  <div class="summary-value expense">₹8,420</div>
+                </div>
+              </div>
+              
+              <div class="txn-header">
+                <span style="font-weight: 700; color: #1a1a2e;">Transactions</span>
+                <div class="txn-filter">
+                  <button class="filter-chip active">All</button>
+                  <button class="filter-chip">Expense</button>
+                  <button class="filter-chip">Income</button>
+                  <button class="filter-chip">Transfer</button>
+                </div>
+              </div>
+              
+              <div class="txn-list">
+                <div class="txn-row">
+                  <div class="txn-icon" style="background: #fee2e2; color: #dc2626;">🛒</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Big Bazaar</div>
+                    <div class="txn-meta">
+                      <span>Groceries</span>
+                      <span>HDFC Savings</span>
+                      <span>2 hrs ago</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount negative">-₹3,240</div>
+                </div>
+                <div class="txn-row">
+                  <div class="txn-icon" style="background: #dcfce7; color: #059669;">💼</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Salary Credit</div>
+                    <div class="txn-meta">
+                      <span>Income</span>
+                      <span>HDFC Savings</span>
+                      <span>Yesterday</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount positive">+₹75,000</div>
+                </div>
+                <div class="txn-row">
+                  <div class="txn-icon" style="background: #fee2e2; color: #dc2626;">☕</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Starbucks</div>
+                    <div class="txn-meta">
+                      <span>Food & Dining</span>
+                      <span>HDFC Regalia</span>
+                      <span>2 days ago</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount negative">-₹420</div>
+                </div>
+                <div class="txn-row">
+                  <div class="txn-icon" style="background: #dbeafe; color: #2563eb;">↔</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Transfer to Cash</div>
+                    <div class="txn-meta">
+                      <span>Transfer</span>
+                      <span>HDFC Savings → Cash</span>
+                      <span>3 days ago</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount">-₹5,000</div>
+                </div>
+                <div class="txn-row">
+                  <div class="txn-icon" style="background: #fee2e2; color: #dc2626;">🚗</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Uber</div>
+                    <div class="txn-meta">
+                      <span>Transport</span>
+                      <span>HDFC Regalia</span>
+                      <span>3 days ago</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount negative">-₹280</div>
+                </div>
+                <div class="txn-row" style="border-bottom: none;">
+                  <div class="txn-icon" style="background: #fef3c7; color: #f59e0b;">💳</div>
+                  <div class="txn-info">
+                    <div class="txn-merchant">Credit Card Payment</div>
+                    <div class="txn-meta">
+                      <span>Transfer</span>
+                      <span>HDFC Savings → Regalia</span>
+                      <span>4 days ago</span>
+                    </div>
+                  </div>
+                  <div class="txn-amount negative">-₹25,000</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="legend">
+          <div class="legend-item"><span class="legend-color" style="background: #fee2e2;"></span> Expense rows (red)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #dcfce7;"></span> Income rows (green)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #dbeafe;"></span> Transfers (blue)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #fef3c7;"></span> Card payments (amber)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #f0f0f0;"></span> Summary pills</div>
+        </div>
+      </div>
+      
+      <!-- CONCEPT 3: Insights/Budget-Focused -->
+      <div class="concept-card concept3">
+        <div class="concept-header">
+          <div class="concept-title">Concept 3: Insights & Budgets</div>
+          <div class="concept-desc">Budget health front and center. Category breakdown with progress bars. AI-powered insights. Best for planning, saving goals & financial awareness.</div>
+        </div>
+        <div class="concept-preview">
+          <div class="phone-frame">
+            <div class="phone-screen" style="height: 100vh; max-height: 844px; overflow-y: auto;">
+              <div class="header">
+                <div class="header-title">Budget Overview — January 2025</div>
+                <div class="header-period">₹42,340 / ₹85,000</div>
+              </div>
+              
+              <div class="budget-overview">
+                <div class="budget-card">
+                  <div class="budget-header">
+                    <span class="budget-name">Safe to Spend</span>
+                    <span class="budget-percent" style="color: #059669;">49.8%</span>
+                  </div>
+                  <div class="budget-bar"><div class="budget-fill safe" style="width: 49.8%;"></div></div>
+                  <div class="budget-amounts">
+                    <span>₹42,660 left</span>
+                    <span>₹1,422/day</span>
+                  </div>
+                </div>
+                <div class="budget-card">
+                  <div class="budget-header">
+                    <span class="budget-name">Total Budgeted</span>
+                    <span class="budget-percent">₹85,000</span>
+                  </div>
+                  <div class="budget-bar"><div class="budget-fill" style="width: 100%; background: #e5e7eb;"></div></div>
+                  <div class="budget-amounts">
+                    <span>₹42,340 spent</span>
+                    <span>₹42,660 remaining</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="insight-cards">
+                <div class="insight-card">
+                  <div class="insight-icon" style="background: #dcfce7; color: #059669;">📈</div>
+                  <div class="insight-title">Top Spending Category</div>
+                  <div class="insight-value">Food & Dining</div>
+                  <div class="insight-desc">₹18,450 this month • 43% of expenses</div>
+                </div>
+                <div class="insight-card">
+                  <div class="insight-icon" style="background: #fef3c7; color: #f59e0b;">⚠️</div>
+                  <div class="insight-title">Budget Alert</div>
+                  <div class="insight-value">Transport</div>
+                  <div class="insight-desc">87% used • ₹2,100 over budget</div>
+                </div>
+                <div class="insight-card">
+                  <div class="insight-icon" style="background: #dbeafe; color: #2563eb;">💡</div>
+                  <div class="insight-title">Saving Opportunity</div>
+                  <div class="insight-value">Subscriptions</div>
+                  <div class="insight-desc">Save ₹2,400/yr by cancelling unused</div>
+                </div>
+                <div class="insight-card">
+                  <div class="insight-icon" style="background: #fce7f5; color: #ec4899;">🎯</div>
+                  <div class="insight-title">Goal Progress</div>
+                  <div class="insight-value">Emergency Fund</div>
+                  <div class="insight-desc">67% • ₹2,00,000 of ₹3,00,000</div>
+                </div>
+              </div>
+              
+              <div class="section-title" style="background: white; margin-top: 8px;">Category Breakdown</div>
+              <div class="category-list">
+                <div class="cat-row">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #ef4444;"></span>
+                    <span class="cat-name">Food & Dining</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹18,450</div>
+                    <div class="cat-percent">43% • Budget: ₹15,000</div>
+                  </div>
+                </div>
+                <div class="cat-row">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #3b82f6;"></span>
+                    <span class="cat-name">Transport</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹8,200</div>
+                    <div class="cat-percent">19% • Budget: ₹6,000</div>
+                  </div>
+                </div>
+                <div class="cat-row">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #8b5cf6;"></span>
+                    <span class="cat-name">Shopping</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹6,750</div>
+                    <div class="cat-percent">16% • Budget: ₹10,000</div>
+                  </div>
+                </div>
+                <div class="cat-row">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #06b6d4;"></span>
+                    <span class="cat-name">Utilities</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹4,300</div>
+                    <div class="cat-percent">10% • Budget: ₹5,000</div>
+                  </div>
+                </div>
+                <div class="cat-row">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #ec4899;"></span>
+                    <span class="cat-name">Entertainment</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹3,140</div>
+                    <div class="cat-percent">7% • Budget: ₹4,000</div>
+                  </div>
+                </div>
+                <div class="cat-row" style="border-bottom: none;">
+                  <div class="cat-info">
+                    <span class="cat-color" style="background: #84cc16;"></span>
+                    <span class="cat-name">Health & Fitness</span>
+                  </div>
+                  <div>
+                    <div class="cat-amount">₹1,500</div>
+                    <div class="cat-percent">4% • Budget: ₹5,000</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="legend">
+          <div class="legend-item"><span class="legend-color" style="background: linear-gradient(135deg, #667eea, #764ba2);"></span> Gradient header</div>
+          <div class="legend-item"><span class="legend-color" style="background: #34d399;"></span> Safe budget (green)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #fbbf24;"></span> Warning budget (amber)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #f87171;"></span> Over budget (red)</div>
+          <div class="legend-item"><span class="legend-color" style="background: #f3f4f6;"></span> Insight cards</div>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+  
+  <script>
+    // Add tab switching for concept 2
+    document.querySelectorAll('.concept2 .filter-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.concept2 .filter-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
