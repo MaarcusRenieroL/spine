@@ -52,12 +52,14 @@ export function Screen({
   children,
   header,
   footer,
+  footerFlush = false,
   scroll = true,
   contentStyle,
 }: {
   children: ReactNode;
   header?: ReactNode;
   footer?: ReactNode;
+  footerFlush?: boolean;
   scroll?: boolean;
   contentStyle?: ViewStyle;
 }) {
@@ -81,7 +83,9 @@ export function Screen({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         {inner}
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? (
+          <View style={footerFlush ? styles.footerFlush : styles.footer}>{footer}</View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -512,6 +516,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: BW.border,
     gap: 10,
+  },
+  footerFlush: {
+    backgroundColor: BW.surface,
   },
   card: {
     backgroundColor: BW.surface,

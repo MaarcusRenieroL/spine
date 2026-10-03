@@ -47,6 +47,7 @@ export function Select<T extends string = string>({
   onChange,
   placeholder = "Select...",
   searchable,
+  error,
 }: {
   label?: string;
   value: T;
@@ -54,6 +55,7 @@ export function Select<T extends string = string>({
   onChange: (value: T) => void;
   placeholder?: string;
   searchable?: boolean;
+  error?: string;
 }) {
   const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
@@ -89,6 +91,7 @@ export function Select<T extends string = string>({
           style={({ pressed }) => [
             styles.trigger,
             open && styles.triggerOpen,
+            error ? styles.triggerError : null,
             pressed && styles.pressed,
           ]}
         >
@@ -155,6 +158,7 @@ export function Select<T extends string = string>({
           </View>
         </View>
       </Modal>
+      {error ? <RNText style={styles.errorText}>{error}</RNText> : null}
     </View>
   );
 }
@@ -166,6 +170,7 @@ export function MultiSelect<T extends string = string>({
   onToggle,
   placeholder = "All",
   searchable,
+  error,
 }: {
   label?: string;
   selected: readonly T[];
@@ -173,6 +178,7 @@ export function MultiSelect<T extends string = string>({
   onToggle: (value: T) => void;
   placeholder?: string;
   searchable?: boolean;
+  error?: string;
 }) {
   const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
@@ -215,6 +221,7 @@ export function MultiSelect<T extends string = string>({
           style={({ pressed }) => [
             styles.trigger,
             open && styles.triggerOpen,
+            error ? styles.triggerError : null,
             pressed && styles.pressed,
           ]}
         >
@@ -278,6 +285,7 @@ export function MultiSelect<T extends string = string>({
           </View>
         </View>
       </Modal>
+      {error ? <RNText style={styles.errorText}>{error}</RNText> : null}
     </View>
   );
 }
@@ -300,6 +308,14 @@ const styles = StyleSheet.create({
   triggerOpen: {
     backgroundColor: BW.surface,
     borderColor: BW.fg,
+  },
+  triggerError: {
+    borderColor: BW.danger,
+  },
+  errorText: {
+    color: BW.danger,
+    fontSize: 12,
+    fontWeight: "500",
   },
   triggerText: { flex: 1, fontSize: 15, color: BW.fg },
   triggerPlaceholder: { color: BW.fgSubtle },

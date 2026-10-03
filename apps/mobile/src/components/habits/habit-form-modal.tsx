@@ -1,12 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateHabitInput, HabitWithStats } from "@spine/core";
-import type {
-  HabitFrequencyType,
-  HabitMeasurementType,
-  HabitRoutineSlot,
-  HabitType,
+import {
+  type HabitFrequencyType,
+  HabitFrequencyTypeSchema,
+  type HabitMeasurementType,
+  HabitMeasurementTypeSchema,
+  type HabitRoutineSlot,
+  HabitRoutineSlotSchema,
+  type HabitType,
+  HabitTypeSchema,
 } from "@spine/types";
 import { type ComponentProps, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
   Modal,
   Pressable,
@@ -16,9 +22,19 @@ import {
   Switch,
   View,
 } from "react-native";
+import { z } from "zod";
 import { BW } from "../../theme/bw";
-import { ModalSafeArea, NavHeader, SectionLabel, SegmentedControl } from "../primitives";
-import { Button, Card, Input, Text } from "../ui";
+import { ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
+import {
+  Button,
+  Card,
+  Input,
+  MarkdownEditor,
+  Select,
+  type SelectOption,
+  Text,
+  TimePicker,
+} from "../ui";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -46,6 +62,94 @@ const ICON_CHOICES: readonly IoniconName[] = [
   "ban-outline",
   "shield-checkmark-outline",
 ];
+
+const HABIT_TYPE_OPTIONS: readonly SelectOption<HabitType>[] = [
+  { value: "BUILD", label: "Build Habit" },
+  { value: "QUIT", label: "Quit / Avoid" },
+];
+
+const ROUTINE_SLOT_OPTIONS: readonly SelectOption<HabitRoutineSlot>[] = [
+  { value: "MORNING", label: "Morning" },
+  { value: "AFTERNOON", label: "Afternoon" },
+  { value: "EVENING", label: "Evening" },
+  { value: "ANYTIME", label: "Anytime" },
+];
+
+const SCHEDULE_OPTIONS: readonly SelectOption<HabitFrequencyType>[] = [
+  { value: "DAILY", label: "Daily" },
+  { value: "WEEKDAYS", label: "Specific Weekdays" },
+  { value: "X_PER_WEEK", label: "X Times / Week" },
+];
+
+const MEASUREMENT_OPTIONS: readonly SelectOption<HabitMeasurementType>[] = [
+  { value: "BINARY", label: "Check-off (Done / Not Done)" },
+  { value: "NUMERIC", label: "Measurable Target (e.g. ml, mins)" },
+];
+
+const habitFormSchema = z
+  .object({
+    title: z.string().trim().min(1, "Habit title is required").max(160, "Max 160 characters"),
+    description: z.string().max(1000, "Max 1000 characters"),
+    habit_type: HabitTypeSchema,
+    routine_slot: HabitRoutineSlotSchema,
+    frequency_type: HabitFrequencyTypeSchema,
+    target_per_week: z.string(),
+    weekdays: z.array(z.number().int().min(0).max(6)),
+    measurement_type: HabitMeasurementTypeSchema,
+    target_value: z.string(),
+    unit: z.string().max(32, "Max 32 characters"),
+    grace_days_per_week: z
+      .string()
+      .refine((v) => /^[0-3]$/.test(v.trim()), "Enter 0 to 3 grace days"),
+    blocking_alert_enabled: z.boolean(),
+    cutoff_time_hhmm: z.string().nullable(),
+    icon: z.string(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.habit_type === "BUILD" && val.frequency_type === "X_PER_WEEK") {
+      const n = Number.parseInt(val.target_per_week.trim(), 10);
+      if (!Number.isFinite(n) || n < 1 || n > 7) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["target_per_week"],
+          message: "Enter 1 to 7 times per week",
+        });
+      }
+    }
+    if (
+      val.habit_type === "BUILD" &&
+      val.frequency_type === "WEEKDAYS" &&
+      val.weekdays.length === 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["weekdays"],
+        message: "Select at least 1 weekday",
+      });
+    }
+    if (val.habit_type === "BUILD" && val.measurement_type === "NUMERIC") {
+      const t = Number.parseInt(val.target_value.trim(), 10);
+      if (!Number.isFinite(t) || t < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["target_value"],
+          message: "Target must be at least 1",
+        });
+      }
+    }
+    if (
+      val.blocking_alert_enabled &&
+      (!val.cutoff_time_hhmm || !/^\d{2}:\d{2}$/.test(val.cutoff_time_hhmm))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["cutoff_time_hhmm"],
+        message: "Select a cutoff time",
+      });
+    }
+  });
+
+type HabitFormValues = z.infer<typeof habitFormSchema>;
 
 interface HabitTemplate {
   label: string;
@@ -126,126 +230,135 @@ export function HabitFormModal({
   onClose: () => void;
   onSave: (input: CreateHabitInput, habitId?: string) => Promise<void>;
 }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [habitType, setHabitType] = useState<HabitType>("BUILD");
-  const [frequencyType, setFrequencyType] = useState<HabitFrequencyType>("DAILY");
-  const [targetPerWeek, setTargetPerWeek] = useState("4");
-  const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
-  const [measurementType, setMeasurementType] = useState<HabitMeasurementType>("BINARY");
-  const [targetValue, setTargetValue] = useState("20");
-  const [unit, setUnit] = useState("mins");
-  const [routineSlot, setRoutineSlot] = useState<HabitRoutineSlot>("MORNING");
-  const [graceDays, setGraceDays] = useState("0");
-  const [blockingAlert, setBlockingAlert] = useState(false);
-  const [cutoffTime, setCutoffTime] = useState("21:30");
-  const [icon, setIcon] = useState<IoniconName>("flame-outline");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    watch,
+    setValue,
+    formState: { errors, isSubmitting, isValid },
+  } = useForm<HabitFormValues>({
+    resolver: zodResolver(habitFormSchema),
+    mode: "onChange",
+    defaultValues: {
+      title: "",
+      description: "",
+      habit_type: "BUILD",
+      routine_slot: "MORNING",
+      frequency_type: "DAILY",
+      target_per_week: "4",
+      weekdays: [1, 2, 3, 4, 5],
+      measurement_type: "BINARY",
+      target_value: "20",
+      unit: "mins",
+      grace_days_per_week: "0",
+      blocking_alert_enabled: false,
+      cutoff_time_hhmm: "21:30",
+      icon: "flame-outline",
+    },
+  });
+
+  const habitType = watch("habit_type");
+  const frequencyType = watch("frequency_type");
+  const measurementType = watch("measurement_type");
+  const blockingAlert = watch("blocking_alert_enabled");
 
   useEffect(() => {
     if (!visible) return;
-    setError(null);
+    setSubmitError(null);
     if (editingHabit) {
       const p = editingHabit.payload;
-      setTitle(p.title);
-      setDescription(p.description ?? "");
-      setHabitType(p.habit_type);
-      setFrequencyType(p.frequency_type);
-      setTargetPerWeek(String(p.target_per_week ?? 4));
-      setWeekdays(p.weekdays.length > 0 ? p.weekdays : [1, 2, 3, 4, 5]);
-      setMeasurementType(p.measurement_type);
-      setTargetValue(String(p.target_value ?? 20));
-      setUnit(p.unit ?? "mins");
-      setRoutineSlot(p.routine_slot);
-      setGraceDays(String(p.grace_days_per_week));
-      setBlockingAlert(p.blocking_alert_enabled);
-      setCutoffTime(p.cutoff_time_hhmm ?? "21:30");
-      setIcon((p.icon as IoniconName | null) ?? "flame-outline");
+      reset({
+        title: p.title,
+        description: p.description ?? "",
+        habit_type: p.habit_type,
+        routine_slot: p.routine_slot,
+        frequency_type: p.frequency_type,
+        target_per_week: String(p.target_per_week ?? 4),
+        weekdays: p.weekdays.length > 0 ? p.weekdays : [1, 2, 3, 4, 5],
+        measurement_type: p.measurement_type,
+        target_value: String(p.target_value ?? 20),
+        unit: p.unit ?? "mins",
+        grace_days_per_week: String(p.grace_days_per_week),
+        blocking_alert_enabled: p.blocking_alert_enabled,
+        cutoff_time_hhmm: p.cutoff_time_hhmm ?? "21:30",
+        icon: p.icon ?? "flame-outline",
+      });
     } else {
-      setTitle("");
-      setDescription("");
-      setHabitType("BUILD");
-      setFrequencyType("DAILY");
-      setTargetPerWeek("4");
-      setWeekdays([1, 2, 3, 4, 5]);
-      setMeasurementType("BINARY");
-      setTargetValue("20");
-      setUnit("mins");
-      setRoutineSlot("MORNING");
-      setGraceDays("0");
-      setBlockingAlert(false);
-      setCutoffTime("21:30");
-      setIcon("flame-outline");
+      reset({
+        title: "",
+        description: "",
+        habit_type: "BUILD",
+        routine_slot: "MORNING",
+        frequency_type: "DAILY",
+        target_per_week: "4",
+        weekdays: [1, 2, 3, 4, 5],
+        measurement_type: "BINARY",
+        target_value: "20",
+        unit: "mins",
+        grace_days_per_week: "0",
+        blocking_alert_enabled: false,
+        cutoff_time_hhmm: "21:30",
+        icon: "flame-outline",
+      });
     }
-  }, [visible, editingHabit]);
+  }, [visible, editingHabit, reset]);
 
   function applyTemplate(tpl: HabitTemplate) {
-    setTitle(tpl.title);
-    setHabitType(tpl.habitType);
-    setFrequencyType(tpl.frequencyType);
-    if (tpl.targetPerWeek) setTargetPerWeek(String(tpl.targetPerWeek));
-    setMeasurementType(tpl.measurementType);
-    if (tpl.targetValue) setTargetValue(String(tpl.targetValue));
-    if (tpl.unit) setUnit(tpl.unit);
-    setRoutineSlot(tpl.routineSlot);
-    setIcon(tpl.icon);
-    setError(null);
+    setValue("title", tpl.title, { shouldValidate: true });
+    setValue("habit_type", tpl.habitType, { shouldValidate: true });
+    setValue("frequency_type", tpl.frequencyType, { shouldValidate: true });
+    if (tpl.targetPerWeek) {
+      setValue("target_per_week", String(tpl.targetPerWeek), { shouldValidate: true });
+    }
+    setValue("measurement_type", tpl.measurementType, { shouldValidate: true });
+    if (tpl.targetValue) {
+      setValue("target_value", String(tpl.targetValue), { shouldValidate: true });
+    }
+    if (tpl.unit) setValue("unit", tpl.unit, { shouldValidate: true });
+    setValue("routine_slot", tpl.routineSlot, { shouldValidate: true });
+    setValue("icon", tpl.icon, { shouldValidate: true });
   }
 
-  function toggleWeekday(dayIdx: number) {
-    setWeekdays((prev) =>
-      prev.includes(dayIdx) ? prev.filter((d) => d !== dayIdx) : [...prev, dayIdx].sort(),
-    );
-  }
-
-  async function handleSubmit() {
-    const trimmed = title.trim();
-    if (!trimmed) {
-      setError("Title is required");
-      return;
-    }
-
-    if (blockingAlert && !/^\d{2}:\d{2}$/.test(cutoffTime.trim())) {
-      setError("Cutoff time must be HH:MM (e.g. 21:30)");
-      return;
-    }
-
-    setSaving(true);
-    setError(null);
+  const onSubmit = handleSubmit(async (vals) => {
+    setSubmitError(null);
     try {
       await onSave(
         {
-          title: trimmed,
-          description: description.trim() || null,
-          habit_type: habitType,
-          frequency_type: habitType === "QUIT" ? "DAILY" : frequencyType,
+          title: vals.title.trim(),
+          description: vals.description.trim() || null,
+          habit_type: vals.habit_type,
+          frequency_type: vals.habit_type === "QUIT" ? "DAILY" : vals.frequency_type,
           target_per_week:
-            frequencyType === "X_PER_WEEK"
-              ? Math.max(1, Math.min(7, Number.parseInt(targetPerWeek, 10) || 3))
+            vals.habit_type === "BUILD" && vals.frequency_type === "X_PER_WEEK"
+              ? Number.parseInt(vals.target_per_week, 10)
               : null,
-          weekdays: frequencyType === "WEEKDAYS" ? weekdays : [],
-          measurement_type: habitType === "QUIT" ? "BINARY" : measurementType,
+          weekdays:
+            vals.habit_type === "BUILD" && vals.frequency_type === "WEEKDAYS" ? vals.weekdays : [],
+          measurement_type: vals.habit_type === "QUIT" ? "BINARY" : vals.measurement_type,
           target_value:
-            habitType === "BUILD" && measurementType === "NUMERIC"
-              ? Math.max(1, Number.parseInt(targetValue, 10) || 1)
+            vals.habit_type === "BUILD" && vals.measurement_type === "NUMERIC"
+              ? Number.parseInt(vals.target_value, 10)
               : null,
-          unit: habitType === "BUILD" && measurementType === "NUMERIC" ? unit.trim() || null : null,
-          routine_slot: routineSlot,
-          grace_days_per_week: Math.max(0, Math.min(3, Number.parseInt(graceDays, 10) || 0)),
-          cutoff_time_hhmm: blockingAlert ? cutoffTime.trim() : null,
-          blocking_alert_enabled: blockingAlert,
-          icon,
+          unit:
+            vals.habit_type === "BUILD" && vals.measurement_type === "NUMERIC"
+              ? vals.unit.trim() || null
+              : null,
+          routine_slot: vals.routine_slot,
+          grace_days_per_week: Number.parseInt(vals.grace_days_per_week, 10) || 0,
+          cutoff_time_hhmm: vals.blocking_alert_enabled ? vals.cutoff_time_hhmm : null,
+          blocking_alert_enabled: vals.blocking_alert_enabled,
+          icon: vals.icon,
         },
         editingHabit?.record.id,
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save habit");
-    } finally {
-      setSaving(false);
+      setSubmitError(err instanceof Error ? err.message : "Failed to save habit");
     }
-  }
+  });
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -274,130 +387,228 @@ export function HabitFormModal({
             </>
           ) : null}
 
-          <Input
-            label="Title"
-            value={title}
-            onChangeText={setTitle}
-            placeholder="e.g. Morning Sunlight & Walk"
-            error={error ?? undefined}
+          <Controller
+            control={control}
+            name="title"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <Input
+                label="Title"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="e.g. Morning Sunlight & Walk"
+                error={errors.title?.message}
+              />
+            )}
           />
-          <Input
-            label="Description (optional)"
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Why or how you do it"
+
+          <Controller
+            control={control}
+            name="description"
+            render={({ field: { value, onChange } }) => (
+              <MarkdownEditor
+                label="Description (Markdown, optional)"
+                value={value}
+                onChangeText={onChange}
+                placeholder="Why or how you do it..."
+                error={errors.description?.message}
+              />
+            )}
           />
 
           <SectionLabel label="Icon" />
-          <View style={styles.iconGrid}>
-            {ICON_CHOICES.map((ic) => {
-              const active = icon === ic;
-              return (
-                <Pressable
-                  key={ic}
-                  onPress={() => setIcon(ic)}
-                  style={[styles.iconCell, active && styles.iconCellActive]}
-                >
-                  <Ionicons name={ic} size={18} color={active ? BW.invertedFg : BW.fg} />
-                </Pressable>
-              );
-            })}
+          <Controller
+            control={control}
+            name="icon"
+            render={({ field: { value, onChange } }) => (
+              <View style={styles.iconGrid}>
+                {ICON_CHOICES.map((ic) => {
+                  const active = value === ic;
+                  return (
+                    <Pressable
+                      key={ic}
+                      onPress={() => onChange(ic)}
+                      style={[styles.iconCell, active && styles.iconCellActive]}
+                    >
+                      <Ionicons name={ic} size={18} color={active ? BW.invertedFg : BW.fg} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          />
+
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <Controller
+                control={control}
+                name="habit_type"
+                render={({ field: { value, onChange } }) => (
+                  <Select
+                    label="Type"
+                    value={value}
+                    options={HABIT_TYPE_OPTIONS}
+                    onChange={onChange}
+                    error={errors.habit_type?.message}
+                  />
+                )}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Controller
+                control={control}
+                name="routine_slot"
+                render={({ field: { value, onChange } }) => (
+                  <Select
+                    label="Routine Slot"
+                    value={value}
+                    options={ROUTINE_SLOT_OPTIONS}
+                    onChange={onChange}
+                    error={errors.routine_slot?.message}
+                  />
+                )}
+              />
+            </View>
           </View>
-
-          <SectionLabel label="Type" />
-          <SegmentedControl
-            value={habitType}
-            onChange={(v) => setHabitType(v as HabitType)}
-            options={[
-              { value: "BUILD", label: "Build" },
-              { value: "QUIT", label: "Quit / Avoid" },
-            ]}
-          />
-
-          <SectionLabel label="Routine Slot" />
-          <SegmentedControl
-            value={routineSlot}
-            onChange={(v) => setRoutineSlot(v as HabitRoutineSlot)}
-            options={[
-              { value: "MORNING", label: "Morning" },
-              { value: "AFTERNOON", label: "Afternoon" },
-              { value: "EVENING", label: "Evening" },
-              { value: "ANYTIME", label: "Anytime" },
-            ]}
-          />
 
           {habitType === "BUILD" ? (
             <>
-              <SectionLabel label="Schedule" />
-              <SegmentedControl
-                value={frequencyType}
-                onChange={(v) => setFrequencyType(v as HabitFrequencyType)}
-                options={[
-                  { value: "DAILY", label: "Daily" },
-                  { value: "WEEKDAYS", label: "Weekdays" },
-                  { value: "X_PER_WEEK", label: "X / Week" },
-                ]}
-              />
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1 }}>
+                  <Controller
+                    control={control}
+                    name="frequency_type"
+                    render={({ field: { value, onChange } }) => (
+                      <Select
+                        label="Schedule"
+                        value={value}
+                        options={SCHEDULE_OPTIONS}
+                        onChange={onChange}
+                        error={errors.frequency_type?.message}
+                      />
+                    )}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Controller
+                    control={control}
+                    name="measurement_type"
+                    render={({ field: { value, onChange } }) => (
+                      <Select
+                        label="Measurement"
+                        value={value}
+                        options={MEASUREMENT_OPTIONS}
+                        onChange={onChange}
+                        error={errors.measurement_type?.message}
+                      />
+                    )}
+                  />
+                </View>
+              </View>
 
               {frequencyType === "WEEKDAYS" ? (
-                <View style={styles.weekdayRow}>
-                  {WEEKDAY_OPTIONS.map(({ day, label }) => {
-                    const active = weekdays.includes(day);
-                    return (
-                      <Pressable
-                        key={`wd-${day}`}
-                        onPress={() => toggleWeekday(day)}
-                        style={[styles.dayPill, active && styles.dayPillActive]}
-                      >
-                        <RNText style={[styles.dayPillText, active && styles.dayPillTextActive]}>
-                          {label}
-                        </RNText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-
-              {frequencyType === "X_PER_WEEK" ? (
-                <Input
-                  label="Times per week (1-7)"
-                  value={targetPerWeek}
-                  onChangeText={setTargetPerWeek}
-                  keyboardType="number-pad"
+                <Controller
+                  control={control}
+                  name="weekdays"
+                  render={({ field: { value, onChange } }) => (
+                    <View style={{ gap: 4 }}>
+                      <View style={styles.weekdayRow}>
+                        {WEEKDAY_OPTIONS.map(({ day, label }) => {
+                          const active = value.includes(day);
+                          return (
+                            <Pressable
+                              key={`wd-${day}`}
+                              onPress={() =>
+                                onChange(
+                                  active ? value.filter((d) => d !== day) : [...value, day].sort(),
+                                )
+                              }
+                              style={[styles.dayPill, active && styles.dayPillActive]}
+                            >
+                              <RNText
+                                style={[styles.dayPillText, active && styles.dayPillTextActive]}
+                              >
+                                {label}
+                              </RNText>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      {errors.weekdays?.message ? (
+                        <RNText style={styles.errorText}>{errors.weekdays.message}</RNText>
+                      ) : null}
+                    </View>
+                  )}
                 />
               ) : null}
 
-              <SectionLabel label="Measurement" />
-              <SegmentedControl
-                value={measurementType}
-                onChange={(v) => setMeasurementType(v as HabitMeasurementType)}
-                options={[
-                  { value: "BINARY", label: "Check-off" },
-                  { value: "NUMERIC", label: "Measurable" },
-                ]}
-              />
+              {frequencyType === "X_PER_WEEK" ? (
+                <Controller
+                  control={control}
+                  name="target_per_week"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <Input
+                      label="Times per week (1–7)"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      keyboardType="number-pad"
+                      error={errors.target_per_week?.message}
+                    />
+                  )}
+                />
+              ) : null}
 
               {measurementType === "NUMERIC" ? (
                 <View style={styles.twoCol}>
-                  <View style={styles.col}>
-                    <Input
-                      label="Daily Target"
-                      value={targetValue}
-                      onChangeText={setTargetValue}
-                      keyboardType="number-pad"
+                  <View style={{ flex: 1 }}>
+                    <Controller
+                      control={control}
+                      name="target_value"
+                      render={({ field: { value, onChange, onBlur } }) => (
+                        <Input
+                          label="Daily Target"
+                          value={value}
+                          onChangeText={onChange}
+                          onBlur={onBlur}
+                          keyboardType="number-pad"
+                          error={errors.target_value?.message}
+                        />
+                      )}
                     />
                   </View>
-                  <View style={styles.col}>
-                    <Input label="Unit" value={unit} onChangeText={setUnit} placeholder="mins" />
+                  <View style={{ flex: 1 }}>
+                    <Controller
+                      control={control}
+                      name="unit"
+                      render={({ field: { value, onChange, onBlur } }) => (
+                        <Input
+                          label="Unit"
+                          value={value}
+                          onChangeText={onChange}
+                          onBlur={onBlur}
+                          placeholder="mins"
+                          error={errors.unit?.message}
+                        />
+                      )}
+                    />
                   </View>
                 </View>
               ) : null}
 
-              <Input
-                label="Grace Days / Week (0-3)"
-                value={graceDays}
-                onChangeText={setGraceDays}
-                keyboardType="number-pad"
+              <Controller
+                control={control}
+                name="grace_days_per_week"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Grace Days / Week (0–3)"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    keyboardType="number-pad"
+                    error={errors.grace_days_per_week?.message}
+                  />
+                )}
               />
             </>
           ) : null}
@@ -410,22 +621,38 @@ export function HabitFormModal({
                 </RNText>
                 <Text variant="muted">Enforce Action Gate if missed by cutoff time</Text>
               </View>
-              <Switch value={blockingAlert} onValueChange={setBlockingAlert} />
+              <Controller
+                control={control}
+                name="blocking_alert_enabled"
+                render={({ field: { value, onChange } }) => (
+                  <Switch value={value} onValueChange={onChange} />
+                )}
+              />
             </View>
             {blockingAlert ? (
-              <Input
-                label="Cutoff Time (24h HH:MM)"
-                value={cutoffTime}
-                onChangeText={setCutoffTime}
-                placeholder="21:30"
+              <Controller
+                control={control}
+                name="cutoff_time_hhmm"
+                render={({ field: { value, onChange } }) => (
+                  <TimePicker
+                    label="Cutoff Time"
+                    value={value}
+                    onChange={onChange}
+                    clearable={false}
+                    error={errors.cutoff_time_hhmm?.message}
+                  />
+                )}
               />
             ) : null}
           </Card>
 
+          {submitError ? <RNText style={styles.errorText}>{submitError}</RNText> : null}
+
           <Button
-            label={saving ? "Saving..." : editingHabit ? "Save Changes" : "Create Habit"}
-            loading={saving}
-            onPress={() => void handleSubmit()}
+            label={isSubmitting ? "Saving..." : editingHabit ? "Save Changes" : "Create Habit"}
+            loading={isSubmitting}
+            disabled={!isValid || isSubmitting}
+            onPress={() => void onSubmit()}
           />
         </ScrollView>
       </ModalSafeArea>
@@ -481,7 +708,6 @@ const styles = StyleSheet.create({
   dayPillText: { fontSize: 13, fontWeight: "600", color: BW.fg },
   dayPillTextActive: { color: BW.invertedFg },
   twoCol: { flexDirection: "row", gap: 10 },
-  col: { flex: 1 },
   switchCard: { gap: 10 },
   switchRow: {
     flexDirection: "row",
@@ -490,4 +716,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   switchCopy: { flex: 1, gap: 2 },
+  errorText: { color: BW.danger, fontSize: 12, fontWeight: "500" },
 });
