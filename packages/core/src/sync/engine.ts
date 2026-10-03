@@ -26,6 +26,10 @@ export interface SyncRunResult {
   pulled: number;
   conflicts: SyncConflictInfo[];
   latestSeq: number;
+  /** Records skipped because the same entity has an unpushed local edit. */
+  deferred: number;
+  /** Mutations that exhausted their retries and now await review. */
+  deadLettered: number;
   error?: string;
 }
 
@@ -57,6 +61,7 @@ export class SyncEngine {
   private async runSync(): Promise<SyncRunResult> {
     let pushed = 0;
     let pulled = 0;
+    let deferred = 0;
     const conflicts: SyncConflictInfo[] = [];
 
     const seqRaw = await this.db.getSyncState("last_pulled_seq");
@@ -74,6 +79,9 @@ export class SyncEngine {
           entity_id: item.entity_id,
           op: item.op,
           payload: JSON.parse(item.payload_json) as Record<string, unknown>,
+          base_payload: item.base_payload_json
+            ? (JSON.parse(item.base_payload_json) as Record<string, unknown>)
+            : null,
           base_version: item.base_version,
           created_at_ms: item.created_at_ms,
         }));
@@ -88,6 +96,7 @@ export class SyncEngine {
           await this.db.markOutboxBatchError(
             pending.map((item) => item.mutation_id),
             errMsg,
+            this.maxRetries,
           );
           await this.db.setSyncState("last_sync_error", errMsg);
           return {
@@ -96,15 +105,31 @@ export class SyncEngine {
             pulled,
             conflicts,
             latestSeq: currentSeq,
+            deferred,
+            deadLettered: await this.db.countDeadLetterOutbox(),
             error: errMsg,
           };
         }
 
-        const batchConflicts = await this.db.reconcilePushResults(pushRes.data.results);
+        const batchConflicts = await this.db.reconcilePushResults(
+          pushRes.data.results,
+          this.maxRetries,
+        );
         conflicts.push(...batchConflicts);
         pushed += pushRes.data.results.filter(
           (r) => r.status === "APPLIED" || r.status === "DUPLICATE",
         ).length;
+
+        // If nothing in this batch was resolved, pushing again would just burn
+        // the remaining retries in a tight loop. Stop and let the pull (and the
+        // next sync attempt) make progress.
+        const resolved = pushRes.data.results.filter(
+          (r) =>
+            r.status === "APPLIED" ||
+            r.status === "DUPLICATE" ||
+            (r.status === "CONFLICT" && r.server_record !== undefined),
+        ).length;
+        if (resolved === 0) break;
       }
 
       // Phase 2: Pull remote changes from cursor
@@ -123,21 +148,33 @@ export class SyncEngine {
             pulled,
             conflicts,
             latestSeq: currentSeq,
+            deferred,
+            deadLettered: await this.db.countDeadLetterOutbox(),
             error: errMsg,
           };
         }
 
+        let nextSeq = pullRes.data.next_seq;
+        let stoppedEarly = false;
+
         if (pullRes.data.records.length > 0) {
-          await this.db.applyRemoteRecords(pullRes.data.records);
-          pulled += pullRes.data.records.length;
+          const applied = await this.db.applyRemoteRecords(pullRes.data.records);
+          pulled += applied.applied;
+          if (applied.firstDeferredSeq !== null) {
+            deferred += 1;
+            // Never advance the cursor past a record we deliberately skipped.
+            // It will be re-pulled once the local mutation resolves.
+            nextSeq = Math.max(currentSeq, applied.firstDeferredSeq - 1);
+            stoppedEarly = true;
+          }
         }
 
-        if (pullRes.data.next_seq > currentSeq) {
-          currentSeq = pullRes.data.next_seq;
+        if (nextSeq > currentSeq) {
+          currentSeq = nextSeq;
           await this.db.setSyncState("last_pulled_seq", String(currentSeq));
         }
 
-        if (!pullRes.data.has_more) break;
+        if (stoppedEarly || !pullRes.data.has_more) break;
       }
 
       await this.db.setSyncState("last_sync_at_ms", String(Date.now()));
@@ -149,6 +186,8 @@ export class SyncEngine {
         pulled,
         conflicts,
         latestSeq: currentSeq,
+        deferred,
+        deadLettered: await this.db.countDeadLetterOutbox(),
       };
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : "Unexpected sync error";
@@ -159,6 +198,8 @@ export class SyncEngine {
         pulled,
         conflicts,
         latestSeq: currentSeq,
+        deferred,
+        deadLettered: await this.db.countDeadLetterOutbox().catch(() => 0),
         error: errMsg,
       };
     }

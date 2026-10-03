@@ -83,6 +83,12 @@ export const SyncMutationInputSchema = z.object({
   entity_id: z.string().min(1),
   op: SyncOpSchema,
   payload: z.record(z.unknown()).default({}),
+  /**
+   * Snapshot of the entity as the client last saw it at `base_version`.
+   * Enables a three-way field merge instead of blindly taking one side.
+   * Null/absent for creates and older clients.
+   */
+  base_payload: z.record(z.unknown()).nullable().optional(),
   base_version: z.number().int().min(0),
   created_at_ms: z.number().int().positive(),
 });
@@ -117,6 +123,13 @@ export const SyncPushMutationStatusSchema = z.enum([
 ]);
 export type SyncPushMutationStatus = z.infer<typeof SyncPushMutationStatusSchema>;
 
+export const SyncFieldConflictSchema = z.object({
+  field: z.string().min(1),
+  local_value: z.unknown(),
+  server_value: z.unknown(),
+});
+export type SyncFieldConflict = z.infer<typeof SyncFieldConflictSchema>;
+
 export const SyncPushMutationResultSchema = z.object({
   mutation_id: z.string(),
   entity_type: SyncEntityTypeSchema,
@@ -125,6 +138,8 @@ export const SyncPushMutationResultSchema = z.object({
   server_version: z.number().int().min(1).optional(),
   server_seq: z.number().int().min(1).optional(),
   server_record: SyncRecordSchema.optional(),
+  /** Present when a three-way merge resolved non-conflicting fields. */
+  field_conflicts: z.array(SyncFieldConflictSchema).optional(),
   error: z.string().optional(),
 });
 

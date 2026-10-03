@@ -136,22 +136,43 @@ CREATE INDEX IF NOT EXISTS idx_local_blocking_alerts_status
   ON blocking_alerts(status, severity, triggered_at_ms);
 `;
 
+const LOCAL_MIGRATION_004 = `
+ALTER TABLE local_sync_outbox ADD COLUMN base_payload_json TEXT;
+ALTER TABLE local_sync_outbox ADD COLUMN dead_lettered_at_ms INTEGER;
+
+CREATE TABLE IF NOT EXISTS sync_conflicts (
+  id TEXT PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  field_name TEXT NOT NULL,
+  local_value_json TEXT,
+  server_value_json TEXT,
+  server_version INTEGER,
+  detected_at_ms INTEGER NOT NULL,
+  resolved_at_ms INTEGER,
+  resolution TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_conflicts_pending
+  ON sync_conflicts(resolved_at_ms);
+`;
+
 async function applyLocalMigration(
   executor: LocalSqliteExecutor,
   name: string,
   sql: string,
 ): Promise<void> {
-  await executor.exec(sql);
   const existing = await executor.get<{ name: string }>(
     "SELECT name FROM _local_migrations WHERE name = ?",
     [name],
   );
-  if (!existing) {
-    await executor.run("INSERT INTO _local_migrations (name, applied_at_ms) VALUES (?, ?)", [
-      name,
-      Date.now(),
-    ]);
-  }
+  if (existing) return;
+
+  await executor.exec(sql);
+  await executor.run("INSERT INTO _local_migrations (name, applied_at_ms) VALUES (?, ?)", [
+    name,
+    Date.now(),
+  ]);
 }
 
 export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<void> {
@@ -159,8 +180,16 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
   await executor.exec("PRAGMA foreign_keys = ON;");
   await executor.exec("PRAGMA busy_timeout = 5000;");
   await executor.exec("PRAGMA synchronous = NORMAL;");
+  await executor.exec(`
+    CREATE TABLE IF NOT EXISTS _local_migrations (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      applied_at_ms INTEGER NOT NULL
+    );
+  `);
 
   await applyLocalMigration(executor, "001_local_sync_core", LOCAL_MIGRATION_001);
   await applyLocalMigration(executor, "002_links_and_automations", LOCAL_MIGRATION_002);
   await applyLocalMigration(executor, "003_blocking_alerts", LOCAL_MIGRATION_003);
+  await applyLocalMigration(executor, "004_sync_merge_and_dead_letter", LOCAL_MIGRATION_004);
 }

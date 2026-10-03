@@ -24,7 +24,13 @@ function formatTodayDate(date: Date): string {
 export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
   const { displayName } = useAuthStore();
   const { counts, saving, captureItem } = useInboxStore();
-  const { status: syncStatus, pendingCount, syncNow } = useSyncStore();
+  const {
+    status: syncStatus,
+    pendingCount,
+    conflictCount,
+    deadLetterCount,
+    syncNow,
+  } = useSyncStore();
 
   const [quickText, setQuickText] = useState("");
   const [quickError, setQuickError] = useState<string | null>(null);
@@ -93,6 +99,30 @@ export function TodayView({ onOpenInbox }: { onOpenInbox: () => void }) {
           onPress={() => void handleQuickCapture()}
         />
       </Card>
+
+      {conflictCount + deadLetterCount > 0 ? (
+        <>
+          <SectionLabel label="Sync Health" />
+          <ListGroup>
+            {conflictCount > 0 ? (
+              <ListRow
+                label="Unresolved conflicts"
+                subtitle="Fields kept on the server; review when convenient"
+                value={`${conflictCount}`}
+                isLast={deadLetterCount === 0}
+              />
+            ) : null}
+            {deadLetterCount > 0 ? (
+              <ListRow
+                label="Mutations needing attention"
+                subtitle="These edits failed repeatedly and were not applied"
+                value={`${deadLetterCount}`}
+                isLast
+              />
+            ) : null}
+          </ListGroup>
+        </>
+      ) : null}
 
       <SectionLabel label="Universal Inbox" />
       <ListGroup>

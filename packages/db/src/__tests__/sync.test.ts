@@ -190,4 +190,155 @@ describe("@spine/db sync", () => {
 
     await adapter.close();
   });
+
+  it("merges non-overlapping fields and reports true conflicts", async () => {
+    const { adapter } = await setupAdapter();
+    const now = 1_750_000_000_000;
+
+    const create = async (id: string, text: string) =>
+      adapter.applySyncMutations(
+        "user_1",
+        [
+          {
+            mutation_id: `create_${id}`,
+            entity_type: "universal_inbox_item",
+            entity_id: id,
+            op: "UPSERT",
+            payload: { content_type: "TEXT", raw_text: text, url: null, status: "PENDING" },
+            base_version: 0,
+            created_at_ms: now,
+          },
+        ],
+        now,
+      );
+
+    // --- Non-overlapping merge ---
+    await create("item_merge", "base text");
+    await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "server_edit",
+          entity_type: "universal_inbox_item",
+          entity_id: "item_merge",
+          op: "UPSERT",
+          payload: {
+            content_type: "TEXT",
+            raw_text: "server changed text",
+            url: null,
+            status: "PENDING",
+          },
+          base_version: 1,
+          created_at_ms: now + 10,
+        },
+      ],
+      now + 10,
+    );
+
+    const merged = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "client_edit",
+          entity_type: "universal_inbox_item",
+          entity_id: "item_merge",
+          op: "UPSERT",
+          payload: {
+            content_type: "TEXT",
+            raw_text: "base text",
+            url: "https://client.example",
+            status: "TRIAGED",
+          },
+          base_payload: {
+            content_type: "TEXT",
+            raw_text: "base text",
+            url: null,
+            status: "PENDING",
+          },
+          base_version: 1,
+          created_at_ms: now + 20,
+        },
+      ],
+      now + 20,
+    );
+
+    expect(merged.results[0]?.status).toBe("APPLIED");
+    expect(merged.results[0]?.field_conflicts).toBeUndefined();
+    expect(merged.results[0]?.server_record?.payload).toMatchObject({
+      raw_text: "server changed text",
+      url: "https://client.example",
+      status: "TRIAGED",
+    });
+
+    // --- True field conflict ---
+    await create("item_conflict", "base text");
+    await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "server_edit_2",
+          entity_type: "universal_inbox_item",
+          entity_id: "item_conflict",
+          op: "UPSERT",
+          payload: {
+            content_type: "TEXT",
+            raw_text: "server wins text",
+            url: null,
+            status: "PENDING",
+          },
+          base_version: 1,
+          created_at_ms: now + 30,
+        },
+      ],
+      now + 30,
+    );
+
+    const conflicted = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "client_edit_2",
+          entity_type: "universal_inbox_item",
+          entity_id: "item_conflict",
+          op: "UPSERT",
+          payload: { content_type: "TEXT", raw_text: "client text", url: null, status: "PENDING" },
+          base_payload: {
+            content_type: "TEXT",
+            raw_text: "base text",
+            url: null,
+            status: "PENDING",
+          },
+          base_version: 1,
+          created_at_ms: now + 40,
+        },
+      ],
+      now + 40,
+    );
+
+    expect(conflicted.results[0]?.status).toBe("APPLIED");
+    expect(conflicted.results[0]?.server_record?.payload.raw_text).toBe("server wins text");
+    expect(conflicted.results[0]?.field_conflicts).toEqual([
+      { field: "raw_text", local_value: "client text", server_value: "server wins text" },
+    ]);
+
+    // --- Deleting an already-missing entity is idempotent ---
+    const missingDelete = await adapter.applySyncMutations(
+      "user_1",
+      [
+        {
+          mutation_id: "delete_missing",
+          entity_type: "universal_inbox_item",
+          entity_id: "never_existed",
+          op: "DELETE",
+          payload: {},
+          base_version: 3,
+          created_at_ms: now + 50,
+        },
+      ],
+      now + 50,
+    );
+    expect(missingDelete.results[0]?.status).toBe("APPLIED");
+
+    await adapter.close();
+  });
 });

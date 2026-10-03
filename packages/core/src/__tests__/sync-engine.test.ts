@@ -208,4 +208,116 @@ describe("@spine/core local sqlite & sync engine", () => {
     execA.close();
     execB.close();
   });
+
+  it("never advances the pull cursor past a deferred record", async () => {
+    const transport = createInMemoryServerTransport();
+    const execA = new NodeSqliteExecutor(":memory:");
+    const execB = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(execA);
+    await initLocalDatabase(execB);
+
+    const dbA = new LocalDatabase(execA);
+    const dbB = new LocalDatabase(execB);
+    const syncA = new SyncEngine({ db: dbA, transport });
+    const syncB = new SyncEngine({ db: dbB, transport });
+
+    const item = await dbA.upsertEntity("universal_inbox_item", {
+      content_type: "TEXT",
+      raw_text: "version one",
+    });
+    await syncA.syncNow();
+    await syncB.syncNow();
+
+    // B edits locally (pending outbox); A then advances the server record.
+    await dbB.upsertEntity(
+      "universal_inbox_item",
+      { content_type: "TEXT", raw_text: "local B edit" },
+      { id: item.id },
+    );
+    await dbA.upsertEntity(
+      "universal_inbox_item",
+      { content_type: "TEXT", raw_text: "server moved on" },
+      { id: item.id },
+    );
+    await syncA.syncNow();
+
+    // A transport that cannot resolve the push yet (CONFLICT without a server
+    // record) forces the pull to defer the same entity.
+    const stuckTransport: SyncTransport = {
+      async syncPush(payload) {
+        return {
+          ok: true,
+          data: {
+            results: payload.mutations.map((m) => ({
+              mutation_id: m.mutation_id,
+              entity_type: m.entity_type,
+              entity_id: m.entity_id,
+              status: "CONFLICT" as const,
+              error: "Entity does not exist on server",
+            })),
+            latest_seq: 2,
+          },
+        };
+      },
+      syncPull: (params) => transport.syncPull(params),
+    };
+    const stuckSync = new SyncEngine({ db: dbB, transport: stuckTransport });
+    const stuck = await stuckSync.syncNow();
+    expect(stuck.ok).toBe(true);
+    expect(stuck.deferred).toBe(1);
+    expect(await dbB.getSyncState("last_pulled_seq")).toBe("1");
+
+    // Once the push resolves, the record is re-pulled and the cursor catches up.
+    const resolved = await syncB.syncNow();
+    expect(resolved.ok).toBe(true);
+    expect(await dbB.getSyncState("last_pulled_seq")).toBe("2");
+    const final = await dbB.getEntity("universal_inbox_item", item.id);
+    expect(final?.payload.raw_text).toBe("server moved on");
+
+    execA.close();
+    execB.close();
+  });
+
+  it("moves permanently rejected mutations to a dead-letter queue", async () => {
+    const exec = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(exec);
+    const db = new LocalDatabase(exec);
+
+    const rejecting: SyncTransport = {
+      async syncPush(payload) {
+        return {
+          ok: true,
+          data: {
+            results: payload.mutations.map((m) => ({
+              mutation_id: m.mutation_id,
+              entity_type: m.entity_type,
+              entity_id: m.entity_id,
+              status: "REJECTED" as const,
+              error: "Invalid payload",
+            })),
+            latest_seq: 0,
+          },
+        };
+      },
+      async syncPull() {
+        return { ok: true, data: { records: [], next_seq: 0, has_more: false } };
+      },
+    };
+    const engine = new SyncEngine({ db, transport: rejecting, maxRetries: 2 });
+
+    await db.upsertEntity("universal_inbox_item", { content_type: "TEXT", raw_text: "poison" });
+    await engine.syncNow();
+    const second = await engine.syncNow();
+
+    expect(await db.getPendingOutbox()).toHaveLength(0);
+    const dead = await db.getDeadLetterOutbox();
+    expect(dead).toHaveLength(1);
+    expect(second.deadLettered).toBe(1);
+
+    await db.retryDeadLetterMutation(dead[0]!.mutation_id);
+    expect(await db.getPendingOutbox()).toHaveLength(1);
+    expect(await db.getDeadLetterOutbox()).toHaveLength(0);
+
+    exec.close();
+  });
 });

@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type {
   AppearanceTheme,
+  SyncFieldConflict,
   SyncMutationInput,
   SyncPullResponse,
   SyncPushMutationResult,
@@ -9,6 +10,53 @@ import type {
 } from "@spine/types";
 import type { Pool, PoolClient } from "pg";
 import { SERVER_SYNC_REGISTRY, getServerSyncTableSpec, rowToSyncRecord } from "./sync-registry.js";
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || a === undefined) return b === null || b === undefined;
+  if (b === null || b === undefined) return false;
+  if (typeof a === "object" || typeof b === "object") {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  return a === b;
+}
+
+/**
+ * Three-way merge of non-overlapping field changes.
+ *
+ * For each column: if the client did not change it since `base`, keep the
+ * server value; if the server did not change it, take the client value; if
+ * both changed it differently, keep the server value and report a conflict for
+ * the user to review. Returns null when no base snapshot is available.
+ */
+export function mergeMutationFields(
+  spec: ReturnType<typeof getServerSyncTableSpec>,
+  basePayload: Record<string, unknown> | null | undefined,
+  clientPayload: Record<string, unknown>,
+  serverRow: Record<string, unknown>,
+): { values: Record<string, unknown>; conflicts: SyncFieldConflict[] } | null {
+  if (!spec || basePayload === null || basePayload === undefined) return null;
+
+  const values: Record<string, unknown> = {};
+  const conflicts: SyncFieldConflict[] = [];
+
+  for (const col of spec.domainColumns) {
+    const base = basePayload[col] ?? null;
+    const client = clientPayload[col] ?? null;
+    const server = serverRow[col] ?? null;
+
+    if (valuesEqual(client, base)) {
+      values[col] = server;
+    } else if (valuesEqual(server, base) || valuesEqual(client, server)) {
+      values[col] = client;
+    } else {
+      values[col] = server;
+      conflicts.push({ field: col, local_value: client, server_value: server });
+    }
+  }
+
+  return { values, conflicts };
+}
 
 export class OwnerAlreadyExistsError extends Error {
   constructor() {
@@ -751,17 +799,34 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
           }
 
           const currentVersion = Number(existing.version);
+          let didMerge = false;
+          let writeValues: Record<string, unknown> = validated.values;
+          let fieldConflicts: SyncFieldConflict[] | undefined;
+
           if (mutation.base_version !== currentVersion) {
-            results.push({
-              mutation_id: mutation.mutation_id,
-              entity_type: mutation.entity_type,
-              entity_id: mutation.entity_id,
-              status: "CONFLICT",
-              server_version: currentVersion,
-              server_seq: Number(existing.server_seq),
-              server_record: rowToSyncRecord(spec, existing),
-            });
-            continue;
+            const merged = mergeMutationFields(
+              spec,
+              mutation.base_payload,
+              mutation.payload,
+              existing,
+            );
+            if (!merged) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "CONFLICT",
+                server_version: currentVersion,
+                server_seq: Number(existing.server_seq),
+                server_record: rowToSyncRecord(spec, existing),
+              });
+              continue;
+            }
+            didMerge = true;
+            writeValues = merged.values;
+            if (merged.conflicts.length > 0) {
+              fieldConflicts = merged.conflicts;
+            }
           }
 
           const nextSeq = this.nextSeqSqlite(userId);
@@ -774,7 +839,7 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
             "server_seq = ?",
           ].join(", ");
           const values: SQLInputValue[] = [
-            ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+            ...spec.domainColumns.map((col) => (writeValues[col] ?? null) as SQLInputValue),
             nowMs,
             nextVersion,
             nextSeq,
@@ -798,6 +863,13 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
               nextSeq,
               nowMs,
             );
+          let mergedRecord: SyncRecord | undefined;
+          if (didMerge) {
+            const updated = this.db
+              .prepare(`SELECT * FROM ${spec.tableName} WHERE id = ? AND user_id = ?`)
+              .get(mutation.entity_id, userId) as Record<string, unknown> | undefined;
+            if (updated) mergedRecord = rowToSyncRecord(spec, updated);
+          }
           results.push({
             mutation_id: mutation.mutation_id,
             entity_type: mutation.entity_type,
@@ -805,19 +877,33 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
             status: "APPLIED",
             server_version: nextVersion,
             server_seq: nextSeq,
+            server_record: mergedRecord,
+            field_conflicts: fieldConflicts,
           });
           continue;
         }
 
         // DELETE
         if (!existing) {
-          results.push({
-            mutation_id: mutation.mutation_id,
-            entity_type: mutation.entity_type,
-            entity_id: mutation.entity_id,
-            status: mutation.base_version > 0 ? "CONFLICT" : "REJECTED",
-            error: "Entity does not exist on server",
-          });
+          // Deleting something already gone is idempotently successful. A
+          // client that never knew the entity (base_version 0) is rejected so
+          // it can drop its local phantom rather than retry forever.
+          if (mutation.base_version > 0) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "APPLIED",
+            });
+          } else {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "REJECTED",
+              error: "Entity does not exist on server",
+            });
+          }
           continue;
         }
 
@@ -1475,17 +1561,34 @@ export class PgServerDbAdapter implements ServerDbAdapter {
           }
 
           const currentVersion = Number(existing.version);
+          let didMerge = false;
+          let writeValues: Record<string, unknown> = validated.values;
+          let fieldConflicts: SyncFieldConflict[] | undefined;
+
           if (mutation.base_version !== currentVersion) {
-            results.push({
-              mutation_id: mutation.mutation_id,
-              entity_type: mutation.entity_type,
-              entity_id: mutation.entity_id,
-              status: "CONFLICT",
-              server_version: currentVersion,
-              server_seq: Number(existing.server_seq),
-              server_record: rowToSyncRecord(spec, existing),
-            });
-            continue;
+            const merged = mergeMutationFields(
+              spec,
+              mutation.base_payload,
+              mutation.payload,
+              existing,
+            );
+            if (!merged) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "CONFLICT",
+                server_version: currentVersion,
+                server_seq: Number(existing.server_seq),
+                server_record: rowToSyncRecord(spec, existing),
+              });
+              continue;
+            }
+            didMerge = true;
+            writeValues = merged.values;
+            if (merged.conflicts.length > 0) {
+              fieldConflicts = merged.conflicts;
+            }
           }
 
           const nextSeq = await this.nextSeqPg(client, userId);
@@ -1500,7 +1603,7 @@ export class PgServerDbAdapter implements ServerDbAdapter {
           const idParam = `$${spec.domainColumns.length + 4}`;
           const userParam = `$${spec.domainColumns.length + 5}`;
           const values = [
-            ...spec.domainColumns.map((col) => validated.values[col] ?? null),
+            ...spec.domainColumns.map((col) => writeValues[col] ?? null),
             nowMs,
             nextVersion,
             nextSeq,
@@ -1524,6 +1627,15 @@ export class PgServerDbAdapter implements ServerDbAdapter {
               nowMs,
             ],
           );
+          let mergedRecord: SyncRecord | undefined;
+          if (didMerge) {
+            const updatedRes = await client.query(
+              `SELECT * FROM ${spec.tableName} WHERE id = $1 AND user_id = $2`,
+              [mutation.entity_id, userId],
+            );
+            const updated = updatedRes.rows[0] as Record<string, unknown> | undefined;
+            if (updated) mergedRecord = rowToSyncRecord(spec, updated);
+          }
           results.push({
             mutation_id: mutation.mutation_id,
             entity_type: mutation.entity_type,
@@ -1531,19 +1643,30 @@ export class PgServerDbAdapter implements ServerDbAdapter {
             status: "APPLIED",
             server_version: nextVersion,
             server_seq: nextSeq,
+            server_record: mergedRecord,
+            field_conflicts: fieldConflicts,
           });
           continue;
         }
 
         // DELETE
         if (!existing) {
-          results.push({
-            mutation_id: mutation.mutation_id,
-            entity_type: mutation.entity_type,
-            entity_id: mutation.entity_id,
-            status: mutation.base_version > 0 ? "CONFLICT" : "REJECTED",
-            error: "Entity does not exist on server",
-          });
+          if (mutation.base_version > 0) {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "APPLIED",
+            });
+          } else {
+            results.push({
+              mutation_id: mutation.mutation_id,
+              entity_type: mutation.entity_type,
+              entity_id: mutation.entity_id,
+              status: "REJECTED",
+              error: "Entity does not exist on server",
+            });
+          }
           continue;
         }
 
