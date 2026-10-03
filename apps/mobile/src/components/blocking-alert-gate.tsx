@@ -2,12 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { EMERGENCY_OVERRIDE_PHRASE } from "@spine/core";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { createAccountScopeId } from "../lib/account-scope";
 import { type EnforcementStatus, getEnforcementBridge } from "../lib/enforcement";
 import { isBlockingAlertForAccount, useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
+import { ModalSafeArea } from "./primitives";
 import { Badge, Button, Card, Input, Text } from "./ui";
 
 export function BlockingAlertGate() {
@@ -99,7 +99,7 @@ export function BlockingAlertGate() {
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={() => {}}>
-      <SafeAreaView style={styles.safe}>
+      <ModalSafeArea style={styles.safe}>
         <ScrollView contentContainerStyle={styles.container}>
           <View style={styles.header}>
             <View style={styles.shieldBox}>
@@ -188,7 +188,7 @@ export function BlockingAlertGate() {
             </Card>
           ) : null}
         </ScrollView>
-      </SafeAreaView>
+      </ModalSafeArea>
     </Modal>
   );
 }

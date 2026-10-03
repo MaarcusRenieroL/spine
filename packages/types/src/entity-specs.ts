@@ -8,16 +8,19 @@ import type { SyncEntityType } from "./entity-types.js";
 import {
   BudgetPayloadSchema,
   CreditCardPayloadSchema,
+  FinanceIouPayloadSchema,
   LedgerAccountPayloadSchema,
   LedgerEntryPayloadSchema,
   LedgerRulePayloadSchema,
   LoanEmiPayloadSchema,
   SubscriptionPayloadSchema,
 } from "./finance.js";
+import { AppBlockerRulePayloadSchema, FocusSessionPayloadSchema } from "./focus.js";
+import { HabitCheckinPayloadSchema, HabitPayloadSchema } from "./habits.js";
 import { UniversalInboxPayloadSchema } from "./sync.js";
 import { VaultItemHistoryPayloadSchema, VaultItemPayloadSchema } from "./vault.js";
 
-export type EntityColumnType = "text" | "integer" | "boolean" | "timestamp";
+export type EntityColumnType = "text" | "integer" | "boolean" | "timestamp" | "json";
 
 export interface EntityColumnSpec {
   name: string;
@@ -174,7 +177,7 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "note", type: "text" },
       { name: "merchant", type: "text" },
       { name: "category", type: "text" },
-      { name: "tags", type: "text", notNull: true, defaultSql: "'[]'" },
+      { name: "tags", type: "json", notNull: true, defaultSql: "'[]'" },
       { name: "occurred_at_ms", type: "timestamp", notNull: true },
       { name: "posted_at_ms", type: "timestamp" },
       { name: "is_reconciled", type: "boolean", notNull: true, defaultSql: "0" },
@@ -204,7 +207,7 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "match_account_id", type: "text" },
       { name: "match_source", type: "text" },
       { name: "set_category", type: "text" },
-      { name: "set_tags", type: "text", notNull: true, defaultSql: "'[]'" },
+      { name: "set_tags", type: "json", notNull: true, defaultSql: "'[]'" },
       { name: "set_account_id", type: "text" },
       { name: "set_counterparty_account_id", type: "text" },
     ],
@@ -297,6 +300,106 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
     ],
     search: { title: ["name", "merchant"], body: ["category"] },
   },
+  {
+    type: "finance_iou",
+    tableName: "finance_ious",
+    schema: FinanceIouPayloadSchema,
+    columns: [
+      { name: "person_name", type: "text", notNull: true },
+      { name: "contact_id", type: "text" },
+      { name: "direction", type: "text", notNull: true },
+      { name: "total_amount_paise", type: "integer", notNull: true },
+      { name: "settled_amount_paise", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "currency", type: "text", notNull: true, defaultSql: "'INR'" },
+      { name: "note", type: "text" },
+      { name: "occurred_at_ms", type: "timestamp", notNull: true },
+      { name: "due_at_ms", type: "timestamp" },
+      { name: "status", type: "text", notNull: true, defaultSql: "'OPEN'" },
+      { name: "account_id", type: "text" },
+      { name: "trigger_blocking_alert", type: "boolean", notNull: true, defaultSql: "0" },
+    ],
+    search: { title: ["person_name"], body: ["note"] },
+  },
+  {
+    type: "habit",
+    tableName: "habits",
+    schema: HabitPayloadSchema,
+    columns: [
+      { name: "title", type: "text", notNull: true },
+      { name: "description", type: "text" },
+      { name: "habit_type", type: "text", notNull: true, defaultSql: "'BUILD'" },
+      { name: "frequency_type", type: "text", notNull: true, defaultSql: "'DAILY'" },
+      { name: "target_per_week", type: "integer" },
+      { name: "weekdays", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "measurement_type", type: "text", notNull: true, defaultSql: "'BINARY'" },
+      { name: "target_value", type: "integer" },
+      { name: "unit", type: "text" },
+      { name: "routine_slot", type: "text", notNull: true, defaultSql: "'ANYTIME'" },
+      { name: "grace_days_per_week", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "cutoff_time_hhmm", type: "text" },
+      { name: "blocking_alert_enabled", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "icon", type: "text" },
+      { name: "is_archived", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "sort_order", type: "integer", notNull: true, defaultSql: "0" },
+    ],
+    search: { title: ["title"], body: ["description", "routine_slot", "habit_type"] },
+  },
+  {
+    type: "habit_checkin",
+    tableName: "habit_checkins",
+    schema: HabitCheckinPayloadSchema,
+    columns: [
+      { name: "habit_id", type: "text", notNull: true },
+      { name: "checkin_date", type: "text", notNull: true },
+      { name: "status", type: "text", notNull: true },
+      { name: "value", type: "integer" },
+      { name: "note", type: "text" },
+      { name: "trigger_tag", type: "text" },
+      { name: "source", type: "text", notNull: true, defaultSql: "'MANUAL'" },
+    ],
+    search: { title: ["checkin_date", "status"], body: ["note", "trigger_tag"] },
+  },
+  {
+    type: "focus_session",
+    tableName: "focus_sessions",
+    schema: FocusSessionPayloadSchema,
+    columns: [
+      { name: "mode", type: "text", notNull: true, defaultSql: "'POMODORO'" },
+      { name: "label", type: "text", notNull: true },
+      { name: "planned_duration_sec", type: "integer", notNull: true, defaultSql: "1500" },
+      { name: "actual_duration_sec", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "status", type: "text", notNull: true, defaultSql: "'RUNNING'" },
+      { name: "strict_lock", type: "boolean", notNull: true, defaultSql: "1" },
+      { name: "linked_habit_id", type: "text" },
+      { name: "linked_task_id", type: "text" },
+      { name: "linked_project_id", type: "text" },
+      { name: "started_at_ms", type: "timestamp", notNull: true },
+      { name: "ended_at_ms", type: "timestamp" },
+      { name: "notes", type: "text" },
+    ],
+    search: { title: ["label"], body: ["mode", "notes"] },
+  },
+  {
+    type: "app_blocker_rule",
+    tableName: "app_blocker_rules",
+    schema: AppBlockerRulePayloadSchema,
+    columns: [
+      { name: "rule_type", type: "text", notNull: true },
+      { name: "name", type: "text", notNull: true },
+      { name: "is_enabled", type: "boolean", notNull: true, defaultSql: "1" },
+      { name: "package_or_domain", type: "text" },
+      { name: "daily_cap_mins", type: "integer" },
+      { name: "weekly_grace_mins", type: "integer" },
+      { name: "used_grace_mins", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "earn_to_unlock_enabled", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "earn_habit_ids", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "reels_blocked_today", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "nsfw_keywords", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "anti_tamper_lock_until_ms", type: "timestamp" },
+      { name: "allowed_apps", type: "json", notNull: true, defaultSql: "'[]'" },
+    ],
+    search: { title: ["name"], body: ["rule_type", "package_or_domain"] },
+  },
 ];
 
 export const ENTITY_SPEC_BY_TYPE: ReadonlyMap<SyncEntityType, EntitySpec> = new Map(
@@ -338,6 +441,8 @@ function valueToDb(type: EntityColumnType, value: unknown): string | number | nu
     case "integer":
     case "timestamp":
       return Number(value);
+    case "json":
+      return JSON.stringify(value);
     default:
       return String(value);
   }
@@ -351,6 +456,13 @@ function valueFromDb(type: EntityColumnType, value: unknown): unknown {
     case "integer":
     case "timestamp":
       return Number(value);
+    case "json":
+      if (typeof value !== "string") return value;
+      try {
+        return JSON.parse(value);
+      } catch {
+        return [];
+      }
     default:
       return String(value);
   }
@@ -377,12 +489,14 @@ const SYNC_DDL_TYPES = {
     integer: "INTEGER",
     boolean: "INTEGER",
     timestamp: "INTEGER",
+    json: "TEXT",
   },
   pg: {
     text: "TEXT",
     integer: "INTEGER",
     boolean: "INTEGER",
     timestamp: "BIGINT",
+    json: "TEXT",
   },
 } as const;
 

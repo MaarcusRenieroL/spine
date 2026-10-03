@@ -27,6 +27,16 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Maximum accepted request body size in bytes. */
   bodyLimitBytes: number;
+  /** Google OAuth2 client ID for Gmail finance ingestion. */
+  gmailClientId: string;
+  /** Google OAuth2 client secret for Gmail finance ingestion. */
+  gmailClientSecret: string;
+  /** OAuth2 redirect URI registered in Google Cloud Console. */
+  gmailRedirectUri: string;
+  /** Polling interval for the Gmail background worker (ms). */
+  gmailPollIntervalMs: number;
+  /** Default Gmail search query for bank/UPI transaction alerts. */
+  gmailDefaultQuery: string;
 }
 
 function deriveMasterKeyBytes(raw: string): Uint8Array {
@@ -78,9 +88,11 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
       .filter(Boolean)
   ).filter((origin) => origin !== "*");
 
+  const port = overrides.port ?? Number(process.env.PORT ?? 3000);
+
   return {
     host: overrides.host ?? process.env.HOST ?? "0.0.0.0",
-    port: overrides.port ?? Number(process.env.PORT ?? 3000),
+    port,
     dbMode: overrides.dbMode ?? (process.env.SPINE_DB_MODE === "postgres" ? "postgres" : "sqlite"),
     sqlitePath: overrides.sqlitePath ?? process.env.SPINE_SQLITE_PATH ?? "./spine-server.db",
     databaseUrl:
@@ -99,5 +111,17 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     corsOrigins,
     trustProxy: overrides.trustProxy ?? process.env.SPINE_TRUST_PROXY === "1",
     bodyLimitBytes: overrides.bodyLimitBytes ?? 1024 * 1024,
+    gmailClientId: overrides.gmailClientId ?? process.env.GMAIL_CLIENT_ID ?? "",
+    gmailClientSecret: overrides.gmailClientSecret ?? process.env.GMAIL_CLIENT_SECRET ?? "",
+    gmailRedirectUri:
+      overrides.gmailRedirectUri ??
+      process.env.GMAIL_REDIRECT_URI ??
+      `http://localhost:${port}/api/v1/finance/gmail/callback`,
+    gmailPollIntervalMs:
+      overrides.gmailPollIntervalMs ?? Number(process.env.GMAIL_POLL_INTERVAL_MS ?? 180_000),
+    gmailDefaultQuery:
+      overrides.gmailDefaultQuery ??
+      process.env.GMAIL_FINANCE_QUERY ??
+      "(debited OR credited OR spent OR UPI OR HDFC OR Canara OR SBI OR ICICI) newer_than:7d",
   };
 }

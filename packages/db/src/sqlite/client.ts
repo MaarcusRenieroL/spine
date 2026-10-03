@@ -222,6 +222,18 @@ function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void
   }
 }
 
+const SQLITE_MIGRATION_007 = `
+CREATE TABLE IF NOT EXISTS gmail_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT,
+  refresh_token_encrypted_json TEXT NOT NULL,
+  query TEXT NOT NULL,
+  last_synced_at_ms INTEGER,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+`;
+
 export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
@@ -230,5 +242,6 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "005_blocking_alerts", SQLITE_MIGRATION_005);
   ensureSqliteVaultKeyRevisionColumn(db);
   applySqliteMigration(db, "006_vault_key_revisions", "SELECT 1;");
+  applySqliteMigration(db, "007_gmail_connections", SQLITE_MIGRATION_007);
   db.exec(buildEntityTableDdl("sqlite", "server"));
 }

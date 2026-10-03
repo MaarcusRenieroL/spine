@@ -41,3 +41,5 @@ export * from "./sync.js";
 export * from "./vault.js";
 export * from "./vault-keys.js";
 export * from "./finance.js";
+export * from "./focus.js";
+export * from "./habits.js";

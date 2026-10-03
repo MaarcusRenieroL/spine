@@ -15,9 +15,12 @@ import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { type ServerConfig, loadServerConfig } from "./config.js";
 import { createAuthRoutes } from "./modules/auth/routes.js";
+import { createFinanceRoutes, handleGmailOAuthCallback } from "./modules/finance/routes.js";
 import { createSettingsRoutes } from "./modules/settings/routes.js";
 import { createSyncRoutes } from "./modules/sync/routes.js";
 import { createVaultKeyRoutes } from "./modules/vault-keys/routes.js";
+import { GmailFinanceWorker } from "./workers/gmail-finance-worker.js";
+import { WorkerRegistry } from "./workers/index.js";
 
 export * from "./config.js";
 
@@ -102,16 +105,27 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   app.route("/api/v1/auth/vault-keys", createVaultKeyRoutes(db, config));
   app.route("/api/v1/settings", createSettingsRoutes(db, config));
   app.route("/api/v1/sync", createSyncRoutes(db, config));
+  app.route("/api/v1/finance", createFinanceRoutes(db, config));
+  // Legacy Life OS Google Cloud OAuth redirect URI alias
+  app.get("/v1/batches/gmail/callback", (c) => handleGmailOAuthCallback(c, db, config));
 
   return app;
 }
 
 const isMain = process.argv[1]?.endsWith("index.ts") || process.argv[1]?.endsWith("index.js");
 if (isMain) {
+  try {
+    process.loadEnvFile?.(new URL("../../../.env", import.meta.url));
+  } catch {
+    // No root .env file present; rely on process environment variables
+  }
   const config = loadServerConfig();
   initServerDb(config)
     .then((db) => {
       const app = createApp({ db, config });
+      const workers = new WorkerRegistry();
+      workers.register(new GmailFinanceWorker(db, config));
+      workers.startAll();
       serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
         console.log(
           `Spine server listening on http://${config.host}:${info.port} (db=${config.dbMode})`,

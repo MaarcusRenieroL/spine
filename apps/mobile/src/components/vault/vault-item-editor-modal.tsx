@@ -2,10 +2,9 @@ import { type DecryptedVaultItem, generatePassword } from "@spine/core";
 import type { VaultItemSecret, VaultItemType } from "@spine/types";
 import { useEffect, useState } from "react";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useVaultStore } from "../../state/vault-store";
 import { BW } from "../../theme/bw";
-import { NavHeader, SwitchRow } from "../primitives";
+import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
 import { Button, Input, Select, type SelectOption } from "../ui";
 import { VAULT_TYPE_OPTIONS, formatMsToDateInput, parseExpiryDateToMs } from "./vault-metadata";
 
@@ -317,7 +316,7 @@ export function VaultItemEditorModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe}>
+      <ModalSafeArea style={styles.safe}>
         <NavHeader
           title={editingItem ? "Edit Vault Item" : "New Vault Item"}
           right={<Button label="Cancel" variant="ghost" size="sm" onPress={onClose} />}
@@ -641,7 +640,7 @@ export function VaultItemEditorModal({
             onPress={() => void handleSave()}
           />
         </ScrollView>
-      </SafeAreaView>
+      </ModalSafeArea>
     </Modal>
   );
 }

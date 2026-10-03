@@ -202,6 +202,18 @@ ALTER TABLE vault_keys
   ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
 `;
 
+const PG_MIGRATION_007 = `
+CREATE TABLE IF NOT EXISTS gmail_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT,
+  refresh_token_encrypted_json TEXT NOT NULL,
+  query TEXT NOT NULL,
+  last_synced_at_ms BIGINT,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL
+);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -213,6 +225,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["004_links_and_automations", PG_MIGRATION_004],
       ["005_blocking_alerts", PG_MIGRATION_005],
       ["006_vault_key_revisions", PG_MIGRATION_006],
+      ["007_gmail_connections", PG_MIGRATION_007],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);

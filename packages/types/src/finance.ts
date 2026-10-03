@@ -308,3 +308,33 @@ export const SubscriptionPayloadSchema = z.object({
 });
 export type SubscriptionPayload = z.infer<typeof SubscriptionPayloadSchema>;
 export type SubscriptionRecord = SyncColumns & SubscriptionPayload;
+
+/**
+ * IOU / Split Expense direction and status.
+ */
+export const IouDirectionSchema = z.enum(["LENT", "BORROWED"]);
+export type IouDirection = z.infer<typeof IouDirectionSchema>;
+
+export const IouStatusSchema = z.enum(["OPEN", "PARTIAL", "SETTLED"]);
+export type IouStatus = z.infer<typeof IouStatusSchema>;
+
+/**
+ * Syncable database payload for `finance_iou`.
+ * Tracks money lent to or borrowed from friends/contacts.
+ */
+export const FinanceIouPayloadSchema = z.object({
+  person_name: z.string().min(1).max(120),
+  contact_id: z.string().nullable().default(null),
+  direction: IouDirectionSchema,
+  total_amount_paise: z.number().int().positive(),
+  settled_amount_paise: z.number().int().nonnegative().default(0),
+  currency: z.string().length(3).default("INR"),
+  note: z.string().max(500).nullable().default(null),
+  occurred_at_ms: z.number().int().positive(),
+  due_at_ms: z.number().int().nullable().default(null),
+  status: IouStatusSchema.default("OPEN"),
+  account_id: z.string().nullable().default(null),
+  trigger_blocking_alert: z.boolean().default(false),
+});
+export type FinanceIouPayload = z.infer<typeof FinanceIouPayloadSchema>;
+export type FinanceIouRecord = SyncColumns & FinanceIouPayload;

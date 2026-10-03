@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
+import { useFocusStore } from "../state/focus-store";
+import { useHabitsStore } from "../state/habits-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useSyncStore } from "../state/sync-store";
 import { BW } from "../theme/bw";
@@ -28,8 +31,11 @@ export function TodayView({
   onOpenInbox: () => void;
   onOpenConflicts: () => void;
 }) {
+  const router = useRouter();
   const { displayName } = useAuthStore();
   const { counts, saving, captureItem } = useInboxStore();
+  const { routineView, loadHabits } = useHabitsStore();
+  const { stats: focusStats, blocker, loadFocus } = useFocusStore();
   const {
     status: syncStatus,
     pendingCount,
@@ -37,6 +43,11 @@ export function TodayView({
     deadLetterCount,
     syncNow,
   } = useSyncStore();
+
+  useEffect(() => {
+    void loadHabits();
+    void loadFocus();
+  }, [loadHabits, loadFocus]);
 
   const [quickText, setQuickText] = useState("");
   const [quickError, setQuickError] = useState<string | null>(null);
@@ -145,6 +156,30 @@ export function TodayView({
           chevron
           isLast
           onPress={onOpenInbox}
+        />
+      </ListGroup>
+
+      <SectionLabel label="Habits" />
+      <ListGroup>
+        <ListRow
+          label="Daily Habits"
+          subtitle={`${routineView.completedCount} of ${routineView.scheduledCount} habits completed today (${routineView.completionPct}%)`}
+          value={`${routineView.completedCount}/${routineView.scheduledCount}`}
+          chevron
+          isLast
+          onPress={() => router.push("/modules/habits")}
+        />
+      </ListGroup>
+
+      <SectionLabel label="Focus & Wellbeing" />
+      <ListGroup>
+        <ListRow
+          label="Focus & App Blocker"
+          subtitle={`${focusStats.todayFocusMins}m focused today · ${blocker?.remainingGraceMins ?? 0}m grace left`}
+          value={`${focusStats.todayFocusMins}m`}
+          chevron
+          isLast
+          onPress={() => router.push("/modules/focus")}
         />
       </ListGroup>
     </View>

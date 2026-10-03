@@ -50,10 +50,12 @@ export interface UpdateAccountInput {
 
 export interface CreateEntryInput {
   entry_type: LedgerEntryType;
+  status?: LedgerEntryStatus;
   legs: Array<{
     account_id: string;
     amount_paise: number; // positive = debit to this account
     counterparty_account_id?: string | null;
+    category?: string | null;
   }>;
   note?: string | null;
   merchant?: string | null;
@@ -164,7 +166,7 @@ export class LedgerService {
       ...input,
     };
 
-    return this.db.upsertEntity("ledger_account", merged);
+    return this.db.upsertEntity("ledger_account", merged, { id: accountId });
   }
 
   async deleteAccount(accountId: string): Promise<boolean> {
@@ -244,80 +246,79 @@ export class LedgerService {
       }
     }
 
-    // Create all legs in a single transaction
+    // Create all legs and update account balances
     const legs: EntryGroup["legs"] = [];
 
-    return this.db.executor.transaction(async () => {
-      for (let i = 0; i < input.legs.length; i++) {
-        const leg = input.legs[i]!;
-        const legNumber = i + 1;
-        const legId = uuidv7(nowMs + i);
+    for (let i = 0; i < input.legs.length; i++) {
+      const leg = input.legs[i]!;
+      const legNumber = i + 1;
+      const legId = uuidv7(nowMs + i);
 
-        const payload: LedgerEntryPayload = {
-          entry_group_id: entryGroupId,
-          leg_number: legNumber,
-          total_legs: input.legs.length,
-          entry_type: input.entry_type,
-          status: "POSTED",
-          account_id: leg.account_id,
-          amount_paise: leg.amount_paise,
-          counterparty_account_id: leg.counterparty_account_id ?? null,
-          note: input.note ?? null,
-          merchant: input.merchant ?? null,
-          category: input.category ?? null,
-          tags: input.tags ?? [],
-          occurred_at_ms: input.occurred_at_ms,
-          posted_at_ms: postedAtMs,
-          is_reconciled: false,
-          reconciled_at_ms: null,
-          source: input.source ?? "MANUAL",
-          source_ref: input.source_ref ?? null,
-          deduplication_hash: input.deduplication_hash ?? null,
-          credit_card_id: input.credit_card_id ?? null,
-          loan_emi_id: input.loan_emi_id ?? null,
-          subscription_id: input.subscription_id ?? null,
-        };
-
-        const record = await this.db.upsertEntity("ledger_entry", payload, {
-          id: legId,
-          nowMs,
-        });
-
-        const p = getEntryPayload(record);
-        legs.push({
-          id: record.id,
-          leg_number: p.leg_number,
-          total_legs: p.total_legs,
-          account_id: p.account_id,
-          amount_paise: p.amount_paise,
-          counterparty_account_id: p.counterparty_account_id,
-          note: p.note,
-          merchant: p.merchant,
-          category: p.category,
-          tags: p.tags,
-          occurred_at_ms: p.occurred_at_ms,
-          posted_at_ms: p.posted_at_ms,
-          status: p.status,
-          is_reconciled: p.is_reconciled,
-          reconciled_at_ms: p.reconciled_at_ms,
-          source: p.source,
-          source_ref: p.source_ref,
-          deduplication_hash: p.deduplication_hash,
-          credit_card_id: p.credit_card_id,
-          loan_emi_id: p.loan_emi_id,
-          subscription_id: p.subscription_id,
-        });
-
-        // Update account balance
-        await this.adjustAccountBalance(leg.account_id, leg.amount_paise);
-      }
-
-      return {
+      const status: LedgerEntryStatus = input.status ?? "POSTED";
+      const payload: LedgerEntryPayload = {
         entry_group_id: entryGroupId,
+        leg_number: legNumber,
+        total_legs: input.legs.length,
         entry_type: input.entry_type,
-        legs,
+        status,
+        account_id: leg.account_id,
+        amount_paise: leg.amount_paise,
+        counterparty_account_id: leg.counterparty_account_id ?? null,
+        note: input.note ?? null,
+        merchant: input.merchant ?? null,
+        category: leg.category !== undefined ? leg.category : (input.category ?? null),
+        tags: input.tags ?? [],
+        occurred_at_ms: input.occurred_at_ms,
+        posted_at_ms: status === "POSTED" ? postedAtMs : null,
+        is_reconciled: false,
+        reconciled_at_ms: null,
+        source: input.source ?? "MANUAL",
+        source_ref: input.source_ref ?? null,
+        deduplication_hash: input.deduplication_hash ?? null,
+        credit_card_id: input.credit_card_id ?? null,
+        loan_emi_id: input.loan_emi_id ?? null,
+        subscription_id: input.subscription_id ?? null,
       };
-    });
+
+      const record = await this.db.upsertEntity("ledger_entry", payload, {
+        id: legId,
+        nowMs,
+      });
+
+      const p = getEntryPayload(record);
+      legs.push({
+        id: record.id,
+        leg_number: p.leg_number,
+        total_legs: p.total_legs,
+        account_id: p.account_id,
+        amount_paise: p.amount_paise,
+        counterparty_account_id: p.counterparty_account_id,
+        note: p.note,
+        merchant: p.merchant,
+        category: p.category,
+        tags: p.tags,
+        occurred_at_ms: p.occurred_at_ms,
+        posted_at_ms: p.posted_at_ms,
+        status: p.status,
+        is_reconciled: p.is_reconciled,
+        reconciled_at_ms: p.reconciled_at_ms,
+        source: p.source,
+        source_ref: p.source_ref,
+        deduplication_hash: p.deduplication_hash,
+        credit_card_id: p.credit_card_id,
+        loan_emi_id: p.loan_emi_id,
+        subscription_id: p.subscription_id,
+      });
+
+      // Update account balance
+      await this.adjustAccountBalance(leg.account_id, leg.amount_paise);
+    }
+
+    return {
+      entry_group_id: entryGroupId,
+      entry_type: input.entry_type,
+      legs,
+    };
   }
 
   async getEntryGroup(entryGroupId: string): Promise<EntryGroup | null> {
@@ -390,17 +391,19 @@ export class LedgerService {
       offset: options.offset,
     });
 
-    // Client-side date filtering (for now)
-    if (options.from_ms || options.to_ms) {
-      return records.filter((e) => {
-        const occurred = getEntryPayload(e).occurred_at_ms;
-        if (options.from_ms && occurred < options.from_ms) return false;
-        if (options.to_ms && occurred > options.to_ms) return false;
-        return true;
-      });
-    }
+    const filtered =
+      options.from_ms || options.to_ms
+        ? records.filter((e) => {
+            const occurred = getEntryPayload(e).occurred_at_ms;
+            if (options.from_ms && occurred < options.from_ms) return false;
+            if (options.to_ms && occurred > options.to_ms) return false;
+            return true;
+          })
+        : records;
 
-    return records;
+    return filtered.sort(
+      (a, b) => getEntryPayload(b).occurred_at_ms - getEntryPayload(a).occurred_at_ms,
+    );
   }
 
   async voidEntryGroup(entryGroupId: string): Promise<boolean> {
@@ -410,18 +413,106 @@ export class LedgerService {
     // Check if already voided
     if (group.legs[0]?.status === "VOIDED") return true;
 
-    return this.db.executor.transaction(async () => {
-      // Reverse balances for each leg
-      for (const leg of group.legs) {
-        await this.adjustAccountBalance(leg.account_id, -leg.amount_paise);
+    // Reverse balances and mark each leg VOIDED
+    for (const leg of group.legs) {
+      await this.adjustAccountBalance(leg.account_id, -leg.amount_paise);
 
-        // Update leg status to VOIDED
-        await this.db.upsertEntity("ledger_entry", {
-          ...leg,
+      // Update leg status to VOIDED
+      const { id: legId, ...legPayload } = leg;
+      await this.db.upsertEntity(
+        "ledger_entry",
+        {
+          ...legPayload,
+          entry_group_id: group.entry_group_id,
+          entry_type: group.entry_type,
           status: "VOIDED",
-        });
+        },
+        { id: legId },
+      );
+    }
+    return true;
+  }
+
+  async deleteEntryGroup(entryGroupId: string): Promise<boolean> {
+    const group = await this.getEntryGroup(entryGroupId);
+    if (!group) return false;
+
+    for (const leg of group.legs) {
+      if (leg.status !== "VOIDED") {
+        try {
+          await this.adjustAccountBalance(leg.account_id, -leg.amount_paise);
+        } catch {
+          // Ignore missing/placeholder account (e.g. pending ingested entries)
+        }
       }
-      return true;
+      await this.db.deleteEntity("ledger_entry", leg.id);
+    }
+
+    return true;
+  }
+
+  async approveEntryGroup(
+    entryGroupId: string,
+    updates: { category?: string | null; merchant?: string | null; note?: string | null } = {},
+  ): Promise<boolean> {
+    const group = await this.getEntryGroup(entryGroupId);
+    if (!group) return false;
+
+    const nowMs = Date.now();
+    for (const leg of group.legs) {
+      const { id: legId, ...legPayload } = leg;
+      await this.db.upsertEntity(
+        "ledger_entry",
+        {
+          ...legPayload,
+          entry_group_id: group.entry_group_id,
+          entry_type: group.entry_type,
+          status: "POSTED",
+          posted_at_ms: leg.posted_at_ms ?? nowMs,
+          category: updates.category !== undefined ? updates.category : leg.category,
+          merchant: updates.merchant !== undefined ? updates.merchant : leg.merchant,
+          note: updates.note !== undefined ? updates.note : leg.note,
+        },
+        { id: legId },
+      );
+    }
+    return true;
+  }
+
+  async ensureSystemAccount(type: "INCOME" | "EXPENSE" | "EQUITY"): Promise<LocalEntityRecord> {
+    const existing = await this.listAccounts({
+      type,
+      includeHidden: true,
+      includeClosed: false,
+      limit: 1,
+    });
+    if (existing[0]) return existing[0];
+
+    const nameByType = {
+      INCOME: "Income",
+      EXPENSE: "Expenses",
+      EQUITY: "Opening Balance",
+    } as const;
+
+    return this.db.upsertEntity("ledger_account", {
+      name: nameByType[type],
+      type,
+      sub_type: type,
+      currency: "INR",
+      balance_paise: 0,
+      credit_limit_paise: null,
+      principal_paise: null,
+      remaining_tenure_months: null,
+      emi_amount_paise: null,
+      institution: null,
+      account_number_last4: null,
+      upi_id: null,
+      color: null,
+      icon: null,
+      sort_order: 999,
+      is_hidden: true,
+      is_closed: false,
+      monthly_budget_paise: null,
     });
   }
 
@@ -432,10 +523,14 @@ export class LedgerService {
     if (!account) throw new Error(`Account not found: ${accountId}`);
 
     const newBalance = Number(getAccountPayload(account).balance_paise) + deltaPaise;
-    await this.db.upsertEntity("ledger_account", {
-      ...getAccountPayload(account),
-      balance_paise: newBalance,
-    });
+    await this.db.upsertEntity(
+      "ledger_account",
+      {
+        ...getAccountPayload(account),
+        balance_paise: newBalance,
+      },
+      { id: accountId },
+    );
   }
 
   async getAccountBalance(accountId: string): Promise<AccountBalance | null> {
@@ -470,6 +565,7 @@ export class LedgerService {
 
     for (const entry of entries) {
       const payload = getEntryPayload(entry);
+      if (payload.status === "VOIDED") continue;
       const amount = Math.abs(payload.amount_paise);
 
       // Determine if this leg is income or expense based on account type

@@ -1,0 +1,276 @@
+import type { AppBlockerRulePayload, BlockerRuleType } from "@spine/types";
+import { toDateString } from "../habits/date-utils.js";
+import { HabitService, getCheckinPayload } from "../habits/habit-service.js";
+import type { LocalDatabase } from "../sqlite/local-store.js";
+import type { LocalEntityRecord } from "../sqlite/registry.js";
+
+export const SAFETY_WHITELIST_APPS = [
+  "Dialer",
+  "UPI / Banking",
+  "Maps",
+  "Camera",
+  "Emergency SOS",
+] as const;
+
+export function isSafetyWhitelisted(appOrPackage: string): boolean {
+  const normalized = appOrPackage.trim().toLowerCase();
+  return SAFETY_WHITELIST_APPS.some((safe) => safe.toLowerCase() === normalized);
+}
+
+export function getBlockerRulePayload(record: LocalEntityRecord): AppBlockerRulePayload {
+  return record.payload as unknown as AppBlockerRulePayload;
+}
+
+export interface UpsertBlockerRuleInput {
+  id?: string;
+  rule_type: BlockerRuleType;
+  name: string;
+  is_enabled?: boolean;
+  package_or_domain?: string | null;
+  daily_cap_mins?: number | null;
+  weekly_grace_mins?: number | null;
+  used_grace_mins?: number;
+  earn_to_unlock_enabled?: boolean;
+  earn_habit_ids?: string[];
+  reels_blocked_today?: number;
+  nsfw_keywords?: string[];
+  anti_tamper_lock_until_ms?: number | null;
+  allowed_apps?: string[];
+}
+
+export interface BlockerSummary {
+  allowlistRule: LocalEntityRecord | null;
+  reelsRule: LocalEntityRecord | null;
+  nsfwRule: LocalEntityRecord | null;
+  appLimits: LocalEntityRecord[];
+  weeklyGraceMins: number;
+  usedGraceMins: number;
+  remainingGraceMins: number;
+  earnToUnlockEnabled: boolean;
+  earnToUnlockSatisfied: boolean;
+  reelsBlockedToday: number;
+  antiTamperLockUntilMs: number | null;
+  isAntiTamperActive: boolean;
+}
+
+export class BlockerService {
+  constructor(private db: LocalDatabase) {}
+
+  async listRules(options: { ruleType?: BlockerRuleType } = {}): Promise<LocalEntityRecord[]> {
+    const all = await this.db.listEntities("app_blocker_rule");
+    return all
+      .filter((r) => {
+        if (!options.ruleType) return true;
+        return getBlockerRulePayload(r).rule_type === options.ruleType;
+      })
+      .sort((a, b) => a.created_at_ms - b.created_at_ms);
+  }
+
+  async upsertRule(input: UpsertBlockerRuleInput): Promise<LocalEntityRecord> {
+    if (input.package_or_domain && isSafetyWhitelisted(input.package_or_domain)) {
+      throw new Error(
+        `${input.package_or_domain} is on the Safety Whitelist and cannot be blocked`,
+      );
+    }
+    const payload: AppBlockerRulePayload = {
+      rule_type: input.rule_type,
+      name: input.name.trim(),
+      is_enabled: input.is_enabled ?? true,
+      package_or_domain: input.package_or_domain?.trim() || null,
+      daily_cap_mins: input.daily_cap_mins ?? null,
+      weekly_grace_mins: input.weekly_grace_mins ?? null,
+      used_grace_mins: input.used_grace_mins ?? 0,
+      earn_to_unlock_enabled: input.earn_to_unlock_enabled ?? false,
+      earn_habit_ids: input.earn_habit_ids ?? [],
+      reels_blocked_today: input.reels_blocked_today ?? 0,
+      nsfw_keywords: input.nsfw_keywords ?? [],
+      anti_tamper_lock_until_ms: input.anti_tamper_lock_until_ms ?? null,
+      allowed_apps: input.allowed_apps ?? [],
+    };
+    return this.db.upsertEntity("app_blocker_rule", payload, { id: input.id });
+  }
+
+  async deleteRule(ruleId: string, nowMs: number = Date.now()): Promise<boolean> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) return false;
+    const p = getBlockerRulePayload(existing);
+    if (p.anti_tamper_lock_until_ms && nowMs < p.anti_tamper_lock_until_ms) {
+      throw new Error("Anti-Tamper Lock is active; rule cannot be deleted until cooldown ends");
+    }
+    return this.db.deleteEntity("app_blocker_rule", ruleId);
+  }
+
+  async toggleRule(
+    ruleId: string,
+    enabled: boolean,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("Blocker rule not found");
+    const p = getBlockerRulePayload(existing);
+    if (!enabled && p.anti_tamper_lock_until_ms && nowMs < p.anti_tamper_lock_until_ms) {
+      const hoursLeft = Math.ceil((p.anti_tamper_lock_until_ms - nowMs) / 3_600_000);
+      throw new Error(`Anti-Tamper Lock active (${hoursLeft}h remaining)`);
+    }
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, is_enabled: enabled },
+      { id: ruleId, nowMs },
+    );
+  }
+
+  async enableAntiTamperLock(
+    ruleId: string,
+    durationHours = 24,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("Blocker rule not found");
+    const p = getBlockerRulePayload(existing);
+    const untilMs = nowMs + durationHours * 3_600_000;
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, is_enabled: true, anti_tamper_lock_until_ms: untilMs },
+      { id: ruleId, nowMs },
+    );
+  }
+
+  async spendGraceMinutes(
+    ruleId: string,
+    mins: number,
+    options: { todayDateStr?: string } = {},
+  ): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("Allowlist rule not found");
+    const p = getBlockerRulePayload(existing);
+    const todayDateStr = options.todayDateStr ?? toDateString();
+
+    if (p.earn_to_unlock_enabled) {
+      const satisfied = await this.areEarnHabitsSatisfied(p.earn_habit_ids, todayDateStr);
+      if (!satisfied) {
+        throw new Error("Complete required habits first (Earn-to-Unlock)");
+      }
+    }
+
+    const total = p.weekly_grace_mins ?? 0;
+    const remaining = Math.max(0, total - p.used_grace_mins);
+    if (mins > remaining) {
+      throw new Error("Weekly Grace Allowance exhausted");
+    }
+
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, used_grace_mins: p.used_grace_mins + mins },
+      { id: ruleId },
+    );
+  }
+
+  async resetWeeklyGrace(ruleId: string): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("Allowlist rule not found");
+    const p = getBlockerRulePayload(existing);
+    return this.db.upsertEntity("app_blocker_rule", { ...p, used_grace_mins: 0 }, { id: ruleId });
+  }
+
+  async incrementReelsBlocked(ruleId: string, delta = 1): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("Reels blocker rule not found");
+    const p = getBlockerRulePayload(existing);
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, reels_blocked_today: Math.max(0, p.reels_blocked_today + delta) },
+      { id: ruleId },
+    );
+  }
+
+  async addNsfwKeyword(ruleId: string, keyword: string): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("NSFW filter rule not found");
+    const p = getBlockerRulePayload(existing);
+    const clean = keyword.trim().toLowerCase();
+    if (!clean) return existing;
+    if (p.nsfw_keywords.includes(clean)) return existing;
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, nsfw_keywords: [...p.nsfw_keywords, clean] },
+      { id: ruleId },
+    );
+  }
+
+  async removeNsfwKeyword(
+    ruleId: string,
+    keyword: string,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
+    const existing = await this.db.getEntity("app_blocker_rule", ruleId);
+    if (!existing) throw new Error("NSFW filter rule not found");
+    const p = getBlockerRulePayload(existing);
+    if (p.anti_tamper_lock_until_ms && nowMs < p.anti_tamper_lock_until_ms) {
+      throw new Error("Anti-Tamper Lock is active; keywords cannot be removed");
+    }
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, nsfw_keywords: p.nsfw_keywords.filter((k) => k !== keyword) },
+      { id: ruleId, nowMs },
+    );
+  }
+
+  private async areEarnHabitsSatisfied(
+    habitIds: readonly string[],
+    dateStr: string,
+  ): Promise<boolean> {
+    if (habitIds.length === 0) return true;
+    const habitService = new HabitService(this.db);
+    const checkins = await habitService.listCheckins({ fromDate: dateStr, toDate: dateStr });
+    const completedSet = new Set(
+      checkins
+        .filter((c) => getCheckinPayload(c).status === "COMPLETED")
+        .map((c) => getCheckinPayload(c).habit_id),
+    );
+    return habitIds.every((id) => completedSet.has(id));
+  }
+
+  async getBlockerSummary(
+    todayDateStr: string = toDateString(),
+    nowMs: number = Date.now(),
+  ): Promise<BlockerSummary> {
+    const rules = await this.listRules();
+    const allowlistRule =
+      rules.find((r) => getBlockerRulePayload(r).rule_type === "ALLOWLIST_CONFIG") ?? null;
+    const reelsRule =
+      rules.find((r) => getBlockerRulePayload(r).rule_type === "REELS_BLOCKER") ?? null;
+    const nsfwRule =
+      rules.find((r) => getBlockerRulePayload(r).rule_type === "NSFW_FILTER") ?? null;
+    const appLimits = rules.filter((r) => getBlockerRulePayload(r).rule_type === "APP_LIMIT");
+
+    const allowP = allowlistRule ? getBlockerRulePayload(allowlistRule) : null;
+    const weeklyGraceMins = allowP?.weekly_grace_mins ?? 0;
+    const usedGraceMins = allowP?.used_grace_mins ?? 0;
+    const remainingGraceMins = Math.max(0, weeklyGraceMins - usedGraceMins);
+    const earnToUnlockEnabled = allowP?.earn_to_unlock_enabled ?? false;
+    const earnToUnlockSatisfied = earnToUnlockEnabled
+      ? await this.areEarnHabitsSatisfied(allowP?.earn_habit_ids ?? [], todayDateStr)
+      : true;
+
+    const reelsBlockedToday = reelsRule ? getBlockerRulePayload(reelsRule).reels_blocked_today : 0;
+    const antiTamperLockUntilMs = nsfwRule
+      ? getBlockerRulePayload(nsfwRule).anti_tamper_lock_until_ms
+      : null;
+    const isAntiTamperActive = Boolean(antiTamperLockUntilMs && nowMs < antiTamperLockUntilMs);
+
+    return {
+      allowlistRule,
+      reelsRule,
+      nsfwRule,
+      appLimits,
+      weeklyGraceMins,
+      usedGraceMins,
+      remainingGraceMins,
+      earnToUnlockEnabled,
+      earnToUnlockSatisfied,
+      reelsBlockedToday,
+      antiTamperLockUntilMs,
+      isAntiTamperActive,
+    };
+  }
+}

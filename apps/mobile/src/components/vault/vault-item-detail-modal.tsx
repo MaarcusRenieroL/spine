@@ -7,11 +7,10 @@ import {
 } from "@spine/core";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultStore } from "../../state/vault-store";
 import { BW, MONO_FONT } from "../../theme/bw";
-import { ListGroup, ListRow, NavHeader, SectionLabel } from "../primitives";
+import { ListGroup, ListRow, ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
 import { Badge, Button, Card, QrCode, Text } from "../ui";
 import { VAULT_TYPE_META, formatMsToDateInput } from "./vault-metadata";
 
@@ -139,7 +138,7 @@ export function VaultItemDetailModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe}>
+      <ModalSafeArea style={styles.safe}>
         <NavHeader
           title={s.title}
           right={<Button label="Done" variant="ghost" size="sm" onPress={onClose} />}
@@ -390,7 +389,7 @@ export function VaultItemDetailModal({
             )}
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </ModalSafeArea>
     </Modal>
   );
 }

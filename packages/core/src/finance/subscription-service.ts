@@ -104,7 +104,7 @@ export class SubscriptionService {
       ...input,
     };
 
-    return this.db.upsertEntity("subscription", merged);
+    return this.db.upsertEntity("subscription", merged, { id: subscriptionId });
   }
 
   async deleteSubscription(subscriptionId: string): Promise<boolean> {

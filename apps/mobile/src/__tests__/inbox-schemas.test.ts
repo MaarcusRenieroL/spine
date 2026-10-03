@@ -60,6 +60,6 @@ describe("@spine/mobile inbox schemas", () => {
     expect(MODULE_CATALOG.automations?.implemented).toBe(true);
     expect(MODULE_CATALOG.vault?.id).toBe("vault");
     expect(MODULE_CATALOG.vault?.implemented).toBe(true);
-    expect(MODULE_CATALOG.finance?.implemented).toBe(false);
+    expect(MODULE_CATALOG.finance?.implemented).toBe(true);
   });
 });

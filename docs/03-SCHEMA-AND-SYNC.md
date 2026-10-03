@@ -98,6 +98,19 @@ Their columns come from `EntitySpec.columns`:
   `required_entity_type`, `required_entity_id`, `snooze_count`, `max_snoozes`,
   `status`, `triggered_at_ms`, `snoozed_until_ms`, `resolved_at_ms`,
   `override_reason`
+- **habits:** `title`, `description`, `habit_type`, `frequency_type`,
+  `target_per_week`, `weekdays` (JSON), `measurement_type`, `target_value`,
+  `unit`, `routine_slot`, `grace_days_per_week`, `cutoff_time_hhmm`,
+  `blocking_alert_enabled`, `icon`, `is_archived`, `sort_order`
+- **habit_checkins:** `habit_id`, `checkin_date`, `status`, `value`, `note`,
+  `trigger_tag`, `source`
+- **focus_sessions:** `mode`, `label`, `planned_duration_sec`,
+  `actual_duration_sec`, `status`, `strict_lock`, `linked_habit_id`,
+  `linked_task_id`, `linked_project_id`, `started_at_ms`, `ended_at_ms`, `notes`
+- **app_blocker_rules:** `rule_type`, `name`, `is_enabled`, `package_or_domain`,
+  `daily_cap_mins`, `weekly_grace_mins`, `used_grace_mins`,
+  `earn_to_unlock_enabled`, `earn_habit_ids` (JSON), `reels_blocked_today`,
+  `nsfw_keywords` (JSON), `anti_tamper_lock_until_ms`, `allowed_apps` (JSON)
 
 Adding a spec automatically creates its local and server tables. No manual
 migration is required for a new entity.
