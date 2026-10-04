@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../components/data-toolbar";
-import { ModuleSwitcherModal } from "../components/module-switcher";
 import {
   ListGroup,
   ListRow,
@@ -70,7 +69,6 @@ export function VaultScreen() {
   } = useVaultStore();
 
   const [tab, setTab] = useState<VaultTab>("items");
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DecryptedVaultItem | null>(null);
   const [detailItem, setDetailItem] = useState<DecryptedVaultItem | null>(null);
@@ -176,16 +174,13 @@ export function VaultScreen() {
 
   return (
     <Screen
+      contentStyle={{ paddingBottom: 108 }}
       header={
         <NavHeader
           title="Vault"
-          onBack={() => {
-            clearError();
-            router.back();
-          }}
           right={
-            <View style={styles.headerRight}>
-              {unlocked ? (
+            unlocked ? (
+              <View style={styles.headerRight}>
                 <Pressable
                   onPress={lockVault}
                   accessibilityLabel="Lock vault"
@@ -194,16 +189,8 @@ export function VaultScreen() {
                 >
                   <Ionicons name="lock-closed-outline" size={18} color={BW.fg} />
                 </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => setSwitcherOpen(true)}
-                accessibilityLabel="Switch module"
-                hitSlop={8}
-                style={styles.iconBtn}
-              >
-                <Ionicons name="grid-outline" size={18} color={BW.fg} />
-              </Pressable>
-            </View>
+              </View>
+            ) : undefined
           }
         />
       }
@@ -502,8 +489,6 @@ export function VaultScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
-
-      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }

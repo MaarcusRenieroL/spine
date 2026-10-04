@@ -102,7 +102,7 @@ export function FocusScreen() {
       : 0;
 
   return (
-    <Screen header={<NavHeader title="Focus & Wellbeing" onBack={() => router.back()} />}>
+    <Screen contentStyle={{ paddingBottom: 108 }} header={<NavHeader title="Focus & Wellbeing" />}>
       <SegmentedControl
         value={tab}
         onChange={(v) => setTab(v as FocusTab)}

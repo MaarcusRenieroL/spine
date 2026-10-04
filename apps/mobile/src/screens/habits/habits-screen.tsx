@@ -133,10 +133,10 @@ export function HabitsScreen() {
 
   return (
     <Screen
+      contentStyle={{ paddingBottom: 108 }}
       header={
         <NavHeader
           title="Habits"
-          onBack={() => router.back()}
           right={
             <Pressable
               onPress={() => {

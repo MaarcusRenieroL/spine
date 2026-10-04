@@ -4,9 +4,11 @@ import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MODULE_CATALOG, type ModuleCatalogEntry } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
+import { MAX_STARRED_MODULES, useDockStore } from "../state/dock-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { BW } from "../theme/bw";
+import { shouldShowBottomDock } from "./bottom-tab-bar";
 import { ListGroup, ListRow, SectionLabel } from "./primitives";
 import { Badge, Button, Text } from "./ui";
 
@@ -24,6 +26,9 @@ export function ModuleSwitcherModal({
   const pendingInbox = useInboxStore((s) => s.counts.pending);
   const vaultConfigured = useVaultKeyStore((s) => s.configured);
   const vaultUnlocked = useVaultKeyStore((s) => s.unlocked);
+  const starredModules = useDockStore((s) => s.starredModules);
+  const dockHint = useDockStore((s) => s.dockHint);
+  const toggleStarModule = useDockStore((s) => s.toggleStarModule);
 
   const selectedEntries = enabledModules
     .map((id) => MODULE_CATALOG[id])
@@ -35,7 +40,7 @@ export function ModuleSwitcherModal({
   const navigateTo = (route: string, replace = false) => {
     onClose();
     if (pathname === route) return;
-    if (replace) {
+    if (replace || shouldShowBottomDock(route)) {
       router.replace(route);
     } else {
       router.push(route);
@@ -97,19 +102,49 @@ export function ModuleSwitcherModal({
 
             {activeModules.length > 0 ? (
               <>
-                <SectionLabel label="Enabled Active Modules" />
+                <SectionLabel
+                  label={`Active Modules · Star for Bottom Bar (${starredModules.length}/${MAX_STARRED_MODULES})`}
+                />
+                {dockHint ? <RNText style={styles.hintText}>{dockHint}</RNText> : null}
                 <ListGroup>
-                  {activeModules.map((mod, idx) => (
-                    <ListRow
-                      key={mod.id}
-                      label={mod.name}
-                      subtitle={mod.description}
-                      value={getModuleBadge(mod)}
-                      chevron
-                      isLast={idx === activeModules.length - 1}
-                      onPress={() => navigateTo(mod.route, mod.route === "/")}
-                    />
-                  ))}
+                  {activeModules.map((mod, idx) => {
+                    const canStar = mod.id !== "today";
+                    const isStarred = starredModules.includes(mod.id);
+                    return (
+                      <ListRow
+                        key={mod.id}
+                        label={mod.name}
+                        subtitle={mod.description}
+                        right={
+                          <View style={styles.rowActions}>
+                            <RNText style={styles.rowBadgeText}>{getModuleBadge(mod)}</RNText>
+                            {canStar ? (
+                              <Pressable
+                                onPress={(e) => {
+                                  e.stopPropagation();
+                                  void toggleStarModule(mod.id);
+                                }}
+                                hitSlop={8}
+                                accessibilityLabel={
+                                  isStarred ? `Unstar ${mod.name}` : `Star ${mod.name}`
+                                }
+                                style={styles.starBtn}
+                              >
+                                <Ionicons
+                                  name={isStarred ? "star" : "star-outline"}
+                                  size={18}
+                                  color={isStarred ? BW.fg : BW.fgSubtle}
+                                />
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        }
+                        chevron
+                        isLast={idx === activeModules.length - 1}
+                        onPress={() => navigateTo(mod.route, mod.route === "/")}
+                      />
+                    );
+                  })}
                 </ListGroup>
               </>
             ) : null}
@@ -200,5 +235,22 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 28,
     gap: 14,
+  },
+  hintText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: BW.danger,
+  },
+  rowActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  rowBadgeText: {
+    fontSize: 12.5,
+    color: BW.fgMuted,
+  },
+  starBtn: {
+    padding: 4,
   },
 });

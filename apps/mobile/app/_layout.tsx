@@ -6,10 +6,13 @@ import { useEffect } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BlockingAlertGate } from "../src/components/blocking-alert-gate";
+import { BottomTabBar, shouldShowBottomDock } from "../src/components/bottom-tab-bar";
+import { ModuleSwitcherModal } from "../src/components/module-switcher";
 import { resolveRedirect } from "../src/lib/auth-routing";
 import { setVaultScreenCaptureProtection } from "../src/lib/screen-capture";
 import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
+import { useDockStore } from "../src/state/dock-store";
 import { useVaultKeyStore } from "../src/state/vault-key-store";
 import { BW } from "../src/theme/bw";
 
@@ -31,6 +34,9 @@ export default function RootLayout() {
   const recoveryKeyVisible = useVaultKeyStore((s) => s.pendingRecoveryWords.length > 0);
   const preventScreenCapture = useVaultKeyStore((s) => s.preventScreenCapture);
   const recordVaultActivity = useVaultKeyStore((s) => s.recordActivity);
+  const hydrateDock = useDockStore((s) => s.hydrateDock);
+  const switcherOpen = useDockStore((s) => s.switcherOpen);
+  const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
 
   const hasSession = Boolean(user && tokens);
   const redirect = resolveRedirect(pathname, {
@@ -44,7 +50,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     void hydrateSession();
-  }, [hydrateSession]);
+    void hydrateDock();
+  }, [hydrateSession, hydrateDock]);
 
   useEffect(() => {
     if (navReady && redirect) {
@@ -84,6 +91,10 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: BW.bg },
           }}
         />
+        {hasSession && !locked && onboardingStep === null && shouldShowBottomDock(pathname) ? (
+          <BottomTabBar />
+        ) : null}
+        <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
         <BlockingAlertGate />
       </View>
       {hydrating || redirect ? (

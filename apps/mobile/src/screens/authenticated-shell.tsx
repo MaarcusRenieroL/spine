@@ -2,12 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { ModuleSwitcherModal } from "../components/module-switcher";
 import { FadeSlideIn } from "../components/motion";
 import { ListGroup, ListRow, Screen, SectionLabel } from "../components/primitives";
 import { Button, Card, Text } from "../components/ui";
 import { MODULE_CATALOG, type ModuleCatalogEntry } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
+import { useDockStore } from "../state/dock-store";
 import { useInboxStore } from "../state/inbox-store";
 import { BW } from "../theme/bw";
 import { InboxView } from "./inbox-screen";
@@ -22,7 +22,7 @@ export function AuthenticatedShell() {
   const loadInbox = useInboxStore((s) => s.loadInbox);
 
   const [activeTab, setActiveTab] = useState<ShellTab>("today");
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
 
   useEffect(() => {
     void loadInbox();
@@ -39,39 +39,7 @@ export function AuthenticatedShell() {
   const upcomingModules = selectedEntries.filter((m) => !m.implemented);
 
   return (
-    <Screen
-      footer={
-        <View style={styles.tabBar}>
-          <Pressable
-            onPress={() => setActiveTab("today")}
-            style={[styles.tabItem, activeTab === "today" && styles.tabItemActive]}
-          >
-            <RNText style={[styles.tabLabel, activeTab === "today" && styles.tabLabelActive]}>
-              Today
-            </RNText>
-          </Pressable>
-          <Pressable
-            onPress={() => setActiveTab("inbox")}
-            style={[styles.tabItem, activeTab === "inbox" && styles.tabItemActive]}
-          >
-            <RNText style={[styles.tabLabel, activeTab === "inbox" && styles.tabLabelActive]}>
-              Inbox{pendingCount > 0 ? ` (${pendingCount})` : ""}
-            </RNText>
-          </Pressable>
-          <Pressable onPress={() => router.push("/vault")} style={styles.tabItem}>
-            <RNText style={styles.tabLabel}>Vault</RNText>
-          </Pressable>
-          <Pressable
-            onPress={() => setActiveTab("modules")}
-            style={[styles.tabItem, activeTab === "modules" && styles.tabItemActive]}
-          >
-            <RNText style={[styles.tabLabel, activeTab === "modules" && styles.tabLabelActive]}>
-              Modules
-            </RNText>
-          </Pressable>
-        </View>
-      }
-    >
+    <Screen contentStyle={styles.scrollPad}>
       <View style={styles.topBar}>
         <Pressable
           onPress={() => setSwitcherOpen(true)}
@@ -162,13 +130,12 @@ export function AuthenticatedShell() {
           </View>
         ) : null}
       </FadeSlideIn>
-
-      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  scrollPad: { paddingBottom: 108 },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -197,30 +164,4 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   modulesContainer: { gap: 14 },
-  tabBar: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabItemActive: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  tabLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: BW.fg,
-  },
-  tabLabelActive: {
-    color: BW.invertedFg,
-  },
 });
