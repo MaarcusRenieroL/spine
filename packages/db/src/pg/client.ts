@@ -1,3 +1,4 @@
+import { buildEntityTableDdl } from "@spine/types";
 import { Pool } from "pg";
 
 export function openPgPool(connectionString: string): Pool {
@@ -219,6 +220,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
         ]);
       }
     }
+    await client.query(buildEntityTableDdl("pg", "server"));
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
+import { buildEntityTableDdl } from "@spine/types";
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync: DatabaseSyncCtor } = require("node:sqlite") as typeof import("node:sqlite");
@@ -219,4 +220,5 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "003_vault_keys", SQLITE_MIGRATION_003);
   applySqliteMigration(db, "004_links_and_automations", SQLITE_MIGRATION_004);
   applySqliteMigration(db, "005_blocking_alerts", SQLITE_MIGRATION_005);
+  db.exec(buildEntityTableDdl("sqlite", "server"));
 }

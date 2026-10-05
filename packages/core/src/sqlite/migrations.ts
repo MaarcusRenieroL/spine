@@ -1,3 +1,4 @@
+import { buildEntityTableDdl } from "@spine/types";
 import type { LocalSqliteExecutor } from "./executor.js";
 
 const LOCAL_MIGRATION_001 = `
@@ -192,4 +193,8 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
   await applyLocalMigration(executor, "002_links_and_automations", LOCAL_MIGRATION_002);
   await applyLocalMigration(executor, "003_blocking_alerts", LOCAL_MIGRATION_003);
   await applyLocalMigration(executor, "004_sync_merge_and_dead_letter", LOCAL_MIGRATION_004);
+
+  // Bootstrap tables for every registered entity. `IF NOT EXISTS` keeps this
+  // idempotent alongside the hand-written early migrations.
+  await executor.exec(buildEntityTableDdl("sqlite", "local"));
 }
