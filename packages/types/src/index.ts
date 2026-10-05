@@ -43,3 +43,6 @@ export * from "./vault-keys.js";
 export * from "./finance.js";
 export * from "./focus.js";
 export * from "./habits.js";
+export * from "./tasks.js";
+export * from "./calendar.js";
+export * from "./goals.js";
