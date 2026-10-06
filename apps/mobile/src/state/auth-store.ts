@@ -12,26 +12,12 @@ import {
 import { useSyncStore } from "./sync-store";
 import { useVaultKeyStore } from "./vault-key-store";
 
-export type AuthRoute =
-  | "welcome"
-  | "owner_setup"
-  | "two_factor_setup"
-  | "recovery_key"
-  | "biometrics_setup"
-  | "module_onboarding"
-  | "sign_in"
-  | "two_factor"
-  | "forgot_password"
-  | "reset_password"
-  | "authenticated"
-  | "settings"
-  | "two_factor_settings"
-  | "biometric_lock"
-  | "change_password"
-  | "change_master_password"
-  | "sessions_settings"
-  | "vault_security"
-  | "automations";
+/**
+ * Ordered steps of the first-run flow. `null` means onboarding is complete.
+ * The router derives its redirect from this value instead of a screen-name
+ * union, so the flow cannot drift out of sync with navigation.
+ */
+export type OnboardingStep = "two_factor" | "recovery_key" | "biometrics" | "modules";
 
 export interface BackupCodeItem {
   code: string;
@@ -39,8 +25,10 @@ export interface BackupCodeItem {
 }
 
 interface AppState {
-  route: AuthRoute;
   hydrating: boolean;
+  /** True when a stored session exists but the OS biometric gate has not passed. */
+  locked: boolean;
+  onboardingStep: OnboardingStep | null;
   ownerExists: boolean | null;
   sessions: ActiveSessionItem[];
   returnRouteAfterModules: "authenticated" | "settings";
@@ -66,7 +54,6 @@ interface AppState {
   totpUri: string;
   backupCodes: BackupCodeItem[];
 
-  setRoute: (route: AuthRoute) => void;
   setReturnRouteAfterModules: (route: "authenticated" | "settings") => void;
   clearError: () => void;
   setServerUrl: (url: string) => void;
@@ -133,8 +120,9 @@ function makeClient(
 }
 
 export const useAuthStore = create<AppState>((set, get) => ({
-  route: "welcome",
   hydrating: true,
+  locked: false,
+  onboardingStep: null,
   ownerExists: null,
   sessions: [],
   returnRouteAfterModules: "authenticated",
@@ -160,7 +148,6 @@ export const useAuthStore = create<AppState>((set, get) => ({
   totpUri: "",
   backupCodes: [],
 
-  setRoute: (route) => set({ route, apiError: null }),
   setReturnRouteAfterModules: (returnRouteAfterModules) => set({ returnRouteAfterModules }),
   clearError: () => set({ apiError: null }),
   setServerUrl: (serverUrl) => {
@@ -205,7 +192,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
               biometricEnabled: u.biometric_enabled,
               enabledModules: u.enabled_modules,
               appearanceTheme: u.appearance_theme,
-              route: u.biometric_enabled ? "biometric_lock" : "authenticated",
+              locked: u.biometric_enabled,
+              onboardingStep: null,
             });
             void useSyncStore
               .getState()
@@ -217,7 +205,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
           // Fall through to clearing invalid tokens.
         }
         await clearTokens();
-        set({ tokens: null, user: null, route: "welcome" });
+        set({ tokens: null, user: null, locked: false });
       }
     } finally {
       set({ hydrating: false });
@@ -286,7 +274,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         backupCodes: data.backup_codes.map((code) => ({ code, used: false })),
         totpSecret: data.totp_setup.secret,
         totpUri: data.totp_setup.otpauth_uri,
-        route: "two_factor_setup",
+        onboardingStep: "two_factor",
       });
       return true;
     } catch {
@@ -309,7 +297,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
       set((s) => ({
         twoFactorEnabled: true,
         user: s.user ? { ...s.user, two_factor_enabled: true } : null,
-        route: "recovery_key",
+        onboardingStep: "recovery_key",
       }));
       return true;
     } catch {
@@ -320,7 +308,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
-  skipTwoFactorSetup: () => set({ twoFactorEnabled: false, apiError: null, route: "recovery_key" }),
+  skipTwoFactorSetup: () =>
+    set({ twoFactorEnabled: false, apiError: null, onboardingStep: "recovery_key" }),
 
   startTwoFactorSetup: async () => {
     set({ loading: true, apiError: null });
@@ -391,11 +380,11 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
-  finishRecoveryKeyAck: () => set({ apiError: null, route: "biometrics_setup" }),
+  finishRecoveryKeyAck: () => set({ apiError: null, onboardingStep: "biometrics" }),
 
   completeBiometricsSetup: async (enabled) => {
     await get().updateSettings({ biometric_enabled: enabled });
-    set({ biometricEnabled: enabled, route: "module_onboarding" });
+    set({ biometricEnabled: enabled, onboardingStep: "modules" });
   },
 
   toggleModule: (id) =>
@@ -411,9 +400,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
   setEnabledModules: (enabledModules) => set({ enabledModules }),
 
   completeModuleOnboarding: async () => {
-    const { enabledModules, returnRouteAfterModules } = get();
+    const { enabledModules } = get();
     await get().updateSettings({ enabled_modules: enabledModules });
-    set({ route: returnRouteAfterModules, returnRouteAfterModules: "authenticated" });
+    set({ onboardingStep: null });
   },
 
   signIn: async (email, password) => {
@@ -429,7 +418,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({
           email,
           twoFactorTicket: res.data.two_factor_ticket,
-          route: "two_factor",
+          locked: false,
         });
         return true;
       }
@@ -444,7 +433,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
         biometricEnabled: res.data.user.biometric_enabled,
         enabledModules: res.data.user.enabled_modules,
         appearanceTheme: res.data.user.appearance_theme,
-        route: "authenticated",
+        locked: false,
+        onboardingStep: null,
       });
       void useSyncStore
         .getState()
@@ -486,7 +476,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
         biometricEnabled: res.data.user.biometric_enabled,
         enabledModules: res.data.user.enabled_modules,
         appearanceTheme: res.data.user.appearance_theme,
-        route: "authenticated",
+        locked: false,
+        onboardingStep: null,
       });
       void useSyncStore
         .getState()
@@ -513,7 +504,6 @@ export const useAuthStore = create<AppState>((set, get) => ({
       set({
         resetEmail: email,
         resetTicket: res.data.reset_ticket,
-        route: "reset_password",
       });
       return true;
     } catch {
@@ -548,7 +538,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
-  finishPasswordReset: () => set({ resetEmail: "", apiError: null, route: "sign_in" }),
+  finishPasswordReset: () => set({ resetEmail: "", resetTicket: null, apiError: null }),
 
   updateSettings: async (patch) => {
     set({ loading: true, apiError: null });
@@ -581,7 +571,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
     try {
       const available = await isBiometricAvailable();
       if (!available) {
-        set({ route: "authenticated" });
+        set({ locked: false });
         return true;
       }
       const res = await authenticateBiometric("Unlock Spine");
@@ -589,7 +579,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Biometric authentication failed" });
         return false;
       }
-      set({ route: "authenticated" });
+      set({ locked: false });
       return true;
     } finally {
       set({ loading: false });
@@ -608,7 +598,6 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Failed to update password" });
         return false;
       }
-      set({ route: "settings" });
       return true;
     } catch {
       set({ apiError: "Network error — check server connection" });
@@ -651,7 +640,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
           user: null,
           tokens: null,
           sessions: [],
-          route: "welcome",
+          locked: false,
+          onboardingStep: null,
         });
         return true;
       }
@@ -709,7 +699,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
         displayName: "",
         twoFactorEnabled: false,
         apiError: null,
-        route: "welcome",
+        locked: false,
+        onboardingStep: null,
       });
       return true;
     } catch {
@@ -738,7 +729,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
       totpSecret: "",
       totpUri: "",
       apiError: null,
-      route: "welcome",
+      locked: false,
+      onboardingStep: null,
     });
   },
 }));

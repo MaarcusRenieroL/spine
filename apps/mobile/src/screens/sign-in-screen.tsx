@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
@@ -8,7 +9,8 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function SignInScreen() {
-  const { email: storedEmail, serverUrl, loading, apiError, signIn, setRoute } = useAuthStore();
+  const { email: storedEmail, serverUrl, loading, apiError, signIn } = useAuthStore();
+  const router = useRouter();
 
   const {
     control,
@@ -25,7 +27,7 @@ export function SignInScreen() {
 
   return (
     <Screen
-      header={<NavHeader onBack={() => setRoute("welcome")} />}
+      header={<NavHeader onBack={() => router.back()} />}
       footer={
         <View style={styles.footerStack}>
           <Button
@@ -37,7 +39,7 @@ export function SignInScreen() {
           <Button
             label="Forgot Password?"
             variant="ghost"
-            onPress={() => setRoute("forgot_password")}
+            onPress={() => router.push("/forgot-password")}
           />
         </View>
       }

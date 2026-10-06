@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -10,8 +11,9 @@ import { useAuthStore } from "../state/auth-store";
 import { BW } from "../theme/bw";
 
 export function ResetPasswordScreen() {
-  const { resetEmail, loading, apiError, completePasswordReset, finishPasswordReset, setRoute } =
+  const { resetEmail, loading, apiError, completePasswordReset, finishPasswordReset } =
     useAuthStore();
+  const router = useRouter();
   const [completed, setCompleted] = useState(false);
 
   const {
@@ -29,7 +31,15 @@ export function ResetPasswordScreen() {
       <Screen
         scroll={false}
         contentStyle={styles.successContainer}
-        footer={<Button label="Back to Sign In" onPress={finishPasswordReset} />}
+        footer={
+          <Button
+            label="Back to Sign In"
+            onPress={() => {
+              finishPasswordReset();
+              router.replace("/sign-in");
+            }}
+          />
+        }
       >
         <View style={styles.successCenter}>
           <SpringScale initialScale={0.5}>
@@ -53,7 +63,7 @@ export function ResetPasswordScreen() {
       header={
         <NavHeader
           title="New Password"
-          onBack={() => setRoute("forgot_password")}
+          onBack={() => router.back()}
           right={<Text style={styles.stepText}>Step 2 of 2</Text>}
         />
       }

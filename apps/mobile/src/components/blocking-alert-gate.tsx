@@ -10,7 +10,8 @@ import { Badge, Button, Card, Input, Text } from "./ui";
 
 export function BlockingAlertGate() {
   const user = useAuthStore((s) => s.user);
-  const route = useAuthStore((s) => s.route);
+  const locked = useAuthStore((s) => s.locked);
+  const onboardingStep = useAuthStore((s) => s.onboardingStep);
   const { activeHardBlock, saving, error, snoozeAlert, completeAlert, overrideAlert, clearError } =
     useAlertStore();
 
@@ -19,7 +20,7 @@ export function BlockingAlertGate() {
   const [reason, setReason] = useState("");
   const [activeAction, setActiveAction] = useState<"complete" | "snooze" | "override" | null>(null);
 
-  const isAuthenticated = Boolean(user) && route !== "biometric_lock";
+  const isAuthenticated = Boolean(user) && !locked && onboardingStep === null;
   const visible = Boolean(activeHardBlock && isAuthenticated);
 
   if (!activeHardBlock || !visible) {

@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
@@ -13,12 +14,11 @@ import {
   vaultSetupSchema,
   vaultUnlockSchema,
 } from "../schemas/vault-schemas";
-import { useAuthStore } from "../state/auth-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { BW } from "../theme/bw";
 
 export function VaultSecurityScreen() {
-  const setRoute = useAuthStore((s) => s.setRoute);
+  const router = useRouter();
   const {
     configured,
     unlocked,
@@ -122,7 +122,7 @@ export function VaultSecurityScreen() {
         title="Vault Key Security"
         onBack={() => {
           clearError();
-          setRoute("settings");
+          router.back();
         }}
       />
 

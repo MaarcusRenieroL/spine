@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -29,12 +30,12 @@ export function TwoFactorSettingsScreen() {
     backupCodes,
     loading,
     apiError,
-    setRoute,
     clearError,
     startTwoFactorSetup,
     confirmTwoFactorInSettings,
     disableTwoFactor,
   } = useAuthStore();
+  const router = useRouter();
 
   const [configuring, setConfiguring] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
@@ -112,7 +113,7 @@ export function TwoFactorSettingsScreen() {
           title="Two-Factor Auth"
           onBack={() => {
             clearError();
-            setRoute("settings");
+            router.back();
           }}
         />
       }

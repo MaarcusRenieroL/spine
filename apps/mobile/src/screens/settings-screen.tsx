@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -37,13 +38,13 @@ export function SettingsScreen() {
     appearanceTheme,
     loading,
     apiError,
-    setRoute,
     clearError,
     setReturnRouteAfterModules,
     updateSettings,
     deleteAccount,
     signOut,
   } = useAuthStore();
+  const router = useRouter();
   const {
     status: syncStatus,
     pendingCount,
@@ -79,7 +80,7 @@ export function SettingsScreen() {
   }
 
   return (
-    <Screen header={<NavHeader title="Settings" onBack={() => setRoute("authenticated")} />}>
+    <Screen header={<NavHeader title="Settings" onBack={() => router.back()} />}>
       {apiError ? (
         <View style={styles.errorBanner}>
           <RNText style={styles.errorBannerText}>{apiError}</RNText>
@@ -159,7 +160,7 @@ export function SettingsScreen() {
           isLast
           onPress={() => {
             setReturnRouteAfterModules("settings");
-            setRoute("module_onboarding");
+            router.push("/setup/modules");
           }}
         />
       </ListGroup>
@@ -178,25 +179,29 @@ export function SettingsScreen() {
           label="Two-Factor Auth"
           value={twoFactorEnabled ? "Enabled" : "Off"}
           chevron
-          onPress={() => setRoute("two_factor_settings")}
+          onPress={() => router.push("/settings/two-factor")}
         />
         <ListRow
           label="Vault Master Password"
           subtitle="Zero-knowledge DEK & 24-word recovery"
           chevron
-          onPress={() => setRoute("vault_security")}
+          onPress={() => router.push("/settings/vault")}
         />
-        <ListRow label="Change Password" chevron onPress={() => setRoute("change_password")} />
+        <ListRow
+          label="Change Password"
+          chevron
+          onPress={() => router.push("/settings/password")}
+        />
         <ListRow
           label="Change Master Password"
           chevron
-          onPress={() => setRoute("change_master_password")}
+          onPress={() => router.push("/settings/master-password")}
         />
         <ListRow
           label="Active Sessions"
           chevron
           isLast
-          onPress={() => setRoute("sessions_settings")}
+          onPress={() => router.push("/settings/sessions")}
         />
       </ListGroup>
 
