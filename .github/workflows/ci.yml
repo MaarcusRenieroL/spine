@@ -23,6 +23,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # Catches Metro/Expo Router resolution breakage that tsc cannot see.
+      - run: pnpm --filter @spine/mobile exec expo export --platform ios --output-dir /tmp/spine-export
 
   postgres:
     runs-on: ubuntu-latest
