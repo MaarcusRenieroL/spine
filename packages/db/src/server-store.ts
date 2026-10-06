@@ -251,7 +251,44 @@ export interface ServerDbAdapter {
   deleteGmailConnection(userId: string): Promise<void>;
   listGmailConnections(): Promise<DbGmailConnectionRecord[]>;
 
+  getGcalConnection(userId: string): Promise<DbGcalConnectionRecord | null>;
+  upsertGcalConnection(record: DbGcalConnectionRecord): Promise<void>;
+  updateGcalSyncState(
+    userId: string,
+    syncToken: string | null,
+    lastSyncedAtMs: number,
+  ): Promise<void>;
+  deleteGcalConnection(userId: string): Promise<void>;
+
   close(): Promise<void>;
+}
+
+export interface DbGcalConnectionRecord {
+  user_id: string;
+  email: string | null;
+  refresh_token_encrypted_json: string;
+  calendar_id: string;
+  sync_token: string | null;
+  last_synced_at_ms: number | null;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+function mapGcalConnectionRow(row: Record<string, unknown>): DbGcalConnectionRecord {
+  return {
+    user_id: String(row.user_id),
+    email: row.email === null || row.email === undefined ? null : String(row.email),
+    refresh_token_encrypted_json: String(row.refresh_token_encrypted_json),
+    calendar_id: String(row.calendar_id ?? "primary"),
+    sync_token:
+      row.sync_token === null || row.sync_token === undefined ? null : String(row.sync_token),
+    last_synced_at_ms:
+      row.last_synced_at_ms === null || row.last_synced_at_ms === undefined
+        ? null
+        : Number(row.last_synced_at_ms),
+    created_at_ms: Number(row.created_at_ms),
+    updated_at_ms: Number(row.updated_at_ms),
+  };
 }
 
 export interface DbGmailConnectionRecord {
@@ -1208,6 +1245,56 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     return rows.map(mapGmailConnectionRow);
   }
 
+  async getGcalConnection(userId: string): Promise<DbGcalConnectionRecord | null> {
+    const row = this.db.prepare("SELECT * FROM gcal_connections WHERE user_id = ?").get(userId) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? mapGcalConnectionRow(row) : null;
+  }
+
+  async upsertGcalConnection(record: DbGcalConnectionRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO gcal_connections (
+          user_id, email, refresh_token_encrypted_json, calendar_id, sync_token,
+          last_synced_at_ms, created_at_ms, updated_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          email = excluded.email,
+          refresh_token_encrypted_json = excluded.refresh_token_encrypted_json,
+          calendar_id = excluded.calendar_id,
+          sync_token = excluded.sync_token,
+          last_synced_at_ms = excluded.last_synced_at_ms,
+          updated_at_ms = excluded.updated_at_ms`,
+      )
+      .run(
+        record.user_id,
+        record.email,
+        record.refresh_token_encrypted_json,
+        record.calendar_id,
+        record.sync_token,
+        record.last_synced_at_ms,
+        record.created_at_ms,
+        record.updated_at_ms,
+      );
+  }
+
+  async updateGcalSyncState(
+    userId: string,
+    syncToken: string | null,
+    lastSyncedAtMs: number,
+  ): Promise<void> {
+    this.db
+      .prepare(
+        "UPDATE gcal_connections SET sync_token = ?, last_synced_at_ms = ?, updated_at_ms = ? WHERE user_id = ?",
+      )
+      .run(syncToken, lastSyncedAtMs, lastSyncedAtMs, userId);
+  }
+
+  async deleteGcalConnection(userId: string): Promise<void> {
+    this.db.prepare("DELETE FROM gcal_connections WHERE user_id = ?").run(userId);
+  }
+
   async close(): Promise<void> {
     this.db.close();
   }
@@ -2089,6 +2176,55 @@ export class PgServerDbAdapter implements ServerDbAdapter {
   async listGmailConnections(): Promise<DbGmailConnectionRecord[]> {
     const res = await this.pool.query("SELECT * FROM gmail_connections");
     return (res.rows as Record<string, unknown>[]).map(mapGmailConnectionRow);
+  }
+
+  async getGcalConnection(userId: string): Promise<DbGcalConnectionRecord | null> {
+    const res = await this.pool.query("SELECT * FROM gcal_connections WHERE user_id = $1", [
+      userId,
+    ]);
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    return row ? mapGcalConnectionRow(row) : null;
+  }
+
+  async upsertGcalConnection(record: DbGcalConnectionRecord): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO gcal_connections (
+        user_id, email, refresh_token_encrypted_json, calendar_id, sync_token,
+        last_synced_at_ms, created_at_ms, updated_at_ms
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT(user_id) DO UPDATE SET
+        email = excluded.email,
+        refresh_token_encrypted_json = excluded.refresh_token_encrypted_json,
+        calendar_id = excluded.calendar_id,
+        sync_token = excluded.sync_token,
+        last_synced_at_ms = excluded.last_synced_at_ms,
+        updated_at_ms = excluded.updated_at_ms`,
+      [
+        record.user_id,
+        record.email,
+        record.refresh_token_encrypted_json,
+        record.calendar_id,
+        record.sync_token,
+        record.last_synced_at_ms,
+        record.created_at_ms,
+        record.updated_at_ms,
+      ],
+    );
+  }
+
+  async updateGcalSyncState(
+    userId: string,
+    syncToken: string | null,
+    lastSyncedAtMs: number,
+  ): Promise<void> {
+    await this.pool.query(
+      "UPDATE gcal_connections SET sync_token = $1, last_synced_at_ms = $2, updated_at_ms = $3 WHERE user_id = $4",
+      [syncToken, lastSyncedAtMs, lastSyncedAtMs, userId],
+    );
+  }
+
+  async deleteGcalConnection(userId: string): Promise<void> {
+    await this.pool.query("DELETE FROM gcal_connections WHERE user_id = $1", [userId]);
   }
 
   async close(): Promise<void> {

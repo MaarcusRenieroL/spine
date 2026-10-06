@@ -37,6 +37,12 @@ export interface ServerConfig {
   gmailPollIntervalMs: number;
   /** Default Gmail search query for bank/UPI transaction alerts. */
   gmailDefaultQuery: string;
+  /** Google OAuth2 client ID for Google Calendar two-way sync (falls back to gmailClientId). */
+  gcalClientId: string;
+  /** Google OAuth2 client secret for Google Calendar two-way sync (falls back to gmailClientSecret). */
+  gcalClientSecret: string;
+  /** OAuth2 redirect URI for Google Calendar callback. */
+  gcalRedirectUri: string;
 }
 
 function deriveMasterKeyBytes(raw: string): Uint8Array {
@@ -123,5 +129,21 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
       overrides.gmailDefaultQuery ??
       process.env.GMAIL_FINANCE_QUERY ??
       "(debited OR credited OR spent OR UPI OR HDFC OR Canara OR SBI OR ICICI) newer_than:7d",
+    gcalClientId:
+      overrides.gcalClientId ??
+      process.env.SPINE_GCAL_CLIENT_ID ??
+      overrides.gmailClientId ??
+      process.env.GMAIL_CLIENT_ID ??
+      "",
+    gcalClientSecret:
+      overrides.gcalClientSecret ??
+      process.env.SPINE_GCAL_CLIENT_SECRET ??
+      overrides.gmailClientSecret ??
+      process.env.GMAIL_CLIENT_SECRET ??
+      "",
+    gcalRedirectUri:
+      overrides.gcalRedirectUri ??
+      process.env.SPINE_GCAL_REDIRECT_URI ??
+      `http://localhost:${port}/api/v1/calendar/gcal/callback`,
   };
 }
