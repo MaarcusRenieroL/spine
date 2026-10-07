@@ -5,6 +5,7 @@ import type {
   BlockingAlertStatus,
   SyncEntityType,
 } from "@spine/types";
+import { blockingAlertStateError } from "@spine/types";
 import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 
 export const EMERGENCY_OVERRIDE_PHRASE = "I ACKNOWLEDGE OVERRIDE";
@@ -106,19 +107,32 @@ export class BlockingAlertService {
         alert.snoozed_until_ms !== null &&
         alert.snoozed_until_ms <= nowMs
       ) {
-        const reactivated = await this.db.upsertEntity(
-          "blocking_alert",
-          {
-            ...alert,
-            status: "ACTIVE",
-            snoozed_until_ms: null,
-          },
-          { id: alert.id, nowMs },
-        );
-        return toAlertRecord(reactivated);
+        // Reading must not write. Return the effective state; persistence
+        // happens explicitly in `reactivateExpiredSnoozes`.
+        return { ...alert, status: "ACTIVE", snoozed_until_ms: null };
       }
     }
     return null;
+  }
+
+  /**
+   * Persists expired snoozes as ACTIVE. Called on load/foreground instead of
+   * mutating during a read, which previously could fail inside read-only
+   * contexts and generated pointless sync mutations.
+   */
+  async reactivateExpiredSnoozes(nowMs: number = Date.now()): Promise<number> {
+    const all = await this.listAlerts({ statuses: ["SNOOZED"], limit: 500 });
+    let reactivated = 0;
+    for (const alert of all) {
+      if (alert.snoozed_until_ms === null || alert.snoozed_until_ms > nowMs) continue;
+      await this.db.upsertEntity(
+        "blocking_alert",
+        { ...alert, status: "ACTIVE", snoozed_until_ms: null },
+        { id: alert.id, nowMs },
+      );
+      reactivated += 1;
+    }
+    return reactivated;
   }
 
   async snooze(
@@ -156,6 +170,11 @@ export class BlockingAlertService {
     if (!existing || existing.deleted_at_ms !== null) {
       throw new Error("Blocking alert not found");
     }
+    const alert = toAlertRecord(existing);
+    const denial = await this.completionError(alert);
+    if (denial) {
+      throw new Error(denial);
+    }
     const updated = await this.db.upsertEntity(
       "blocking_alert",
       {
@@ -167,6 +186,19 @@ export class BlockingAlertService {
       { id, nowMs },
     );
     return toAlertRecord(updated);
+  }
+
+  private async completionError(alert: BlockingAlertRecord): Promise<string | null> {
+    if (!alert.required_entity_type || !alert.required_entity_id) return null;
+    const required = await this.db.getEntity(alert.required_entity_type, alert.required_entity_id);
+    return blockingAlertStateError(
+      {
+        status: "COMPLETED",
+        required_entity_type: alert.required_entity_type,
+        required_entity_id: alert.required_entity_id,
+      },
+      required ? { payload: required.payload, deleted_at_ms: required.deleted_at_ms } : null,
+    );
   }
 
   async emergencyOverride(

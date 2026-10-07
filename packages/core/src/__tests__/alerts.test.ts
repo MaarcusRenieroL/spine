@@ -32,10 +32,15 @@ describe("BlockingAlertService", () => {
     expect(snoozed.snooze_count).toBe(1);
     expect(await alerts.getActiveBlockingAlert(10_000 + 5 * 60_000)).toBeNull();
 
-    // After snooze expires, getActiveBlockingAlert auto-reactivates it
+    // After snooze expires, reads report it as active without writing...
     const reactivated = await alerts.getActiveBlockingAlert(10_000 + 11 * 60_000);
     expect(reactivated?.id).toBe(a1.id);
     expect(reactivated?.status).toBe("ACTIVE");
+    expect((await alerts.listAlerts({ statuses: ["SNOOZED"] }))[0]?.id).toBe(a1.id);
+
+    // ...until an explicit reactivation pass persists the new status.
+    expect(await alerts.reactivateExpiredSnoozes(10_000 + 11 * 60_000)).toBe(1);
+    expect((await alerts.listAlerts({ statuses: ["ACTIVE"] }))[0]?.id).toBe(a1.id);
 
     // Second snooze hits max_snoozes=1 cap
     await expect(alerts.snooze(a1.id, 10, 10_000 + 12 * 60_000)).rejects.toThrow(
@@ -118,6 +123,41 @@ describe("BlockingAlertService", () => {
     const active = await alerts.getActiveBlockingAlert(2000);
     expect(active?.title).toBe("Budget Limit Reached");
     expect(active?.required_entity_id).toBe("b_1");
+
+    exec.close();
+  });
+
+  it("only completes a hard block once the linked entity is actually finished", async () => {
+    const exec = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(exec);
+    const db = new LocalDatabase(exec);
+    const alerts = new BlockingAlertService(db);
+
+    const inbox = await db.upsertEntity("universal_inbox_item", {
+      content_type: "TEXT",
+      raw_text: "Pay the electricity bill",
+      status: "PENDING",
+    });
+    const alert = await alerts.createAlert({
+      title: "Pay Electricity Bill",
+      message: "This cannot be dismissed until the inbox item is triaged",
+      required_action_type: "triage_inbox_item",
+      required_entity_type: "universal_inbox_item",
+      required_entity_id: inbox.id,
+      nowMs: 10_000,
+    });
+
+    await expect(alerts.complete(alert.id, 20_000)).rejects.toThrow("not finished");
+
+    await db.upsertEntity(
+      "universal_inbox_item",
+      { content_type: "TEXT", raw_text: "Pay the electricity bill", status: "TRIAGED" },
+      { id: inbox.id },
+    );
+
+    const completed = await alerts.complete(alert.id, 30_000);
+    expect(completed.status).toBe("COMPLETED");
+    expect(completed.resolved_at_ms).toBe(30_000);
 
     exec.close();
   });

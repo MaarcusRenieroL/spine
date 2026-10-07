@@ -30,6 +30,7 @@ export interface ApiResponse<T> {
   code?: string;
 }
 
+export * from "./alert-verification.js";
 export * from "./auth.js";
 export * from "./entity-specs.js";
 export * from "./entity-types.js";

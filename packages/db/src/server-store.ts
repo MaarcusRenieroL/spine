@@ -1,12 +1,15 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import type {
-  AppearanceTheme,
-  SyncFieldConflict,
-  SyncMutationInput,
-  SyncPullResponse,
-  SyncPushMutationResult,
-  SyncPushResponse,
-  SyncRecord,
+import {
+  type AppearanceTheme,
+  type SyncEntityType,
+  type SyncFieldConflict,
+  type SyncMutationInput,
+  type SyncPullResponse,
+  type SyncPushMutationResult,
+  type SyncPushResponse,
+  type SyncRecord,
+  type VerifiableEntity,
+  blockingAlertStateError,
 } from "@spine/types";
 import type { Pool, PoolClient } from "pg";
 import { SERVER_SYNC_REGISTRY, getServerSyncTableSpec, rowToSyncRecord } from "./sync-registry.js";
@@ -254,6 +257,28 @@ function mapSessionRow(row: Record<string, unknown>): DbSessionRecord {
 
 export class SqliteServerDbAdapter implements ServerDbAdapter {
   constructor(private readonly db: DatabaseSync) {}
+
+  private fetchVerifiableEntity(
+    userId: string,
+    values: Record<string, unknown>,
+  ): VerifiableEntity | null {
+    const entityType = values.required_entity_type;
+    const entityId = values.required_entity_id;
+    if (typeof entityType !== "string" || typeof entityId !== "string") return null;
+    const spec = getServerSyncTableSpec(entityType as SyncEntityType);
+    if (!spec) return null;
+    const row = this.db
+      .prepare(`SELECT * FROM ${spec.tableName} WHERE id = ? AND user_id = ?`)
+      .get(entityId, userId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      payload: spec.rowToPayload(row),
+      deleted_at_ms:
+        row.deleted_at_ms === null || row.deleted_at_ms === undefined
+          ? null
+          : Number(row.deleted_at_ms),
+    };
+  }
 
   private withTx<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE;");
@@ -734,6 +759,22 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
             continue;
           }
 
+          if (mutation.entity_type === "blocking_alert") {
+            const alertError = blockingAlertStateError(
+              validated.values,
+              this.fetchVerifiableEntity(userId, validated.values),
+            );
+            if (alertError) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "REJECTED",
+                error: alertError,
+              });
+              continue;
+            }
+          }
           if (!existing) {
             if (mutation.base_version !== 0) {
               results.push({
@@ -826,6 +867,23 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
             writeValues = merged.values;
             if (merged.conflicts.length > 0) {
               fieldConflicts = merged.conflicts;
+            }
+          }
+
+          if (didMerge && mutation.entity_type === "blocking_alert") {
+            const alertError = blockingAlertStateError(
+              writeValues,
+              this.fetchVerifiableEntity(userId, writeValues),
+            );
+            if (alertError) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "REJECTED",
+                error: alertError,
+              });
+              continue;
             }
           }
 
@@ -1021,6 +1079,30 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
 
 export class PgServerDbAdapter implements ServerDbAdapter {
   constructor(private readonly pool: Pool) {}
+
+  private async fetchVerifiableEntity(
+    userId: string,
+    values: Record<string, unknown>,
+  ): Promise<VerifiableEntity | null> {
+    const entityType = values.required_entity_type;
+    const entityId = values.required_entity_id;
+    if (typeof entityType !== "string" || typeof entityId !== "string") return null;
+    const spec = getServerSyncTableSpec(entityType as SyncEntityType);
+    if (!spec) return null;
+    const result = await this.pool.query(
+      `SELECT * FROM ${spec.tableName} WHERE id = $1 AND user_id = $2`,
+      [entityId, userId],
+    );
+    const row = result.rows[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      payload: spec.rowToPayload(row),
+      deleted_at_ms:
+        row.deleted_at_ms === null || row.deleted_at_ms === undefined
+          ? null
+          : Number(row.deleted_at_ms),
+    };
+  }
 
   async countUsers(): Promise<number> {
     const res = await this.pool.query("SELECT COUNT(*)::int as count FROM users");
@@ -1498,6 +1580,22 @@ export class PgServerDbAdapter implements ServerDbAdapter {
             continue;
           }
 
+          if (mutation.entity_type === "blocking_alert") {
+            const alertError = blockingAlertStateError(
+              validated.values,
+              await this.fetchVerifiableEntity(userId, validated.values),
+            );
+            if (alertError) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "REJECTED",
+                error: alertError,
+              });
+              continue;
+            }
+          }
           if (!existing) {
             if (mutation.base_version !== 0) {
               results.push({
@@ -1588,6 +1686,23 @@ export class PgServerDbAdapter implements ServerDbAdapter {
             writeValues = merged.values;
             if (merged.conflicts.length > 0) {
               fieldConflicts = merged.conflicts;
+            }
+          }
+
+          if (didMerge && mutation.entity_type === "blocking_alert") {
+            const alertError = blockingAlertStateError(
+              writeValues,
+              await this.fetchVerifiableEntity(userId, writeValues),
+            );
+            if (alertError) {
+              results.push({
+                mutation_id: mutation.mutation_id,
+                entity_type: mutation.entity_type,
+                entity_id: mutation.entity_id,
+                status: "REJECTED",
+                error: alertError,
+              });
+              continue;
             }
           }
 

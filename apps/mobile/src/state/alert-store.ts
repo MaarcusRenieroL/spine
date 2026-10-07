@@ -64,6 +64,7 @@ export const useAlertStore = create<AlertState>((set, get) => ({
       const db = await getLocalDb();
       const service = new BlockingAlertService(db);
       const { statuses, severities, sortBy, sortDir, searchQuery } = get();
+      await service.reactivateExpiredSnoozes();
       const [alerts, activeHardBlock] = await Promise.all([
         service.listAlerts({
           statuses: statuses.length > 0 ? statuses : undefined,
