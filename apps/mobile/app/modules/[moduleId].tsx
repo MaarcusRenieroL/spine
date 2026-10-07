@@ -1,8 +1,11 @@
 import { useLocalSearchParams } from "expo-router";
 import { MODULE_CATALOG } from "../../src/lib/modules";
+import { CalendarScreen } from "../../src/screens/calendar/calendar-screen";
 import { FinanceScreen } from "../../src/screens/finance/finance-screen";
 import { FocusScreen } from "../../src/screens/focus/focus-screen";
+import { GoalsScreen } from "../../src/screens/goals/goals-screen";
 import { HabitsScreen } from "../../src/screens/habits/habits-screen";
+import { TasksScreen } from "../../src/screens/tasks/tasks-screen";
 import { UpcomingModuleScreen } from "../../src/screens/upcoming-module-screen";
 
 export default function ModuleRoute() {
@@ -25,6 +28,12 @@ export default function ModuleRoute() {
       return <HabitsScreen />;
     case "focus":
       return <FocusScreen />;
+    case "tasks":
+      return <TasksScreen />;
+    case "calendar":
+      return <CalendarScreen />;
+    case "goals":
+      return <GoalsScreen />;
     default:
       return <UpcomingModuleScreen />;
   }
