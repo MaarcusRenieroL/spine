@@ -1,5 +1,8 @@
 # Spine — Complete Module Feature Matrix
 
+> **Status:** this is the planned feature matrix. Only the `SPINE-0.1.x`
+> backbone is implemented; see [02-ARCHITECTURE.md](./02-ARCHITECTURE.md).
+
 ## Platform Core (The OS Backbone)
 1. **Identity, Security & Offline Sync:** Dual-layer auth (account + TOTP/8 backup codes vs. Vault Master Password); biometric unlock; 24-word Vault Recovery Key; offline SQLite (`WAL`) + atomic outbox; delta push/pull with tombstones; `.spinebackup` encrypted export/import.
 2. **Unified Dashboard ("Today") & Universal Inbox:** Single daily command center (calendar, tasks, Reset Arcs, bills/EMIs, follow-ups, blocking alerts); 2-second Universal Inbox (text, link, photo, voice, share-sheet) with 1-tap triage.
