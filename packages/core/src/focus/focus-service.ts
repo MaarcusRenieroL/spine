@@ -26,6 +26,23 @@ export function getFocusSessionPayload(record: LocalEntityRecord): FocusSessionP
   return record.payload as unknown as FocusSessionPayload;
 }
 
+/**
+ * Computes wall-clock elapsed seconds for a focus session so backgrounding,
+ * device sleep, or post-sync reloads never drift or reset the timer.
+ */
+export function computeFocusElapsedSec(
+  payload: FocusSessionPayload,
+  nowMs: number = Date.now(),
+): number {
+  const base = Math.max(0, payload.actual_duration_sec);
+  if (payload.status !== "RUNNING") {
+    return base;
+  }
+  const anchorMs = payload.resumed_at_ms ?? payload.started_at_ms;
+  const runningDelta = Math.max(0, Math.floor((nowMs - anchorMs) / 1000));
+  return base + runningDelta;
+}
+
 export class FocusService {
   constructor(private db: LocalDatabase) {}
 
@@ -52,28 +69,38 @@ export class FocusService {
       linked_task_id: input.linked_task_id ?? null,
       linked_project_id: input.linked_project_id ?? null,
       started_at_ms: nowMs,
+      resumed_at_ms: nowMs,
       ended_at_ms: null,
       notes: null,
     };
     return this.db.upsertEntity("focus_session", payload, { nowMs });
   }
 
-  async pauseSession(sessionId: string, elapsedSec: number): Promise<LocalEntityRecord | null> {
+  async pauseSession(
+    sessionId: string,
+    elapsedSec: number,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord | null> {
     const existing = await this.db.getEntity("focus_session", sessionId);
     if (!existing) return null;
     const prev = getFocusSessionPayload(existing);
+    const wallClockElapsed = computeFocusElapsedSec(prev, nowMs);
     return this.db.upsertEntity(
       "focus_session",
       {
         ...prev,
         status: "PAUSED",
-        actual_duration_sec: Math.max(0, Math.round(elapsedSec)),
+        actual_duration_sec: Math.max(0, Math.round(Math.max(elapsedSec, wallClockElapsed))),
+        resumed_at_ms: null,
       },
-      { id: sessionId },
+      { id: sessionId, nowMs },
     );
   }
 
-  async resumeSession(sessionId: string): Promise<LocalEntityRecord | null> {
+  async resumeSession(
+    sessionId: string,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord | null> {
     const existing = await this.db.getEntity("focus_session", sessionId);
     if (!existing) return null;
     const prev = getFocusSessionPayload(existing);
@@ -82,26 +109,30 @@ export class FocusService {
       {
         ...prev,
         status: "RUNNING",
+        resumed_at_ms: nowMs,
       },
-      { id: sessionId },
+      { id: sessionId, nowMs },
     );
   }
 
   async completeSession(
     sessionId: string,
-    actualDurationSec: number,
+    actualDurationSec?: number,
     notes: string | null = null,
     nowMs: number = Date.now(),
   ): Promise<LocalEntityRecord | null> {
     const existing = await this.db.getEntity("focus_session", sessionId);
     if (!existing) return null;
     const prev = getFocusSessionPayload(existing);
+    const resolvedDuration =
+      actualDurationSec !== undefined ? actualDurationSec : computeFocusElapsedSec(prev, nowMs);
     const updated = await this.db.upsertEntity(
       "focus_session",
       {
         ...prev,
         status: "COMPLETED",
-        actual_duration_sec: Math.max(0, Math.round(actualDurationSec)),
+        actual_duration_sec: Math.max(0, Math.round(resolvedDuration)),
+        resumed_at_ms: null,
         ended_at_ms: nowMs,
         notes: notes?.trim() || prev.notes,
       },
@@ -122,18 +153,21 @@ export class FocusService {
 
   async cancelSession(
     sessionId: string,
-    actualDurationSec: number,
+    actualDurationSec?: number,
     nowMs: number = Date.now(),
   ): Promise<LocalEntityRecord | null> {
     const existing = await this.db.getEntity("focus_session", sessionId);
     if (!existing) return null;
     const prev = getFocusSessionPayload(existing);
+    const resolvedDuration =
+      actualDurationSec !== undefined ? actualDurationSec : computeFocusElapsedSec(prev, nowMs);
     return this.db.upsertEntity(
       "focus_session",
       {
         ...prev,
         status: "CANCELLED",
-        actual_duration_sec: Math.max(0, Math.round(actualDurationSec)),
+        actual_duration_sec: Math.max(0, Math.round(resolvedDuration)),
+        resumed_at_ms: null,
         ended_at_ms: nowMs,
       },
       { id: sessionId, nowMs },

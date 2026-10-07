@@ -227,6 +227,15 @@ CREATE TABLE IF NOT EXISTS gcal_connections (
 );
 `;
 
+const PG_MIGRATION_009 = `
+ALTER TABLE gmail_connections
+  ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'finance';
+ALTER TABLE gmail_connections
+  DROP CONSTRAINT IF EXISTS gmail_connections_pkey;
+ALTER TABLE gmail_connections
+  ADD PRIMARY KEY (user_id, purpose);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -240,6 +249,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["006_vault_key_revisions", PG_MIGRATION_006],
       ["007_gmail_connections", PG_MIGRATION_007],
       ["008_gcal_connections", PG_MIGRATION_008],
+      ["009_gmail_connections_purpose", PG_MIGRATION_009],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);

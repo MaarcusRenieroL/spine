@@ -1,6 +1,6 @@
 import { parseBankAlertText, uuidv7 } from "@spine/core";
 import { type DualLayerEnvelope, decryptDualLayer, encryptDualLayer } from "@spine/crypto";
-import type { ServerDbAdapter } from "@spine/db";
+import type { GmailConnectionPurpose, ServerDbAdapter } from "@spine/db";
 import type { ServerConfig } from "../../config.js";
 
 export type FetchLike = typeof fetch;
@@ -202,8 +202,9 @@ export async function syncGmailForUser(
   config: ServerConfig,
   userId: string,
   fetchFn: FetchLike = fetch,
+  purpose: GmailConnectionPurpose = "finance",
 ): Promise<GmailSyncResult> {
-  const conn = await db.getGmailConnection(userId);
+  const conn = await db.getGmailConnection(userId, purpose);
   if (!conn) {
     throw new Error("Gmail is not connected for this user.");
   }
@@ -315,6 +316,6 @@ export async function syncGmailForUser(
     imported += 1;
   }
 
-  await db.updateGmailLastSynced(userId, Date.now());
+  await db.updateGmailLastSynced(userId, Date.now(), purpose);
   return { scanned, imported, skipped };
 }

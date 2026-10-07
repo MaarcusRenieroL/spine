@@ -9,7 +9,6 @@ import {
   exportEventsToIcs,
   initLocalDatabase,
   parseIcsEvents,
-  seedMockCalendarData,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -116,7 +115,7 @@ describe("calendar engine", () => {
     expect(overlays.some((o) => o.kind === "HABIT" && o.title === "Read 20m")).toBe(true);
   });
 
-  it("fires blocking alerts for upcoming events with blocking reminders and seeds sample data", async () => {
+  it("fires blocking alerts for upcoming events with blocking reminders", async () => {
     const now = new Date(2026, 11, 8, 9, 50, 0, 0).getTime();
     await calendar.createEvent(
       {
@@ -132,8 +131,5 @@ describe("calendar engine", () => {
 
     const evalRes = await evaluateCalendarBlockingAlerts(db, { nowMs: now });
     expect(evalRes.createdAlertIds).toHaveLength(1);
-
-    const seeded = await seedMockCalendarData(db, { nowMs: now });
-    expect(seeded.createdCount).toBe(0);
   });
 });

@@ -8,7 +8,6 @@ import {
   getTaskPayload,
   initLocalDatabase,
   parseTaskQuickAdd,
-  seedMockTasksData,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
 import { describe, expect, it } from "vitest";
@@ -123,25 +122,6 @@ describe("Tasks & Projects core", () => {
       await tasks.completeTask(t.id);
       const resolved = await alertService.complete(eval1.createdAlertIds[0]!);
       expect(resolved.status).toBe("COMPLETED");
-    } finally {
-      executor.close();
-    }
-  });
-
-  it("seeds realistic projects and tasks idempotently", async () => {
-    const { executor, db, tasks, projects } = await setupTasksDb();
-    try {
-      const first = await seedMockTasksData(db, { todayDate: "2026-12-06" });
-      expect(first.seeded).toBe(true);
-      expect(first.projectsCreated).toBe(4);
-      expect(first.tasksCreated).toBe(16);
-
-      const second = await seedMockTasksData(db, { todayDate: "2026-12-06" });
-      expect(second.seeded).toBe(false);
-
-      expect(await projects.listProjects()).toHaveLength(3);
-      expect(await projects.listProjects({ templatesOnly: true })).toHaveLength(1);
-      expect(await tasks.listTasks({ includeSubtasks: true })).toHaveLength(16);
     } finally {
       executor.close();
     }

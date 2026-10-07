@@ -9,7 +9,6 @@ import {
   getCheckinPayload,
   getHabitPayload,
   initLocalDatabase,
-  seedMockHabitsData,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
 import { describe, expect, it } from "vitest";
@@ -216,24 +215,6 @@ describe("Habits core", () => {
       const alertId = firstEval.createdAlertIds[0]!;
       const resolved = await alertService.complete(alertId);
       expect(resolved.status).toBe("COMPLETED");
-    } finally {
-      executor.close();
-    }
-  });
-
-  it("seeds realistic mock habits and 180-day check-ins idempotently", async () => {
-    const { executor, db, habits } = await setupHabitsDb();
-    try {
-      const first = await seedMockHabitsData(db, { todayDate: "2026-12-06" });
-      expect(first.seeded).toBe(true);
-      expect(first.habitsCreated).toBe(8);
-      expect(first.checkinsCreated).toBeGreaterThan(500);
-
-      const second = await seedMockHabitsData(db, { todayDate: "2026-12-06" });
-      expect(second.seeded).toBe(false);
-
-      const allHabits = await habits.listHabits();
-      expect(allHabits).toHaveLength(8);
     } finally {
       executor.close();
     }

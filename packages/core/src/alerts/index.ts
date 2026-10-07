@@ -6,6 +6,7 @@ import type {
   SyncEntityType,
 } from "@spine/types";
 import { blockingAlertStateError } from "@spine/types";
+import { toDateString } from "../habits/date-utils.js";
 import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 
 export const EMERGENCY_OVERRIDE_PHRASE = "I ACKNOWLEDGE OVERRIDE";
@@ -171,7 +172,7 @@ export class BlockingAlertService {
       throw new Error("Blocking alert not found");
     }
     const alert = toAlertRecord(existing);
-    const denial = await this.completionError(alert);
+    const denial = await this.completionError(alert, nowMs);
     if (denial) {
       throw new Error(denial);
     }
@@ -188,8 +189,29 @@ export class BlockingAlertService {
     return toAlertRecord(updated);
   }
 
-  private async completionError(alert: BlockingAlertRecord): Promise<string | null> {
+  private async completionError(
+    alert: BlockingAlertRecord,
+    nowMs: number = Date.now(),
+  ): Promise<string | null> {
     if (!alert.required_entity_type || !alert.required_entity_id) return null;
+    if (alert.required_entity_type === "habit") {
+      const habit = await this.db.getEntity("habit", alert.required_entity_id);
+      if (!habit || habit.deleted_at_ms !== null) {
+        return null;
+      }
+      const today = toDateString(nowMs);
+      const alertDate = toDateString(alert.triggered_at_ms);
+      const checkins = await this.db.listEntities("habit_checkin");
+      const doneToday = checkins.some((c) => {
+        const p = c.payload as { habit_id?: string; checkin_date?: string; status?: string };
+        return (
+          p.habit_id === alert.required_entity_id &&
+          (p.checkin_date === today || p.checkin_date === alertDate) &&
+          (p.status === "COMPLETED" || p.status === "SKIPPED")
+        );
+      });
+      return doneToday ? null : "Complete this habit for today before dismissing the alert.";
+    }
     const required = await this.db.getEntity(alert.required_entity_type, alert.required_entity_id);
     return blockingAlertStateError(
       {

@@ -26,11 +26,19 @@ export async function evaluateHabitsAlerts(
   const automationEngine = new AutomationEngine(db);
   const habitService = new HabitService(db);
 
-  const existingAlerts = await alertService.listAlerts({ statuses: ["ACTIVE", "SNOOZED"] });
-  const existingKeys = new Set(
-    existingAlerts.map((a) => alertKey(a.required_entity_type, a.required_entity_id)),
+  const existingAlerts = await alertService.listAlerts({
+    statuses: ["ACTIVE", "SNOOZED", "OVERRIDDEN", "COMPLETED"],
+  });
+  const relevantAlerts = existingAlerts.filter(
+    (a) =>
+      a.status === "ACTIVE" ||
+      a.status === "SNOOZED" ||
+      toDateString(a.triggered_at_ms) === todayDateStr,
   );
-  const existingTitles = new Set(existingAlerts.map((a) => a.title));
+  const existingKeys = new Set(
+    relevantAlerts.map((a) => alertKey(a.required_entity_type, a.required_entity_id)),
+  );
+  const existingTitles = new Set(relevantAlerts.map((a) => a.title));
 
   const createdAlertIds: string[] = [];
   let habitsPastCutoff = 0;
@@ -84,8 +92,8 @@ export async function evaluateHabitsAlerts(
         title: `Habit Cutoff: ${p.title}`,
         message: `Scheduled by ${p.cutoff_time_hhmm}. Complete your check-in to clear this gate.`,
         required_action_type: "complete_habit",
-        required_entity_type: item.stats.todayCheckin ? "habit_checkin" : undefined,
-        required_entity_id: item.stats.todayCheckin?.id,
+        required_entity_type: "habit",
+        required_entity_id: item.record.id,
       });
     }
   }

@@ -34,10 +34,10 @@ export class GmailFinanceWorker implements InProcessWorker {
     if (this.running || !isGmailConfigured(this.config)) return;
     this.running = true;
     try {
-      const connections = await this.db.listGmailConnections();
+      const connections = await this.db.listGmailConnections("finance");
       for (const conn of connections) {
         try {
-          await syncGmailForUser(this.db, this.config, conn.user_id);
+          await syncGmailForUser(this.db, this.config, conn.user_id, fetch, "finance");
         } catch (err) {
           console.error(`[${this.name}] Failed syncing user ${conn.user_id}:`, err);
         }
