@@ -11,31 +11,34 @@ import {
   evaluateHabitsAlerts,
   getCheckinPayload,
   getHabitPayload,
-  seedMockHabitsData,
   toDateString,
 } from "@spine/core";
 import type { HabitCheckinPayload } from "@spine/types";
 import { create } from "zustand";
-import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
+import { getLocalDb } from "../lib/local-db";
+import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
-import { registerPostSyncHook, useSyncStore } from "./sync-store";
+import { registerPostSyncHook } from "./sync-store";
 
 export interface RecentCheckinEntry {
   id: string;
   payload: HabitCheckinPayload;
 }
 
-export interface HabitsState {
+interface HabitsAccountState {
+  scopeId: string | null;
   loading: boolean;
   saving: boolean;
   error: string | null;
   selectedDate: string;
+  lastLoadedDate: string;
   routineView: DailyRoutineView;
   allHabits: HabitWithStats[];
   archivedHabits: HabitWithStats[];
   insights: HabitsInsights | null;
-  lastScopeId: string | null;
+}
 
+export interface HabitsState extends HabitsAccountState {
   loadHabits: (dateStr?: string) => Promise<void>;
   setSelectedDate: (dateStr: string) => Promise<void>;
   toggleHabit: (habitId: string, dateOverride?: string) => Promise<void>;
@@ -51,19 +54,40 @@ export interface HabitsState {
   deleteHabit: (habitId: string) => Promise<void>;
   getHabitHeatmap: (habitId: string, days?: number) => Promise<HeatmapCell[]>;
   getRecentCheckins: (habitId: string, limit?: number) => Promise<RecentCheckinEntry[]>;
-  seedMockData: (force?: boolean) => Promise<void>;
+  clearError: () => void;
+  resetHabitsState: () => void;
 }
 
-const EMPTY_ROUTINE: DailyRoutineView = {
-  date: toDateString(),
-  groups: [],
-  scheduledCount: 0,
-  completedCount: 0,
-  completionPct: 0,
-};
+function makeEmptyRoutine(date = toDateString()): DailyRoutineView {
+  return {
+    date,
+    groups: [],
+    scheduledCount: 0,
+    completedCount: 0,
+    completionPct: 0,
+  };
+}
 
-async function computeHabitsSnapshot(dateStr: string) {
-  const db = await getLocalDb();
+function emptyHabitsState(scopeId: string | null): HabitsAccountState {
+  const today = toDateString();
+  return {
+    scopeId,
+    loading: false,
+    saving: false,
+    error: null,
+    selectedDate: today,
+    lastLoadedDate: today,
+    routineView: makeEmptyRoutine(today),
+    allHabits: [],
+    archivedHabits: [],
+    insights: null,
+  };
+}
+
+const guard = createScopeGuard<HabitsAccountState>(emptyHabitsState);
+
+async function computeHabitsSnapshot(scopeId: string, dateStr: string) {
+  const db = await getLocalDb(scopeId);
   const habitService = new HabitService(db);
 
   const [routineView, enrichedAll, insights] = await Promise.all([
@@ -83,305 +107,325 @@ async function computeHabitsSnapshot(dateStr: string) {
   };
 }
 
-export const useHabitsStore = create<HabitsState>((set, get) => ({
-  loading: false,
-  saving: false,
-  error: null,
-  selectedDate: toDateString(),
-  routineView: EMPTY_ROUTINE,
-  allHabits: [],
-  archivedHabits: [],
-  insights: null,
-  lastScopeId: null,
+function applyOptimisticHabitToggle(
+  routineView: DailyRoutineView,
+  allHabits: HabitWithStats[],
+  habitId: string,
+  targetDate: string,
+): { routineView: DailyRoutineView; allHabits: HabitWithStats[] } {
+  const toggleItem = (item: HabitWithStats): HabitWithStats => {
+    if (item.record.id !== habitId) return item;
+    const isCompleted = item.stats.todayCheckin?.payload.status === "COMPLETED";
+    const nextCheckin = isCompleted
+      ? null
+      : {
+          id: item.stats.todayCheckin?.id ?? `optimistic-${habitId}`,
+          payload: {
+            habit_id: habitId,
+            checkin_date: targetDate,
+            status: "COMPLETED" as const,
+            value: item.payload.target_value ?? 1,
+            note: item.stats.todayCheckin?.payload.note ?? null,
+            trigger_tag: null,
+            source: "MANUAL" as const,
+          },
+        };
+    return {
+      ...item,
+      stats: {
+        ...item.stats,
+        todayCheckin: nextCheckin,
+      },
+    };
+  };
 
-  loadHabits: async (dateStr) => {
-    const targetDate = dateStr ?? get().selectedDate ?? toDateString();
-    set({ loading: true, error: null, selectedDate: targetDate });
+  return {
+    allHabits: allHabits.map(toggleItem),
+    routineView: {
+      ...routineView,
+      groups: routineView.groups.map((g) => ({
+        ...g,
+        items: g.items.map((gi) => ({ ...gi, stats: toggleItem(gi).stats })),
+      })),
+    },
+  };
+}
+
+export const useHabitsStore = create<HabitsState>((set, get) => {
+  async function runMutation<T>(
+    fallbackMsg: string,
+    defaultReturn: T,
+    dateStr: string,
+    fn: (db: Awaited<ReturnType<typeof getLocalDb>>) => Promise<T>,
+  ): Promise<T> {
+    const op = guard.capture();
+    guard.bind(set, get, op.scopeId);
+    set({ saving: true, error: null });
     try {
-      const db = await getLocalDb();
-      const scopeId = getLocalDbScopeId();
-      const habitService = new HabitService(db);
-      const existing = await habitService.listHabits({ includeArchived: true });
-      if (existing.length === 0 && get().lastScopeId !== scopeId) {
-        await seedMockHabitsData(db, { todayDate: toDateString() });
+      const db = await getLocalDb(op.scopeId);
+      const result = await fn(db);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
       }
-      const snapshot = await computeHabitsSnapshot(targetDate);
-      await evaluateHabitsAlerts(db);
-      await useAlertStore.getState().loadAlerts();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, loading: false, lastScopeId: scopeId });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to load habits",
-      });
-    }
-  },
-
-  setSelectedDate: async (dateStr) => {
-    set({ selectedDate: dateStr, error: null });
-    try {
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      set({ ...snapshot });
-    } catch (err) {
-      set({
-        error: err instanceof Error ? err.message : "Failed to switch date",
-      });
-    }
-  },
-
-  toggleHabit: async (habitId, dateOverride) => {
-    const selectedDate = get().selectedDate;
-    const targetDate = dateOverride ?? selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.toggleBinaryCheckin(habitId, targetDate);
-      const snapshot = await computeHabitsSnapshot(selectedDate);
-      await useSyncStore.getState().hydrateSyncStatus();
+      const snapshot = await computeHabitsSnapshot(op.scopeId, dateStr);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({ ...snapshot, saving: false });
+      triggerBackgroundSync(op.scopeId);
+      return result;
     } catch (err) {
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({
         saving: false,
-        error: err instanceof Error ? err.message : "Failed to update habit",
+        error: err instanceof Error ? err.message : fallbackMsg,
       });
+      return defaultReturn;
     }
-  },
+  }
 
-  incrementHabit: async (habitId, delta) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.incrementNumericCheckin(habitId, dateStr, delta);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update progress",
+  return {
+    ...emptyHabitsState(null),
+
+    clearError: () => set({ error: null }),
+
+    resetHabitsState: () => {
+      guard.bumpEpoch();
+      set(emptyHabitsState(null));
+    },
+
+    loadHabits: async (dateStr) => {
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      const today = toDateString();
+      const current = get();
+      // Auto-advance selectedDate after midnight if user hadn't pinned a past date
+      const rolledOver =
+        !dateStr &&
+        current.selectedDate === current.lastLoadedDate &&
+        current.lastLoadedDate !== today;
+      const targetDate = dateStr ?? (rolledOver ? today : current.selectedDate) ?? today;
+
+      set({ loading: true, error: null, selectedDate: targetDate, lastLoadedDate: today });
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const snapshot = await computeHabitsSnapshot(op.scopeId, targetDate);
+        await evaluateHabitsAlerts(db);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        await useAlertStore.getState().loadAlerts();
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ ...snapshot, loading: false });
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "Failed to load habits",
+        });
+      }
+    },
+
+    setSelectedDate: async (dateStr) => {
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ selectedDate: dateStr, error: null });
+      try {
+        const snapshot = await computeHabitsSnapshot(op.scopeId, dateStr);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ ...snapshot });
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          error: err instanceof Error ? err.message : "Failed to switch date",
+        });
+      }
+    },
+
+    toggleHabit: async (habitId, dateOverride) => {
+      const prev = get();
+      const selectedDate = prev.selectedDate;
+      const targetDate = dateOverride ?? selectedDate;
+      if (!dateOverride) {
+        const optimistic = applyOptimisticHabitToggle(
+          prev.routineView,
+          prev.allHabits,
+          habitId,
+          targetDate,
+        );
+        set(optimistic);
+      }
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(op.scopeId);
+        await new HabitService(db).toggleBinaryCheckin(habitId, targetDate);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        const snapshot = await computeHabitsSnapshot(op.scopeId, selectedDate);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ ...snapshot, saving: false });
+        triggerBackgroundSync(op.scopeId);
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          routineView: prev.routineView,
+          allHabits: prev.allHabits,
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to update habit",
+        });
+      }
+    },
+
+    incrementHabit: async (habitId, delta) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to update progress", undefined, dateStr, async (db) => {
+        await new HabitService(db).incrementNumericCheckin(habitId, dateStr, delta);
       });
-    }
-  },
+    },
 
-  skipHabit: async (habitId, note = null) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.skipCheckin(habitId, dateStr, note);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to skip habit",
+    skipHabit: async (habitId, note = null) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to skip habit", undefined, dateStr, async (db) => {
+        await new HabitService(db).skipCheckin(habitId, dateStr, note);
       });
-    }
-  },
+    },
 
-  saveCheckinNote: async (habitId, note, dateOverride) => {
-    const selectedDate = get().selectedDate;
-    const targetDate = dateOverride ?? selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.updateCheckinNote(habitId, targetDate, note);
-      const snapshot = await computeHabitsSnapshot(selectedDate);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to save note",
+    saveCheckinNote: async (habitId, note, dateOverride) => {
+      const selectedDate = get().selectedDate;
+      const targetDate = dateOverride ?? selectedDate;
+      await runMutation("Failed to save note", undefined, selectedDate, async (db) => {
+        await new HabitService(db).updateCheckinNote(habitId, targetDate, note);
       });
-    }
-  },
+    },
 
-  logRelapse: async (habitId, triggerTag = null, note = null) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.logRelapse(habitId, dateStr, { trigger_tag: triggerTag, note });
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to log relapse",
+    logRelapse: async (habitId, triggerTag = null, note = null) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to log relapse", undefined, dateStr, async (db) => {
+        await new HabitService(db).logRelapse(habitId, dateStr, { trigger_tag: triggerTag, note });
       });
-    }
-  },
+    },
 
-  deleteCheckin: async (checkinId) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.deleteCheckin(checkinId);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete check-in",
+    deleteCheckin: async (checkinId) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to delete check-in", undefined, dateStr, async (db) => {
+        await new HabitService(db).deleteCheckin(checkinId);
       });
-    }
-  },
+    },
 
-  createHabit: async (input) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      const created = await service.createHabit(input);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to create habit",
+    createHabit: async (input) => {
+      const dateStr = get().selectedDate;
+      return runMutation<LocalEntityRecord | null>("Failed to create habit", null, dateStr, (db) =>
+        new HabitService(db).createHabit(input),
+      );
+    },
+
+    updateHabit: async (habitId, input) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to update habit", undefined, dateStr, async (db) => {
+        await new HabitService(db).updateHabit(habitId, input);
       });
-      return null;
-    }
-  },
+    },
 
-  updateHabit: async (habitId, input) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.updateHabit(habitId, input);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update habit",
+    moveHabitOrder: async (habitId, direction) => {
+      const dateStr = get().selectedDate;
+      const ids = get().allHabits.map((h) => h.record.id);
+      const idx = ids.indexOf(habitId);
+      if (idx < 0) return;
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= ids.length) return;
+      const nextIds = [...ids];
+      const tmp = nextIds[idx]!;
+      nextIds[idx] = nextIds[swapIdx]!;
+      nextIds[swapIdx] = tmp;
+
+      await runMutation("Failed to reorder habits", undefined, dateStr, async (db) => {
+        await new HabitService(db).reorderHabits(nextIds);
       });
-    }
-  },
+    },
 
-  moveHabitOrder: async (habitId, direction) => {
-    const dateStr = get().selectedDate;
-    const ids = get().allHabits.map((h) => h.record.id);
-    const idx = ids.indexOf(habitId);
-    if (idx < 0) return;
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= ids.length) return;
-    const nextIds = [...ids];
-    const tmp = nextIds[idx]!;
-    nextIds[idx] = nextIds[swapIdx]!;
-    nextIds[swapIdx] = tmp;
-
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.reorderHabits(nextIds);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to reorder habits",
+    archiveHabit: async (habitId, archived = true) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to archive habit", undefined, dateStr, async (db) => {
+        await new HabitService(db).archiveHabit(habitId, archived);
       });
-    }
-  },
+    },
 
-  archiveHabit: async (habitId, archived = true) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.archiveHabit(habitId, archived);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to archive habit",
+    deleteHabit: async (habitId) => {
+      const dateStr = get().selectedDate;
+      await runMutation("Failed to delete habit", undefined, dateStr, async (db) => {
+        await new HabitService(db).deleteHabit(habitId);
       });
-    }
-  },
+    },
 
-  deleteHabit: async (habitId) => {
-    const dateStr = get().selectedDate;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new HabitService(db);
-      await service.deleteHabit(habitId);
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete habit",
-      });
-    }
-  },
+    getHabitHeatmap: async (habitId, days = 365) => {
+      const op = guard.capture();
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const habitService = new HabitService(db);
+        const habitRow = await habitService.getHabit(habitId);
+        if (!habitRow || !guard.isCurrent(op)) return [];
+        const checkins = await habitService.listCheckins({ habitId });
+        if (!guard.isCurrent(op)) return [];
+        return buildAnnualHeatmap(
+          getHabitPayload(habitRow),
+          checkins.map((c) => ({ id: c.id, payload: getCheckinPayload(c) })),
+          toDateString(),
+          days,
+        );
+      } catch (err) {
+        if (guard.isCurrent(op)) {
+          set({ error: err instanceof Error ? err.message : "Failed to load habit heatmap" });
+        }
+        return [];
+      }
+    },
 
-  getHabitHeatmap: async (habitId, days = 365) => {
-    const db = await getLocalDb();
-    const habitService = new HabitService(db);
-    const habitRow = await habitService.getHabit(habitId);
-    if (!habitRow) return [];
-    const checkins = await habitService.listCheckins({ habitId });
-    return buildAnnualHeatmap(
-      getHabitPayload(habitRow),
-      checkins.map((c) => ({ id: c.id, payload: getCheckinPayload(c) })),
-      toDateString(),
-      days,
-    );
-  },
-
-  getRecentCheckins: async (habitId, limit = 14) => {
-    const db = await getLocalDb();
-    const habitService = new HabitService(db);
-    const checkins = await habitService.listCheckins({ habitId });
-    return checkins
-      .map((c) => ({ id: c.id, payload: getCheckinPayload(c) }))
-      .reverse()
-      .slice(0, limit);
-  },
-
-  seedMockData: async (force = false) => {
-    const dateStr = get().selectedDate;
-    set({ loading: true, error: null });
-    try {
-      const db = await getLocalDb();
-      await seedMockHabitsData(db, { todayDate: toDateString(), force });
-      const snapshot = await computeHabitsSnapshot(dateStr);
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, loading: false });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to seed mock data",
-      });
-    }
-  },
-}));
+    getRecentCheckins: async (habitId, limit = 14) => {
+      const op = guard.capture();
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const checkins = await new HabitService(db).listCheckins({ habitId });
+        if (!guard.isCurrent(op)) return [];
+        return checkins
+          .map((c) => ({ id: c.id, payload: getCheckinPayload(c) }))
+          .reverse()
+          .slice(0, limit);
+      } catch (err) {
+        if (guard.isCurrent(op)) {
+          set({ error: err instanceof Error ? err.message : "Failed to load recent check-ins" });
+        }
+        return [];
+      }
+    },
+  };
+});
 
 registerPostSyncHook(() => useHabitsStore.getState().loadHabits());

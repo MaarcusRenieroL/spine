@@ -150,17 +150,36 @@ async function resetAccountScopedStores(): Promise<void> {
   // Dynamic imports avoid a static auth -> alert/inbox/automation -> sync ->
   // auth initialization cycle while still making every identity transition
   // invalidate all non-Vault account state before the local DB scope changes.
-  const [{ useAlertStore }, { useInboxStore }, { useAutomationStore }, { useFinanceStore }] =
-    await Promise.all([
-      import("./alert-store"),
-      import("./inbox-store"),
-      import("./automation-store"),
-      import("./finance-store"),
-    ]);
+  const [
+    { useAlertStore },
+    { useInboxStore },
+    { useAutomationStore },
+    { useFinanceStore },
+    { useTasksStore },
+    { useHabitsStore },
+    { useGoalsStore },
+    { useCalendarStore },
+    { useFocusStore },
+  ] = await Promise.all([
+    import("./alert-store"),
+    import("./inbox-store"),
+    import("./automation-store"),
+    import("./finance-store"),
+    import("./tasks-store"),
+    import("./habits-store"),
+    import("./goals-store"),
+    import("./calendar-store"),
+    import("./focus-store"),
+  ]);
   useAlertStore.getState().resetAlertState();
   useInboxStore.getState().resetInboxState();
   useAutomationStore.getState().resetAutomationState();
   useFinanceStore.getState().resetFinanceState();
+  useTasksStore.getState().resetTasksState();
+  useHabitsStore.getState().resetHabitsState();
+  useGoalsStore.getState().resetGoalsState();
+  useCalendarStore.getState().resetCalendarState();
+  useFocusStore.getState().resetFocusState();
   // A sync run started under the previous identity may still be in flight and
   // will refuse to publish, but its "syncing" status would otherwise block the
   // next identity's first sync.

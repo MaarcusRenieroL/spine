@@ -26,7 +26,15 @@
           "faceIDPermission": "Allow Spine to unlock with Face ID."
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-notifications",
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow Spine Mac Pilot to record voice commands for local Whisper transcription."
+        }
+      ],
+      "./modules/spine-live-surface/plugin/withSpineLiveSurface"
     ]
   }
 }

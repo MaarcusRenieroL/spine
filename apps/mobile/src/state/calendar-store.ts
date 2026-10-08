@@ -7,10 +7,10 @@ import {
   evaluateCalendarBlockingAlerts,
   exportEventsToIcs,
   parseIcsEvents,
-  seedMockCalendarData,
 } from "@spine/core";
 import { create } from "zustand";
-import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
+import { getLocalDb } from "../lib/local-db";
+import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
 import { useAuthStore } from "./auth-store";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
@@ -23,7 +23,8 @@ export interface GcalStatus {
   last_synced_at_ms: number | null;
 }
 
-export interface CalendarState {
+interface CalendarAccountState {
+  scopeId: string | null;
   loading: boolean;
   saving: boolean;
   error: string | null;
@@ -31,8 +32,9 @@ export interface CalendarState {
   overlaysEnabled: CalendarOverlayToggle;
   gcalStatus: GcalStatus | null;
   gcalBusy: boolean;
-  lastScopeId: string | null;
+}
 
+export interface CalendarState extends CalendarAccountState {
   loadEvents: () => Promise<void>;
   toggleOverlay: (key: keyof CalendarOverlayToggle) => void;
   createEvent: (input: CreateCalendarEventInput) => Promise<LocalEntityRecord | null>;
@@ -48,12 +50,28 @@ export interface CalendarState {
   applyTemplate: (templateId: string, date: string) => Promise<number>;
   importIcsText: (icsText: string) => Promise<number>;
   exportIcsText: () => string;
-  seedSampleData: () => Promise<number>;
   fetchGcalStatus: () => Promise<void>;
   getGcalAuthUrl: () => Promise<string | null>;
   syncGcalNow: () => Promise<{ ok: boolean; message: string }>;
   disconnectGcal: () => Promise<void>;
+  clearError: () => void;
+  resetCalendarState: () => void;
 }
+
+function emptyCalendarState(scopeId: string | null): CalendarAccountState {
+  return {
+    scopeId,
+    loading: false,
+    saving: false,
+    error: null,
+    allEvents: [],
+    overlaysEnabled: { tasks: true, habits: true, finance: true },
+    gcalStatus: null,
+    gcalBusy: false,
+  };
+}
+
+const guard = createScopeGuard<CalendarAccountState>(emptyCalendarState);
 
 function getApiAuth() {
   const { serverUrl, tokens } = useAuthStore.getState();
@@ -62,277 +80,257 @@ function getApiAuth() {
   return { base, accessToken };
 }
 
-export const useCalendarStore = create<CalendarState>((set, get) => ({
-  loading: false,
-  saving: false,
-  error: null,
-  allEvents: [],
-  overlaysEnabled: { tasks: true, habits: true, finance: true },
-  gcalStatus: null,
-  gcalBusy: false,
-  lastScopeId: null,
-
-  loadEvents: async () => {
-    set({ loading: true, error: null });
+export const useCalendarStore = create<CalendarState>((set, get) => {
+  async function runMutation<T>(
+    fallbackMsg: string,
+    defaultReturn: T,
+    fn: (service: CalendarService) => Promise<T>,
+  ): Promise<T> {
+    const op = guard.capture();
+    guard.bind(set, get, op.scopeId);
+    set({ saving: true, error: null });
     try {
-      const db = await getLocalDb();
-      const scopeId = getLocalDbScopeId();
+      const db = await getLocalDb(op.scopeId);
       const service = new CalendarService(db);
-      const evalRes = await evaluateCalendarBlockingAlerts(db);
-      if (evalRes.createdAlertIds.length > 0) {
-        await useAlertStore.getState().loadAlerts();
+      const result = await fn(service);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
       }
       const allEvents = await service.listAllEvents();
-      set({ allEvents, loading: false, lastScopeId: scopeId });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to load calendar",
-      });
-    }
-  },
-
-  toggleOverlay: (key) => {
-    set((s) => ({
-      overlaysEnabled: {
-        ...s.overlaysEnabled,
-        [key]: !s.overlaysEnabled[key],
-      },
-    }));
-  },
-
-  createEvent: async (input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      const created = await service.createEvent(input);
-      const allEvents = await service.listAllEvents();
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return created;
+      triggerBackgroundSync(op.scopeId);
+      return result;
     } catch (err) {
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({
         saving: false,
-        error: err instanceof Error ? err.message : "Failed to create event",
+        error: err instanceof Error ? err.message : fallbackMsg,
       });
-      return null;
+      return defaultReturn;
     }
-  },
+  }
 
-  updateEvent: async (id, patch) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      await service.updateEvent(id, patch);
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update event",
-      });
-    }
-  },
+  return {
+    ...emptyCalendarState(null),
 
-  deleteEvent: async (id) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      await service.deleteEvent(id);
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete event",
-      });
-    }
-  },
+    clearError: () => set({ error: null }),
 
-  scheduleTaskBlock: async (params) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      const created = await service.createTimeBlockForTask(params);
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to schedule time block",
-      });
-      return null;
-    }
-  },
+    resetCalendarState: () => {
+      guard.bumpEpoch();
+      set(emptyCalendarState(null));
+    },
 
-  applyTemplate: async (templateId, date) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      const created = await service.applyRoutineTemplate(templateId, date);
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return created.length;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to apply template",
-      });
-      return 0;
-    }
-  },
-
-  importIcsText: async (icsText) => {
-    const parsed = parseIcsEvents(icsText);
-    if (parsed.length === 0) return 0;
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new CalendarService(db);
-      for (const item of parsed) {
-        await service.createEvent({
-          title: item.title,
-          description_md: item.description_md,
-          location: item.location,
-          start_date: item.start_date,
-          end_date: item.end_date,
-          start_time_hhmm: item.start_time_hhmm,
-          end_time_hhmm: item.end_time_hhmm,
-          is_all_day: item.is_all_day,
-          recurrence_rule: item.recurrence_rule,
-          ics_uid: item.ics_uid,
+    loadEvents: async () => {
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ loading: true, error: null });
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const service = new CalendarService(db);
+        const evalRes = await evaluateCalendarBlockingAlerts(db);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        if (evalRes.createdAlertIds.length > 0) {
+          await useAlertStore.getState().loadAlerts();
+          if (!guard.isCurrent(op)) {
+            guard.discardIfStale(op, set, get);
+            return;
+          }
+        }
+        const allEvents = await service.listAllEvents();
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ allEvents, loading: false });
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "Failed to load calendar",
         });
       }
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return parsed.length;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to import .ics",
-      });
-      return 0;
-    }
-  },
+    },
 
-  exportIcsText: () => {
-    return exportEventsToIcs(get().allEvents);
-  },
+    toggleOverlay: (key) => {
+      set((s) => ({
+        overlaysEnabled: {
+          ...s.overlaysEnabled,
+          [key]: !s.overlaysEnabled[key],
+        },
+      }));
+    },
 
-  seedSampleData: async () => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const res = await seedMockCalendarData(db);
-      const service = new CalendarService(db);
-      const allEvents = await service.listAllEvents();
-      set({ allEvents, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return res.createdCount;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to seed calendar data",
-      });
-      return 0;
-    }
-  },
+    createEvent: (input) =>
+      runMutation<LocalEntityRecord | null>("Failed to create event", null, (service) =>
+        service.createEvent(input),
+      ),
 
-  fetchGcalStatus: async () => {
-    const { base, accessToken } = getApiAuth();
-    if (!base || !accessToken) return;
-    try {
-      const res = await fetch(`${base}/api/v1/calendar/gcal/status`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+    updateEvent: (id, patch) =>
+      runMutation<void>("Failed to update event", undefined, async (service) => {
+        await service.updateEvent(id, patch);
+      }),
+
+    deleteEvent: (id) =>
+      runMutation<void>("Failed to delete event", undefined, async (service) => {
+        await service.deleteEvent(id);
+      }),
+
+    scheduleTaskBlock: (params) =>
+      runMutation<LocalEntityRecord | null>("Failed to schedule time block", null, (service) =>
+        service.createTimeBlockForTask(params),
+      ),
+
+    applyTemplate: (templateId, date) =>
+      runMutation<number>("Failed to apply template", 0, async (service) => {
+        const created = await service.applyRoutineTemplate(templateId, date);
+        return created.length;
+      }),
+
+    importIcsText: async (icsText) => {
+      const parsed = parseIcsEvents(icsText);
+      if (parsed.length === 0) return 0;
+      return runMutation<number>("Failed to import .ics", 0, async (service) => {
+        for (const item of parsed) {
+          await service.createEvent({
+            title: item.title,
+            description_md: item.description_md,
+            location: item.location,
+            start_date: item.start_date,
+            end_date: item.end_date,
+            start_time_hhmm: item.start_time_hhmm,
+            end_time_hhmm: item.end_time_hhmm,
+            is_all_day: item.is_all_day,
+            recurrence_rule: item.recurrence_rule,
+            ics_uid: item.ics_uid,
+          });
+        }
+        return parsed.length;
       });
-      if (res.ok) {
+    },
+
+    exportIcsText: () => exportEventsToIcs(get().allEvents),
+
+    fetchGcalStatus: async () => {
+      const op = guard.capture();
+      const { base, accessToken } = getApiAuth();
+      if (!base || !accessToken) return;
+      try {
+        const res = await fetch(`${base}/api/v1/calendar/gcal/status`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!guard.isCurrent(op)) return;
+        if (!res.ok) {
+          set({ error: `Google Calendar status check failed (${res.status}).` });
+          return;
+        }
         const data = (await res.json()) as GcalStatus;
+        if (!guard.isCurrent(op)) return;
         set({ gcalStatus: data });
+      } catch {
+        // Offline — keep existing status without crashing
       }
-    } catch {
-      // Offline — keep existing status
-    }
-  },
+    },
 
-  getGcalAuthUrl: async () => {
-    const { base, accessToken } = getApiAuth();
-    if (!base || !accessToken) return null;
-    try {
-      const res = await fetch(`${base}/api/v1/calendar/gcal/auth-url`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        set({ error: data.error ?? "Google Calendar OAuth is not configured on this server." });
+    getGcalAuthUrl: async () => {
+      const { base, accessToken } = getApiAuth();
+      if (!base || !accessToken) return null;
+      try {
+        const res = await fetch(`${base}/api/v1/calendar/gcal/auth-url`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const data = (await res.json()) as { url?: string; error?: string };
+        if (!res.ok || !data.url) {
+          set({ error: data.error ?? "Google Calendar OAuth is not configured on this server." });
+          return null;
+        }
+        return data.url;
+      } catch {
+        set({ error: "Could not reach Spine server." });
         return null;
       }
-      return data.url;
-    } catch {
-      set({ error: "Could not reach Spine server." });
-      return null;
-    }
-  },
+    },
 
-  syncGcalNow: async () => {
-    const { base, accessToken } = getApiAuth();
-    if (!base || !accessToken) {
-      return { ok: false, message: "Sign in to a Spine server to sync Google Calendar." };
-    }
-    set({ gcalBusy: true });
-    try {
-      const res = await fetch(`${base}/api/v1/calendar/gcal/sync`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = (await res.json()) as {
-        pulled?: number;
-        pushed?: number;
-        deleted?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        set({ gcalBusy: false });
-        return { ok: false, message: data.error ?? "Google Calendar sync failed." };
+    syncGcalNow: async () => {
+      const { base, accessToken } = getApiAuth();
+      if (!base || !accessToken) {
+        return { ok: false, message: "Sign in to a Spine server to sync Google Calendar." };
       }
-      await useSyncStore.getState().syncNow();
-      await get().fetchGcalStatus();
-      await get().loadEvents();
-      set({ gcalBusy: false });
-      return {
-        ok: true,
-        message: `Synced: pulled ${data.pulled ?? 0}, pushed ${data.pushed ?? 0}, removed ${data.deleted ?? 0}.`,
-      };
-    } catch {
-      set({ gcalBusy: false });
-      return { ok: false, message: "Could not reach Spine server." };
-    }
-  },
+      set({ gcalBusy: true, error: null });
+      try {
+        const res = await fetch(`${base}/api/v1/calendar/gcal/sync`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const data = (await res.json()) as {
+          pulled?: number;
+          pushed?: number;
+          deleted?: number;
+          error?: string;
+        };
+        if (!res.ok) {
+          set({ gcalBusy: false });
+          return { ok: false, message: data.error ?? "Google Calendar sync failed." };
+        }
+        await useSyncStore.getState().syncNow();
+        await get().fetchGcalStatus();
+        await get().loadEvents();
+        set({ gcalBusy: false });
+        return {
+          ok: true,
+          message: `Synced: pulled ${data.pulled ?? 0}, pushed ${data.pushed ?? 0}, removed ${data.deleted ?? 0}.`,
+        };
+      } catch {
+        set({ gcalBusy: false });
+        return { ok: false, message: "Could not reach Spine server." };
+      }
+    },
 
-  disconnectGcal: async () => {
-    const { base, accessToken } = getApiAuth();
-    if (!base || !accessToken) return;
-    set({ gcalBusy: true });
-    try {
-      await fetch(`${base}/api/v1/calendar/gcal/disconnect`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      await get().fetchGcalStatus();
-    } finally {
-      set({ gcalBusy: false });
-    }
-  },
-}));
+    disconnectGcal: async () => {
+      const op = guard.capture();
+      const { base, accessToken } = getApiAuth();
+      if (!base || !accessToken) return;
+      set({ gcalBusy: true, error: null });
+      try {
+        const res = await fetch(`${base}/api/v1/calendar/gcal/disconnect`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!guard.isCurrent(op)) return;
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          set({
+            gcalBusy: false,
+            error: data.error ?? `Failed to disconnect Google Calendar (${res.status}).`,
+          });
+          return;
+        }
+        await get().fetchGcalStatus();
+      } catch (err) {
+        if (!guard.isCurrent(op)) return;
+        set({
+          error: err instanceof Error ? err.message : "Could not reach Spine server.",
+        });
+      } finally {
+        if (guard.isCurrent(op)) {
+          set({ gcalBusy: false });
+        }
+      }
+    },
+  };
+});
 
 registerPostSyncHook(() => useCalendarStore.getState().loadEvents());
