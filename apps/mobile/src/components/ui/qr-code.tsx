@@ -1,7 +1,8 @@
 import QRCode from "qrcode";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 interface QrMatrixRow {
   id: string;
@@ -9,6 +10,8 @@ interface QrMatrixRow {
 }
 
 export function QrCode({ value, size = 180 }: { value: string; size?: number }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const { rows, cellSize } = useMemo(() => {
     const qr = QRCode.create(value, { errorCorrectionLevel: "M" });
     const count = qr.modules.size;
@@ -40,7 +43,7 @@ export function QrCode({ value, size = 180 }: { value: string; size?: number }) 
                 style={{
                   width: cellSize,
                   height: cellSize,
-                  backgroundColor: cell.dark ? BW.fg : BW.surface,
+                  backgroundColor: cell.dark ? palette.fg : palette.surface,
                 }}
               />
             ))}
@@ -51,18 +54,19 @@ export function QrCode({ value, size = 180 }: { value: string; size?: number }) 
   );
 }
 
-const styles = StyleSheet.create({
-  frame: {
-    padding: 14,
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 14,
-  },
-  matrix: {
-    backgroundColor: BW.surface,
-  },
-  row: {
-    flexDirection: "row",
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    frame: {
+      padding: 14,
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 14,
+    },
+    matrix: {
+      backgroundColor: palette.surface,
+    },
+    row: {
+      flexDirection: "row",
+    },
+  });

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { Text } from "./text";
 
 export function Card({
@@ -10,10 +11,23 @@ export function Card({
   children: ReactNode;
   style?: ViewStyle;
 }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: palette.surface, borderColor: palette.border },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function CardHeader({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.header}>{children}</View>;
 }
 
@@ -26,27 +40,30 @@ export function CardDescription({ children }: { children: ReactNode }) {
 }
 
 export function CardContent({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.content}>{children}</View>;
 }
 
 export function CardFooter({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.footer}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 14,
-    padding: 16,
-    gap: 14,
-    shadowColor: "#000000",
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  header: { gap: 4 },
-  content: { gap: 12 },
-  footer: { flexDirection: "row", alignItems: "center", gap: 10 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 16,
+      padding: 16,
+      gap: 14,
+      shadowColor: "#000000",
+      shadowOpacity: 0.04,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+    },
+    header: { gap: 4 },
+    content: { gap: 12 },
+    footer: { flexDirection: "row", alignItems: "center", gap: 10 },
+  });

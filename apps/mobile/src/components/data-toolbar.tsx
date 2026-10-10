@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type FacetGroup, buildActiveFilterChips, countActiveFilters } from "../lib/table-filter";
-import { BW } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 import { NavHeader, SectionLabel, SegmentedControl } from "./primitives";
 import { Button, Input, MultiSelect, Select } from "./ui";
 
@@ -35,6 +36,8 @@ export function DataToolbar<F extends string = string>({
   onSortChange: (field: F, dir: "asc" | "desc") => void;
   onResetAll: () => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const activeChips = buildActiveFilterChips(facets);
@@ -50,7 +53,7 @@ export function DataToolbar<F extends string = string>({
             onChangeText={onSearchChange}
             placeholder={searchPlaceholder}
             clearable
-            leftIcon={<Ionicons name="search-outline" size={16} color={BW.fgMuted} />}
+            leftIcon={<Ionicons name="search-outline" size={16} color={palette.fgMuted} />}
           />
         </View>
 
@@ -66,7 +69,7 @@ export function DataToolbar<F extends string = string>({
           <Ionicons
             name="options-outline"
             size={18}
-            color={activeFilterCount > 0 ? BW.invertedFg : BW.fg}
+            color={activeFilterCount > 0 ? palette.invertedFg : palette.fg}
           />
           {activeFilterCount > 0 ? (
             <View style={styles.countDot}>
@@ -91,7 +94,7 @@ export function DataToolbar<F extends string = string>({
               <RNText style={styles.chipText}>
                 {chip.groupLabel}: {chip.label}
               </RNText>
-              <Ionicons name="close" size={13} color={BW.fgMuted} />
+              <Ionicons name="close" size={13} color={palette.fgMuted} />
             </Pressable>
           ))}
           {totalActive > 1 ? (
@@ -160,64 +163,65 @@ export function DataToolbar<F extends string = string>({
   );
 }
 
-const styles = StyleSheet.create({
-  root: { gap: 8 },
-  toolbarRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  searchWrap: { flex: 1 },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  iconBtnActive: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  countDot: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    minWidth: 15,
-    height: 15,
-    borderRadius: 8,
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-  countDotText: { fontSize: 9, fontWeight: "700", color: BW.fg },
-  chipsRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  chipText: { fontSize: 12, fontWeight: "500", color: BW.fg },
-  clearChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: BW.surfaceAlt,
-  },
-  clearChipText: { fontSize: 12, fontWeight: "600", color: BW.fgMuted },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 14 },
-  section: { gap: 6 },
-  subLabel: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  resetWrap: { marginTop: 8 },
-  pressed: { opacity: 0.7 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    root: { gap: 8 },
+    toolbarRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    searchWrap: { flex: 1 },
+    iconBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      position: "relative",
+    },
+    iconBtnActive: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    countDot: {
+      position: "absolute",
+      top: 4,
+      right: 4,
+      minWidth: 15,
+      height: 15,
+      borderRadius: 8,
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 3,
+    },
+    countDotText: { fontSize: 9, fontWeight: "700", color: palette.fg },
+    chipsRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    chipText: { fontSize: 12, fontWeight: "500", color: palette.fg },
+    clearChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: palette.surfaceAlt,
+    },
+    clearChipText: { fontSize: 12, fontWeight: "600", color: palette.fgMuted },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 20, gap: 14 },
+    section: { gap: 6 },
+    subLabel: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    resetWrap: { marginTop: 8 },
+    pressed: { opacity: 0.7 },
+  });

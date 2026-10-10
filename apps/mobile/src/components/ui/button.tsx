@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text } from "react-native";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 export type ButtonVariant = "default" | "secondary" | "outline" | "ghost";
 export type ButtonSize = "default" | "sm";
@@ -20,8 +21,19 @@ export function Button({
   disabled?: boolean;
   loading?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const scale = useRef(new Animated.Value(1)).current;
   const isDisabled = disabled || loading;
+
+  const containerVariantStyle =
+    variant === "default"
+      ? { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg }
+      : variant === "secondary"
+        ? { backgroundColor: palette.elevated, borderColor: palette.border }
+        : variant === "outline"
+          ? { backgroundColor: palette.card, borderColor: palette.borderStrong }
+          : undefined;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -48,23 +60,24 @@ export function Button({
         style={({ pressed }) => [
           styles.base,
           size === "sm" && styles.sm,
-          variant === "default" && styles.default,
-          variant === "secondary" && styles.secondary,
-          variant === "outline" && styles.outline,
           variant === "ghost" && styles.ghost,
+          containerVariantStyle,
           pressed && !isDisabled && styles.pressed,
           loading && styles.loading,
           !loading && disabled && styles.disabled,
         ]}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={variant === "default" ? BW.invertedFg : BW.fg} />
+          <ActivityIndicator
+            size="small"
+            color={variant === "default" ? palette.invertedFg : palette.fg}
+          />
         ) : null}
         <Text
           style={[
             styles.text,
             size === "sm" && styles.textSm,
-            variant === "default" ? styles.textInverted : styles.textDefault,
+            { color: variant === "default" ? palette.invertedFg : palette.fg },
           ]}
         >
           {label}
@@ -74,31 +87,32 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
-  base: {
-    height: 48,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  sm: {
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 9,
-  },
-  default: { backgroundColor: BW.invertedBg, borderColor: BW.invertedBg },
-  secondary: { backgroundColor: BW.surfaceAlt, borderColor: BW.surfaceAlt },
-  outline: { backgroundColor: BW.surface, borderColor: BW.borderStrong },
-  ghost: { backgroundColor: "transparent", borderColor: "transparent", height: 40 },
-  pressed: { opacity: 0.72 },
-  loading: { opacity: 0.75 },
-  disabled: { opacity: 0.35 },
-  text: { fontSize: 15, fontWeight: "600" },
-  textSm: { fontSize: 13 },
-  textInverted: { color: BW.invertedFg },
-  textDefault: { color: BW.fg },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    base: {
+      height: 48,
+      borderRadius: 12,
+      paddingHorizontal: 18,
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+    },
+    sm: {
+      height: 36,
+      paddingHorizontal: 12,
+      borderRadius: 9,
+    },
+    default: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    secondary: { backgroundColor: palette.surfaceAlt, borderColor: palette.surfaceAlt },
+    outline: { backgroundColor: palette.surface, borderColor: palette.borderStrong },
+    ghost: { backgroundColor: "transparent", borderColor: "transparent", height: 40 },
+    pressed: { opacity: 0.72 },
+    loading: { opacity: 0.75 },
+    disabled: { opacity: 0.35 },
+    text: { fontSize: 15, fontWeight: "600" },
+    textSm: { fontSize: 13 },
+    textInverted: { color: palette.invertedFg },
+    textDefault: { color: palette.fg },
+  });
