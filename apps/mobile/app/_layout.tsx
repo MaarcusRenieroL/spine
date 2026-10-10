@@ -1,20 +1,34 @@
 import "../src/lib/crypto-polyfill";
 
+import * as Linking from "expo-linking";
 import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AppHeader } from "../src/components/app-header";
 import { BlockingAlertGate } from "../src/components/blocking-alert-gate";
 import { BottomTabBar, shouldShowBottomDock } from "../src/components/bottom-tab-bar";
+import { AppErrorBoundary } from "../src/components/error-boundary";
+import { LiveSurfacePill } from "../src/components/live-surface-pill";
 import { ModuleSwitcherModal } from "../src/components/module-switcher";
 import { resolveRedirect } from "../src/lib/auth-routing";
+import { useLiveSurfaceStore } from "../src/lib/live-surface";
+import { connectDaemonWs } from "../src/lib/mac-pilot/ws";
+import {
+  attachNotificationResponseListener,
+  configureNotifications,
+  resyncScheduledNotificationsFromStores,
+} from "../src/lib/notifications";
 import { setVaultScreenCaptureProtection } from "../src/lib/screen-capture";
 import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
+import { useFocusStore } from "../src/state/focus-store";
+import { useMacPilotStore } from "../src/state/mac-pilot-store";
+import { useThemeStore } from "../src/state/theme-store";
 import { useVaultKeyStore } from "../src/state/vault-key-store";
-import { BW } from "../src/theme/bw";
+import { useThemePalette } from "../src/theme/bw";
 
 export default function RootLayout() {
   const router = useRouter();
@@ -35,10 +49,16 @@ export default function RootLayout() {
   const preventScreenCapture = useVaultKeyStore((s) => s.preventScreenCapture);
   const recordVaultActivity = useVaultKeyStore((s) => s.recordActivity);
   const hydrateDock = useDockStore((s) => s.hydrateDock);
+  const hydrateMacPilot = useMacPilotStore((s) => s.hydrate);
+  const hydrateTheme = useThemeStore((s) => s.hydrateTheme);
+  const palette = useThemePalette();
+  const macPilotDaemonUrl = useMacPilotStore((s) => s.daemonUrl);
   const switcherOpen = useDockStore((s) => s.switcherOpen);
   const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
 
   const hasSession = Boolean(user && tokens);
+  const showChrome =
+    hasSession && !locked && onboardingStep === null && shouldShowBottomDock(pathname);
   const redirect = resolveRedirect(pathname, {
     hydrating,
     hasSession,
@@ -51,7 +71,45 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrateSession();
     void hydrateDock();
-  }, [hydrateSession, hydrateDock]);
+    void hydrateMacPilot();
+    void hydrateTheme();
+  }, [hydrateSession, hydrateDock, hydrateMacPilot, hydrateTheme]);
+
+  useEffect(() => {
+    if (!hasSession || locked || onboardingStep !== null || !macPilotDaemonUrl) {
+      useMacPilotStore.getState().setWsConnected(false);
+      return;
+    }
+    let mounted = true;
+    let dispose: (() => void) | undefined;
+    void connectDaemonWs(
+      (evt) => {
+        const store = useMacPilotStore.getState();
+        if (evt.type === "task.updated") {
+          store.upsertTaskInFeed(evt.task);
+        } else if (evt.type === "task.log") {
+          store.appendTaskLog(evt.taskId, evt.chunk);
+        } else if (evt.type === "approval.requested") {
+          store.pushApproval(evt.approval);
+        }
+      },
+      (connected) => {
+        if (mounted) {
+          useMacPilotStore.getState().setWsConnected(connected);
+        }
+      },
+    ).then((cleanup) => {
+      if (!mounted) {
+        cleanup();
+      } else {
+        dispose = cleanup;
+      }
+    });
+    return () => {
+      mounted = false;
+      dispose?.();
+    };
+  }, [hasSession, locked, onboardingStep, macPilotDaemonUrl]);
 
   useEffect(() => {
     if (navReady && redirect) {
@@ -59,16 +117,79 @@ export default function RootLayout() {
     }
   }, [navReady, redirect, router]);
 
+  const alerts = useAlertStore((s) => s.alerts);
+  const activeHardBlock = useAlertStore((s) => s.activeHardBlock);
+  const activeFocusSession = useFocusStore((s) => s.activeSession);
+
   useEffect(() => {
-    if (hasSession && !locked) {
-      void useAlertStore.getState().loadAlerts();
+    if (!hasSession || locked || onboardingStep !== null) return;
+    void useLiveSurfaceStore.getState().syncFromStores(activeHardBlock, activeFocusSession);
+  }, [activeHardBlock, activeFocusSession, hasSession, locked, onboardingStep]);
+
+  useEffect(() => {
+    function handleDeepLink(url: string) {
+      if (!url.startsWith("spine://live-action")) return;
+      const parsed = Linking.parse(url);
+      const action =
+        typeof parsed.queryParams?.action === "string" ? parsed.queryParams.action : "";
+      if (action === "pause") {
+        void useFocusStore.getState().pauseSession();
+      } else if (action === "resume") {
+        void useFocusStore.getState().resumeSession();
+      } else if (action === "complete") {
+        void useFocusStore.getState().completeSession();
+      }
     }
-  }, [hasSession, locked]);
+
+    void Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLink(url);
+    });
+    const sub = Linking.addEventListener("url", (event) => handleDeepLink(event.url));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (hasSession && !locked && onboardingStep === null) {
+      void useAlertStore.getState().loadAlerts();
+      void configureNotifications().then(() => resyncScheduledNotificationsFromStores());
+    }
+  }, [hasSession, locked, onboardingStep]);
+
+  useEffect(() => {
+    const detach = attachNotificationResponseListener((route) => {
+      if (navReady) {
+        router.push(route as never);
+      }
+    });
+    return detach;
+  }, [navReady, router]);
+
+  useEffect(() => {
+    if (!hasSession || locked) return;
+    const nowMs = Date.now();
+    const nextSnoozeExpiryMs = alerts
+      .filter((a) => a.status === "SNOOZED" && typeof a.snoozed_until_ms === "number")
+      .map((a) => a.snoozed_until_ms as number)
+      .sort((a, b) => a - b)[0];
+    if (!nextSnoozeExpiryMs) return;
+    const delayMs = Math.max(250, nextSnoozeExpiryMs - nowMs + 100);
+    const timer = setTimeout(() => {
+      void useAlertStore.getState().loadAlerts();
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [alerts, hasSession, locked]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background") {
         useVaultKeyStore.getState().lockVault();
+      } else if (nextState === "active") {
+        const auth = useAuthStore.getState();
+        if (auth.user && auth.tokens && !auth.locked && auth.onboardingStep === null) {
+          void useAlertStore.getState().loadAlerts();
+          void useFocusStore.getState().loadFocus();
+          void resyncScheduledNotificationsFromStores();
+        }
       }
     });
     return () => sub.remove();
@@ -81,30 +202,35 @@ export default function RootLayout() {
   }, [preventScreenCapture, recoveryKeyVisible, vaultUnlocked]);
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <View style={styles.appRoot} onTouchStart={recordVaultActivity}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: "fade",
-            contentStyle: { backgroundColor: BW.bg },
-          }}
-        />
-        {hasSession && !locked && onboardingStep === null && shouldShowBottomDock(pathname) ? (
-          <BottomTabBar />
-        ) : null}
-        <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
-        <BlockingAlertGate />
-      </View>
-      {hydrating || redirect ? (
-        <View style={[styles.splash, styles.splashOverlay]}>
-          <View style={styles.logoBox}>
-            <Text style={styles.logoText}>S</Text>
-          </View>
+    <AppErrorBoundary>
+      <SafeAreaProvider>
+        <StatusBar style={palette.isDark ? "light" : "dark"} />
+        <View
+          style={[styles.appRoot, { backgroundColor: palette.bg }]}
+          onTouchStart={recordVaultActivity}
+        >
+          {showChrome ? <AppHeader /> : null}
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: "fade",
+              contentStyle: { backgroundColor: palette.bg },
+            }}
+          />
+          {showChrome ? <BottomTabBar /> : null}
+          <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+          {hasSession && !locked && onboardingStep === null ? <LiveSurfacePill /> : null}
+          <BlockingAlertGate />
         </View>
-      ) : null}
-    </SafeAreaProvider>
+        {hydrating || redirect ? (
+          <View style={[styles.splash, styles.splashOverlay, { backgroundColor: palette.bg }]}>
+            <View style={[styles.logoBox, { backgroundColor: palette.invertedBg }]}>
+              <Text style={[styles.logoText, { color: palette.invertedFg }]}>S</Text>
+            </View>
+          </View>
+        ) : null}
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }
 
@@ -114,7 +240,6 @@ const styles = StyleSheet.create({
   },
   splash: {
     flex: 1,
-    backgroundColor: BW.bg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -126,9 +251,8 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 16,
-    backgroundColor: BW.invertedBg,
     alignItems: "center",
     justifyContent: "center",
   },
-  logoText: { color: BW.invertedFg, fontSize: 28, fontWeight: "800" },
+  logoText: { fontSize: 28, fontWeight: "800" },
 });

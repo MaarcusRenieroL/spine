@@ -1,3 +1,4 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { InboxSortField, InboxTriageTarget } from "@spine/core";
 import type {
   UniversalInboxContentType,
@@ -5,15 +6,21 @@ import type {
   UniversalInboxStatus,
 } from "@spine/types";
 import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../components/data-toolbar";
 import { ListGroup, ListRow, NavHeader, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
-import { TRIAGE_TARGETS } from "../schemas/inbox-schemas";
+import {
+  type CaptureInboxFormValues,
+  TRIAGE_TARGETS,
+  captureInboxFormSchema,
+} from "../schemas/inbox-schemas";
 import { useInboxStore } from "../state/inbox-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 function formatRelativeTime(ms: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -27,6 +34,7 @@ function formatRelativeTime(ms: number): string {
 }
 
 export function InboxView() {
+  const styles = useThemedStyles(createStyles);
   const {
     items,
     counts,
@@ -35,8 +43,10 @@ export function InboxView() {
     sortBy,
     sortDir,
     searchQuery,
+    loading,
     saving,
     error,
+    loadInbox,
     toggleStatus,
     toggleContentType,
     setSort,
@@ -50,21 +60,24 @@ export function InboxView() {
     clearError,
   } = useInboxStore();
 
-  const [rawText, setRawText] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
   const [triagingItem, setTriagingItem] = useState<UniversalInboxItemRecord | null>(null);
 
-  async function handleCapture() {
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<CaptureInboxFormValues>({
+    resolver: zodResolver(captureInboxFormSchema),
+    defaultValues: { content_type: "TEXT", raw_text: "", url: "", media_ref: "" },
+    mode: "onSubmit",
+  });
+
+  async function onCaptureSubmit(values: CaptureInboxFormValues) {
     clearError();
-    const trimmed = rawText.trim();
-    if (!trimmed) {
-      setFormError("Enter a thought or URL to capture");
-      return;
-    }
-    setFormError(null);
-    const created = await captureItem({ raw_text: trimmed });
+    const created = await captureItem({ raw_text: values.raw_text.trim() });
     if (created) {
-      setRawText("");
+      reset({ content_type: "TEXT", raw_text: "", url: "", media_ref: "" });
     }
   }
 
@@ -109,24 +122,31 @@ export function InboxView() {
 
   return (
     <View style={styles.container}>
+      <ErrorBanner message={error} onRetry={() => void loadInbox()} onDismiss={clearError} />
+
       <Card style={styles.captureCard}>
         <Text variant="subtitle">Capture to Inbox</Text>
-        <Input
-          value={rawText}
-          onChangeText={(text) => {
-            setRawText(text);
-            if (formError) setFormError(null);
-          }}
-          placeholder="Capture a thought or link..."
-          autoCapitalize="none"
-          error={formError ?? error ?? undefined}
-          onSubmitEditing={() => void handleCapture()}
-          returnKeyType="done"
+        <Controller
+          control={control}
+          name="raw_text"
+          render={({ field }) => (
+            <Input
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="Capture a thought or link..."
+              autoCapitalize="none"
+              error={errors.raw_text?.message}
+              onSubmitEditing={() => void handleSubmit(onCaptureSubmit)()}
+              returnKeyType="done"
+            />
+          )}
         />
         <Button
           label={saving ? "Saving..." : "Capture"}
           loading={saving}
-          onPress={() => void handleCapture()}
+          disabled={saving}
+          onPress={() => void handleSubmit(onCaptureSubmit)()}
         />
       </Card>
 
@@ -148,7 +168,9 @@ export function InboxView() {
 
       <SectionLabel label={`${items.length} Record${items.length === 1 ? "" : "s"}`} />
 
-      {items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <LoadingState label="Loading inbox..." />
+      ) : items.length === 0 ? (
         <Card>
           <Text variant="subtitle">No matching records</Text>
           <Text variant="muted">
@@ -256,49 +278,50 @@ export function InboxView() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  captureCard: { gap: 10 },
-  listStack: { gap: 10 },
-  itemHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  badgesRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  urlText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: BW.fg,
-    textDecorationLine: "underline",
-  },
-  metaText: {
-    fontSize: 12,
-    fontFamily: "Courier",
-    color: BW.fgMuted,
-  },
-  itemActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 4,
-  },
-  actionBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  actionBtnPrimary: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  actionBtnText: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  actionBtnPrimaryText: { fontSize: 12, fontWeight: "600", color: BW.invertedFg },
-  deleteActionText: { fontSize: 12, fontWeight: "600", color: BW.danger },
-  pressed: { opacity: 0.7 },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 14 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    captureCard: { gap: 10 },
+    listStack: { gap: 10 },
+    itemHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    badgesRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    urlText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: palette.fg,
+      textDecorationLine: "underline",
+    },
+    metaText: {
+      fontSize: 12,
+      fontFamily: "Courier",
+      color: palette.fgMuted,
+    },
+    itemActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 4,
+    },
+    actionBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    actionBtnPrimary: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    actionBtnText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    actionBtnPrimaryText: { fontSize: 12, fontWeight: "600", color: palette.invertedFg },
+    deleteActionText: { fontSize: 12, fontWeight: "600", color: palette.danger },
+    pressed: { opacity: 0.7 },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 20, gap: 14 },
+  });
