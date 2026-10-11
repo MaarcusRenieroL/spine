@@ -6,6 +6,7 @@ import {
 } from "./backbone.js";
 import type { SyncEntityType } from "./entity-types.js";
 import { UniversalInboxPayloadSchema } from "./sync.js";
+import { VaultItemHistoryPayloadSchema, VaultItemPayloadSchema } from "./vault.js";
 
 export type EntityColumnType = "text" | "integer" | "boolean" | "timestamp";
 
@@ -98,6 +99,29 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "override_reason", type: "text" },
     ],
     search: { title: ["title"], body: ["message"] },
+  },
+  {
+    type: "vault_item",
+    tableName: "vault_items",
+    schema: VaultItemPayloadSchema,
+    columns: [
+      { name: "item_type", type: "text", notNull: true },
+      { name: "is_favorite", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "travel_hidden", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "expires_at_ms", type: "timestamp" },
+      { name: "rotation_due_at_ms", type: "timestamp" },
+      { name: "encrypted_blob_json", type: "text", notNull: true },
+    ],
+  },
+  {
+    type: "vault_item_history",
+    tableName: "vault_item_history",
+    schema: VaultItemHistoryPayloadSchema,
+    columns: [
+      { name: "vault_item_id", type: "text", notNull: true },
+      { name: "changed_at_ms", type: "timestamp", notNull: true },
+      { name: "encrypted_blob_json", type: "text", notNull: true },
+    ],
   },
 ];
 
