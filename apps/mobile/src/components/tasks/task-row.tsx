@@ -2,18 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import type { TaskViewItem } from "@spine/core";
 import type { TaskPriority } from "@spine/types";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
-function priorityBorderColor(p: TaskPriority): string {
+function priorityBorderColor(p: TaskPriority, palette: ThemePalette): string {
   switch (p) {
     case "P1":
-      return BW.danger;
+      return palette.danger;
     case "P2":
-      return BW.fg;
+      return palette.fg;
     case "P3":
-      return BW.borderStrong;
+      return palette.borderStrong;
     default:
-      return BW.border;
+      return palette.border;
   }
 }
 
@@ -28,6 +29,8 @@ export function TaskRow({
   onToggle: () => void;
   onPress: () => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const { payload, subtasksCount, subtasksDoneCount, isBlocked, projectTitle } = item;
   const isDone = payload.status === "DONE";
 
@@ -54,11 +57,11 @@ export function TaskRow({
         hitSlop={8}
         style={[
           styles.checkbox,
-          { borderColor: priorityBorderColor(payload.priority) },
+          { borderColor: priorityBorderColor(payload.priority, palette) },
           isDone && styles.checkboxDone,
         ]}
       >
-        {isDone ? <Ionicons name="checkmark" size={15} color={BW.invertedFg} /> : null}
+        {isDone ? <Ionicons name="checkmark" size={15} color={palette.invertedFg} /> : null}
       </Pressable>
 
       <View style={styles.body}>
@@ -71,23 +74,27 @@ export function TaskRow({
               style={[
                 styles.prioBadge,
                 payload.priority === "P1" && {
-                  borderColor: BW.danger,
-                  backgroundColor: BW.dangerSurface,
+                  borderColor: palette.danger,
+                  backgroundColor: palette.dangerSurface,
                 },
               ]}
             >
-              <RNText style={[styles.prioText, payload.priority === "P1" && { color: BW.danger }]}>
+              <RNText
+                style={[styles.prioText, payload.priority === "P1" && { color: palette.danger }]}
+              >
                 {payload.priority}
               </RNText>
             </View>
           ) : null}
           {payload.recurrence_rule !== "NONE" ? (
-            <Ionicons name="repeat-outline" size={12} color={BW.fgMuted} />
+            <Ionicons name="repeat-outline" size={12} color={palette.fgMuted} />
           ) : null}
           {payload.is_blocking_task ? (
-            <Ionicons name="alarm-outline" size={12} color={BW.danger} />
+            <Ionicons name="alarm-outline" size={12} color={palette.danger} />
           ) : null}
-          {isBlocked ? <Ionicons name="git-branch-outline" size={12} color={BW.fgMuted} /> : null}
+          {isBlocked ? (
+            <Ionicons name="git-branch-outline" size={12} color={palette.fgMuted} />
+          ) : null}
         </View>
 
         {metaParts.length > 0 || payload.tags.length > 0 ? (
@@ -99,55 +106,56 @@ export function TaskRow({
         ) : null}
       </View>
 
-      <Ionicons name="chevron-forward" size={16} color={BW.fgSubtle} />
+      <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 12,
-    backgroundColor: BW.surface,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  pressed: { backgroundColor: BW.surfaceAlt },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 1.8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BW.surface,
-  },
-  checkboxDone: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  body: { flex: 1, gap: 3 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  title: { fontSize: 15, fontWeight: "600", color: BW.fg, flexShrink: 1 },
-  titleDone: { color: BW.fgMuted, textDecorationLine: "line-through" },
-  prioBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-  },
-  prioText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: "700",
-    color: BW.fg,
-  },
-  meta: { fontSize: 12, color: BW.fgMuted },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+      backgroundColor: palette.surface,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    pressed: { backgroundColor: palette.surfaceAlt },
+    checkbox: {
+      width: 24,
+      height: 24,
+      borderRadius: 7,
+      borderWidth: 1.8,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surface,
+    },
+    checkboxDone: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    body: { flex: 1, gap: 3 },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    title: { fontSize: 15, fontWeight: "600", color: palette.fg, flexShrink: 1 },
+    titleDone: { color: palette.fgMuted, textDecorationLine: "line-through" },
+    prioBadge: {
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+    },
+    prioText: {
+      fontFamily: MONO_FONT,
+      fontSize: 9,
+      fontWeight: "700",
+      color: palette.fg,
+    },
+    meta: { fontSize: 12, color: palette.fgMuted },
+  });

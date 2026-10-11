@@ -23,8 +23,9 @@ import {
   View,
 } from "react-native";
 import { z } from "zod";
-import { BW } from "../../theme/bw";
-import { ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
+import { ModalSafeArea, NavHeader, SectionLabel, SwitchRow } from "../primitives";
 import {
   Button,
   Card,
@@ -230,6 +231,8 @@ export function HabitFormModal({
   onClose: () => void;
   onSave: (input: CreateHabitInput, habitId?: string) => Promise<void>;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -379,7 +382,7 @@ export function HabitFormModal({
                     onPress={() => applyTemplate(tpl)}
                     style={styles.templateChip}
                   >
-                    <Ionicons name={tpl.icon} size={13} color={BW.fg} />
+                    <Ionicons name={tpl.icon} size={13} color={palette.fg} />
                     <RNText style={styles.templateText}>{tpl.label}</RNText>
                   </Pressable>
                 ))}
@@ -430,7 +433,11 @@ export function HabitFormModal({
                       onPress={() => onChange(ic)}
                       style={[styles.iconCell, active && styles.iconCellActive]}
                     >
-                      <Ionicons name={ic} size={18} color={active ? BW.invertedFg : BW.fg} />
+                      <Ionicons
+                        name={ic}
+                        size={18}
+                        color={active ? palette.invertedFg : palette.fg}
+                      />
                     </Pressable>
                   );
                 })}
@@ -614,21 +621,18 @@ export function HabitFormModal({
           ) : null}
 
           <Card style={styles.switchCard}>
-            <View style={styles.switchRow}>
-              <View style={styles.switchCopy}>
-                <RNText style={{ fontWeight: "600", fontSize: 15, color: BW.fg }}>
-                  Cutoff Blocking Alert
-                </RNText>
-                <Text variant="muted">Enforce Action Gate if missed by cutoff time</Text>
-              </View>
-              <Controller
-                control={control}
-                name="blocking_alert_enabled"
-                render={({ field: { value, onChange } }) => (
-                  <Switch value={value} onValueChange={onChange} />
-                )}
-              />
-            </View>
+            <Controller
+              control={control}
+              name="blocking_alert_enabled"
+              render={({ field: { value, onChange } }) => (
+                <SwitchRow
+                  label="Cutoff Blocking Alert"
+                  description="Enforce Action Gate if missed by cutoff time"
+                  value={value}
+                  onValueChange={onChange}
+                />
+              )}
+            />
             {blockingAlert ? (
               <Controller
                 control={control}
@@ -660,61 +664,62 @@ export function HabitFormModal({
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: BW.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  templateRow: { gap: 8, paddingVertical: 2 },
-  templateChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  templateText: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  iconCell: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconCellActive: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  weekdayRow: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
-  dayPill: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-  },
-  dayPillActive: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  dayPillText: { fontSize: 13, fontWeight: "600", color: BW.fg },
-  dayPillTextActive: { color: BW.invertedFg },
-  twoCol: { flexDirection: "row", gap: 10 },
-  switchCard: { gap: 10 },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  switchCopy: { flex: 1, gap: 2 },
-  errorText: { color: BW.danger, fontSize: 12, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: palette.bg },
+    content: { padding: 16, gap: 12, paddingBottom: 40 },
+    templateRow: { gap: 8, paddingVertical: 2 },
+    templateChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    templateText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    iconCell: {
+      width: 40,
+      height: 40,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    iconCellActive: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    weekdayRow: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
+    dayPill: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+    },
+    dayPillActive: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    dayPillText: { fontSize: 13, fontWeight: "600", color: palette.fg },
+    dayPillTextActive: { color: palette.invertedFg },
+    twoCol: { flexDirection: "row", gap: 10 },
+    switchCard: { gap: 10 },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    switchCopy: { flex: 1, gap: 2 },
+    errorText: { color: palette.danger, fontSize: 12, fontWeight: "500" },
+  });

@@ -8,13 +8,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultStore } from "../../state/vault-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ListGroup, ListRow, SectionLabel, SegmentedControl, SwitchRow } from "../primitives";
 import { Badge, Button, Card, Text } from "../ui";
 
 type GeneratorMode = "password" | "passphrase" | "pin";
 
 export function VaultGeneratorTab() {
+  const styles = useThemedStyles(createStyles);
   const generatorHistory = useVaultStore((s) => s.generatorHistory);
   const recordGeneratedValue = useVaultStore((s) => s.recordGeneratedValue);
 
@@ -223,45 +225,46 @@ export function VaultGeneratorTab() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  flex: { flex: 1 },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  copiedText: { fontSize: 12, color: BW.fgMuted, fontWeight: "500" },
-  outputBox: {
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 10,
-    padding: 14,
-  },
-  outputText: {
-    fontFamily: MONO_FONT,
-    fontSize: 16,
-    color: BW.fg,
-    fontWeight: "600",
-    lineHeight: 24,
-  },
-  actionRow: { flexDirection: "row", gap: 10 },
-  stepperRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  stepperBtns: { flexDirection: "row", gap: 8 },
-  stepperBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepperBtnText: { fontSize: 18, fontWeight: "700", color: BW.fg },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    flex: { flex: 1 },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    copiedText: { fontSize: 12, color: palette.fgMuted, fontWeight: "500" },
+    outputBox: {
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 10,
+      padding: 14,
+    },
+    outputText: {
+      fontFamily: MONO_FONT,
+      fontSize: 16,
+      color: palette.fg,
+      fontWeight: "600",
+      lineHeight: 24,
+    },
+    actionRow: { flexDirection: "row", gap: 10 },
+    stepperRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    stepperBtns: { flexDirection: "row", gap: 8 },
+    stepperBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepperBtnText: { fontSize: 18, fontWeight: "700", color: palette.fg },
+  });

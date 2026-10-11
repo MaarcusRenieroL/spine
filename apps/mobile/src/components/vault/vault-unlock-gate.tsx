@@ -12,10 +12,13 @@ import {
   vaultUnlockSchema,
 } from "../../schemas/vault-schemas";
 import { useVaultKeyStore } from "../../state/vault-key-store";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../ui";
 
 export function VaultUnlockGate() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const {
     configurationStatus,
     biometricVaultEnabled,
@@ -144,7 +147,7 @@ export function VaultUnlockGate() {
       ) : fetching && configurationStatus === "unknown" ? (
         <Card>
           <View style={styles.loadingState}>
-            <ActivityIndicator size="small" color={BW.fg} />
+            <ActivityIndicator size="small" color={palette.fg} />
             <Text variant="muted">Loading zero-knowledge vault...</Text>
           </View>
         </Card>
@@ -346,43 +349,44 @@ export function VaultUnlockGate() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  loadingState: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 20,
-  },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-  wordsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  wordPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-  },
-  wordIdx: { fontSize: 11, color: BW.fgMuted, fontFamily: "Courier" },
-  wordText: { fontSize: 12.5, color: BW.fg, fontWeight: "600", fontFamily: "Courier" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    loadingState: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      paddingVertical: 20,
+    },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+    wordsGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    wordPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+    },
+    wordIdx: { fontSize: 11, color: palette.fgMuted, fontFamily: "Courier" },
+    wordText: { fontSize: 12.5, color: palette.fg, fontWeight: "600", fontFamily: "Courier" },
+  });

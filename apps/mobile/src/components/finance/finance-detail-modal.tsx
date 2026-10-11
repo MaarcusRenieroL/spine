@@ -1,5 +1,13 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  type FinancePaymentFormValues,
+  type FinanceSettleIouValues,
+  financePaymentFormSchema,
+  financeSettleIouSchema,
+} from "../../schemas/finance-schemas";
 import {
   type FinanceAccount,
   type FinanceBudget,
@@ -10,7 +18,8 @@ import {
   type FinanceSubscription,
   useFinanceStore,
 } from "../../state/finance-store";
-import { BW } from "../../theme/bw";
+import { useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea, NavHeader, Row, SectionLabel } from "../primitives";
 import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../ui";
 import {
@@ -42,6 +51,7 @@ export function FinanceDetailModal({
   onClose: () => void;
   onEdit: (target: FinanceDetailTarget) => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const accounts = useFinanceStore((s) => s.accounts);
   const budgetStatuses = useFinanceStore((s) => s.budgetStatuses);
   const cardStatuses = useFinanceStore((s) => s.cardStatuses);
@@ -66,28 +76,42 @@ export function FinanceDetailModal({
   const settleIou = useFinanceStore((s) => s.settleIou);
 
   const [confirmAction, setConfirmAction] = useState<"delete" | "void" | null>(null);
-  const [payAmount, setPayAmount] = useState("");
-  const [payFromAccountId, setPayFromAccountId] = useState("");
   const [approveCategory, setApproveCategory] = useState("Food");
-  const [settleAmount, setSettleAmount] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const assetAccounts = accounts.filter((a) => a.payload.type === "ASSET");
   const defaultPayAccountId = assetAccounts[0]?.id ?? accounts[0]?.id ?? "";
 
+  const paymentForm = useForm<FinancePaymentFormValues>({
+    resolver: zodResolver(financePaymentFormSchema),
+    defaultValues: { fromAccountId: defaultPayAccountId, amount: "" },
+    mode: "onTouched",
+  });
+
+  const settleForm = useForm<FinanceSettleIouValues>({
+    resolver: zodResolver(financeSettleIouSchema),
+    defaultValues: { settleAmount: "" },
+    mode: "onTouched",
+  });
+
   useEffect(() => {
     setConfirmAction(null);
     setActionError(null);
-    setPayFromAccountId(defaultPayAccountId);
 
     if (target?.kind === "credit_card") {
       const due =
         target.item.payload.current_billed_paise + target.item.payload.current_unbilled_paise;
-      setPayAmount(due > 0 ? paiseToRupeeInput(due) : "");
+      paymentForm.reset({
+        fromAccountId: defaultPayAccountId,
+        amount: due > 0 ? paiseToRupeeInput(due) : "",
+      });
     } else if (target?.kind === "loan") {
-      setPayAmount(paiseToRupeeInput(target.item.payload.emi_amount_paise));
+      paymentForm.reset({
+        fromAccountId: defaultPayAccountId,
+        amount: paiseToRupeeInput(target.item.payload.emi_amount_paise),
+      });
     } else {
-      setPayAmount("");
+      paymentForm.reset({ fromAccountId: defaultPayAccountId, amount: "" });
     }
 
     if (target?.kind === "transaction") {
@@ -105,11 +129,11 @@ export function FinanceDetailModal({
         0,
         target.item.payload.total_amount_paise - target.item.payload.settled_amount_paise,
       );
-      setSettleAmount(remaining > 0 ? paiseToRupeeInput(remaining) : "");
+      settleForm.reset({ settleAmount: remaining > 0 ? paiseToRupeeInput(remaining) : "" });
     } else {
-      setSettleAmount("");
+      settleForm.reset({ settleAmount: "" });
     }
-  }, [target, defaultPayAccountId]);
+  }, [target, defaultPayAccountId, paymentForm, settleForm]);
 
   if (!target) return null;
 
@@ -154,25 +178,19 @@ export function FinanceDetailModal({
     else setActionError("Action could not be completed. Check for linked entries.");
   };
 
-  const handlePayment = async () => {
+  const onPaymentSubmit = async (values: FinancePaymentFormValues) => {
     setActionError(null);
-    const amountPaise = parseRupeesToPaise(payAmount);
-    if (!amountPaise || amountPaise <= 0) {
-      setActionError("Enter a valid positive payment amount.");
-      return;
-    }
-    if (!payFromAccountId) {
-      setActionError("Select a source account.");
-      return;
-    }
+    const amountPaise = parseRupeesToPaise(values.amount);
+    if (!amountPaise || amountPaise <= 0) return;
 
     let ok = false;
     if (target.kind === "credit_card") {
-      ok = await recordCardPayment(target.item.id, payFromAccountId, amountPaise);
+      ok = await recordCardPayment(target.item.id, values.fromAccountId, amountPaise);
     } else if (target.kind === "loan") {
-      ok = await recordLoanPayment(target.item.id, payFromAccountId, amountPaise);
+      ok = await recordLoanPayment(target.item.id, values.fromAccountId, amountPaise);
     }
     if (ok) onClose();
+    else setActionError("Failed to record payment.");
   };
 
   return (
@@ -376,26 +394,41 @@ export function FinanceDetailModal({
               <SectionLabel label="Record Card Payment" />
               <Card>
                 {payAccountOptions.length > 0 ? (
-                  <Select
-                    label="Pay From Account"
-                    value={payFromAccountId}
-                    options={payAccountOptions}
-                    onChange={setPayFromAccountId}
+                  <Controller
+                    control={paymentForm.control}
+                    name="fromAccountId"
+                    render={({ field }) => (
+                      <Select
+                        label="Pay From Account"
+                        value={field.value}
+                        options={payAccountOptions}
+                        onChange={field.onChange}
+                        error={paymentForm.formState.errors.fromAccountId?.message}
+                      />
+                    )}
                   />
                 ) : null}
-                <Input
-                  label="Payment Amount (₹)"
-                  value={payAmount}
-                  onChangeText={setPayAmount}
-                  keyboardType="numeric"
-                  mono
-                  placeholder="5000"
+                <Controller
+                  control={paymentForm.control}
+                  name="amount"
+                  render={({ field }) => (
+                    <Input
+                      label="Payment Amount (₹)"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      keyboardType="numeric"
+                      mono
+                      placeholder="5000"
+                      error={paymentForm.formState.errors.amount?.message}
+                    />
+                  )}
                 />
                 <Button
                   label={saving ? "Recording..." : "Record Payment"}
                   loading={saving}
                   disabled={saving || payAccountOptions.length === 0}
-                  onPress={() => void handlePayment()}
+                  onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
                 />
               </Card>
             </>
@@ -444,26 +477,41 @@ export function FinanceDetailModal({
               <SectionLabel label="Record EMI Payment" />
               <Card>
                 {payAccountOptions.length > 0 ? (
-                  <Select
-                    label="Pay From Account"
-                    value={payFromAccountId}
-                    options={payAccountOptions}
-                    onChange={setPayFromAccountId}
+                  <Controller
+                    control={paymentForm.control}
+                    name="fromAccountId"
+                    render={({ field }) => (
+                      <Select
+                        label="Pay From Account"
+                        value={field.value}
+                        options={payAccountOptions}
+                        onChange={field.onChange}
+                        error={paymentForm.formState.errors.fromAccountId?.message}
+                      />
+                    )}
                   />
                 ) : null}
-                <Input
-                  label="Payment Amount (₹)"
-                  value={payAmount}
-                  onChangeText={setPayAmount}
-                  keyboardType="numeric"
-                  mono
-                  placeholder="23000"
+                <Controller
+                  control={paymentForm.control}
+                  name="amount"
+                  render={({ field }) => (
+                    <Input
+                      label="Payment Amount (₹)"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      keyboardType="numeric"
+                      mono
+                      placeholder="23000"
+                      error={paymentForm.formState.errors.amount?.message}
+                    />
+                  )}
                 />
                 <Button
                   label={saving ? "Recording..." : "Record EMI Payment"}
                   loading={saving}
                   disabled={saving || payAccountOptions.length === 0}
-                  onPress={() => void handlePayment()}
+                  onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
                 />
               </Card>
             </>
@@ -578,29 +626,36 @@ export function FinanceDetailModal({
                 <>
                   <SectionLabel label="Record Settlement" />
                   <Card>
-                    <Input
-                      label="Settlement Amount (₹)"
-                      value={settleAmount}
-                      onChangeText={setSettleAmount}
-                      keyboardType="numeric"
-                      mono
-                      placeholder="500"
+                    <Controller
+                      control={settleForm.control}
+                      name="settleAmount"
+                      render={({ field }) => (
+                        <Input
+                          label="Settlement Amount (₹)"
+                          value={field.value}
+                          onChangeText={field.onChange}
+                          onBlur={field.onBlur}
+                          keyboardType="numeric"
+                          mono
+                          placeholder="500"
+                          error={settleForm.formState.errors.settleAmount?.message}
+                        />
+                      )}
                     />
                     <Button
                       label={saving ? "Recording..." : "Record Settlement"}
                       loading={saving}
                       disabled={saving}
-                      onPress={() => {
-                        setActionError(null);
-                        const amt = parseRupeesToPaise(settleAmount);
-                        if (!amt || amt <= 0) {
-                          setActionError("Enter a valid positive settlement amount.");
-                          return;
-                        }
-                        void settleIou(target.item.id, amt).then((ok) => {
+                      onPress={() =>
+                        void settleForm.handleSubmit(async (values) => {
+                          setActionError(null);
+                          const amt = parseRupeesToPaise(values.settleAmount);
+                          if (!amt || amt <= 0) return;
+                          const ok = await settleIou(target.item.id, amt);
                           if (ok) onClose();
-                        });
-                      }}
+                          else setActionError("Failed to record settlement.");
+                        })()
+                      }
                     />
                   </Card>
                 </>
@@ -668,18 +723,19 @@ export function FinanceDetailModal({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BW.bg },
-  body: { padding: 20, gap: 14, paddingBottom: 40 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  actions: { gap: 10, marginTop: 4 },
-  confirmRow: { flexDirection: "row", gap: 10 },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: palette.bg },
+    body: { padding: 20, gap: 14, paddingBottom: 40 },
+    badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    actions: { gap: 10, marginTop: 4 },
+    confirmRow: { flexDirection: "row", gap: 10 },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 10,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+  });

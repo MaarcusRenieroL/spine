@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { type HeatmapCell, toDateString } from "@spine/core";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 const MONTH_NAMES = [
   "January",
@@ -22,21 +23,21 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function dayBgColor(cell: HeatmapCell | undefined): string {
-  if (!cell || !cell.status) return BW.surfaceAlt;
-  if (cell.status === "COMPLETED") return BW.fg;
+function dayBgColor(cell: HeatmapCell | undefined, palette: ThemePalette): string {
+  if (!cell || !cell.status) return palette.surfaceAlt;
+  if (cell.status === "COMPLETED") return palette.fg;
   if (cell.status === "PARTIAL") return "#52525B";
   if (cell.status === "SKIPPED") return "#D4D4D8";
-  if (cell.status === "RELAPSED") return BW.danger;
-  return BW.surfaceAlt;
+  if (cell.status === "RELAPSED") return palette.danger;
+  return palette.surfaceAlt;
 }
 
-function dayTextColor(cell: HeatmapCell | undefined): string {
-  if (!cell || !cell.status) return BW.fg;
+function dayTextColor(cell: HeatmapCell | undefined, palette: ThemePalette): string {
+  if (!cell || !cell.status) return palette.fg;
   if (cell.status === "COMPLETED" || cell.status === "PARTIAL" || cell.status === "RELAPSED") {
-    return BW.invertedFg;
+    return palette.invertedFg;
   }
-  return BW.fg;
+  return palette.fg;
 }
 
 export function HabitMonthCalendar({
@@ -54,6 +55,8 @@ export function HabitMonthCalendar({
   onNextMonth: () => void;
   onToggleDate: (dateStr: string) => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const todayStr = toDateString();
   const todayDate = new Date();
   const isCurrentMonth = year === todayDate.getFullYear() && month === todayDate.getMonth();
@@ -85,7 +88,7 @@ export function HabitMonthCalendar({
     <View style={styles.container}>
       <View style={styles.header}>
         <Pressable onPress={onPrevMonth} hitSlop={8} style={styles.navBtn}>
-          <Ionicons name="chevron-back" size={16} color={BW.fg} />
+          <Ionicons name="chevron-back" size={16} color={palette.fg} />
         </Pressable>
         <RNText style={styles.monthTitle}>
           {MONTH_NAMES[month]} {year}
@@ -96,7 +99,7 @@ export function HabitMonthCalendar({
           hitSlop={8}
           style={[styles.navBtn, isCurrentMonth && { opacity: 0.3 }]}
         >
-          <Ionicons name="chevron-forward" size={16} color={BW.fg} />
+          <Ionicons name="chevron-forward" size={16} color={palette.fg} />
         </Pressable>
       </View>
 
@@ -133,12 +136,12 @@ export function HabitMonthCalendar({
                   onPress={() => onToggleDate(slot.dateStr!)}
                   style={[
                     styles.dayCell,
-                    { backgroundColor: dayBgColor(cell) },
+                    { backgroundColor: dayBgColor(cell, palette) },
                     isToday && styles.dayCellToday,
                     isFuture && { opacity: 0.35 },
                   ]}
                 >
-                  <RNText style={[styles.dayNum, { color: dayTextColor(cell) }]}>
+                  <RNText style={[styles.dayNum, { color: dayTextColor(cell, palette) }]}>
                     {slot.dayNum}
                   </RNText>
                 </Pressable>
@@ -153,61 +156,62 @@ export function HabitMonthCalendar({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 10 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  navBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: BW.fg,
-  },
-  dowRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  dowText: {
-    flex: 1,
-    textAlign: "center",
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: "600",
-    color: BW.fgMuted,
-  },
-  weeksCol: { gap: 6 },
-  weekRow: { flexDirection: "row", gap: 6 },
-  dayCellEmpty: { flex: 1, height: 34 },
-  dayCell: {
-    flex: 1,
-    height: 34,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dayCellToday: {
-    borderWidth: 1.5,
-    borderColor: BW.fg,
-  },
-  dayNum: {
-    fontFamily: MONO_FONT,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  hint: {
-    fontSize: 11,
-    color: BW.fgMuted,
-    textAlign: "center",
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 10 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    navBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    monthTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: palette.fg,
+    },
+    dowRow: {
+      flexDirection: "row",
+      gap: 6,
+    },
+    dowText: {
+      flex: 1,
+      textAlign: "center",
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "600",
+      color: palette.fgMuted,
+    },
+    weeksCol: { gap: 6 },
+    weekRow: { flexDirection: "row", gap: 6 },
+    dayCellEmpty: { flex: 1, height: 34 },
+    dayCell: {
+      flex: 1,
+      height: 34,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dayCellToday: {
+      borderWidth: 1.5,
+      borderColor: palette.fg,
+    },
+    dayNum: {
+      fontFamily: MONO_FONT,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    hint: {
+      fontSize: 11,
+      color: palette.fgMuted,
+      textAlign: "center",
+    },
+  });

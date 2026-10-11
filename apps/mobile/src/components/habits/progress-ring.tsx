@@ -1,5 +1,6 @@
 import { Text as RNText, StyleSheet, View } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 /**
  * Pure React Native circular progress ring using two clipped half-circle arcs.
@@ -11,9 +12,9 @@ export function ProgressRing({
   progressPct,
   label,
   sublabel,
-  trackColor = "rgba(255,255,255,0.18)",
-  fillColor = "#FFFFFF",
-  textColor = "#FFFFFF",
+  trackColor,
+  fillColor,
+  textColor,
 }: {
   size?: number;
   strokeWidth?: number;
@@ -24,6 +25,11 @@ export function ProgressRing({
   fillColor?: string;
   textColor?: string;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
+  const resolvedTrackColor = trackColor ?? palette.invertedBorder;
+  const resolvedFillColor = fillColor ?? palette.invertedFg;
+  const resolvedTextColor = textColor ?? palette.invertedFg;
   const clamped = Math.max(0, Math.min(100, progressPct));
   const half = size / 2;
   const rightRotation = clamped <= 50 ? (clamped / 50) * 180 - 135 : 45;
@@ -40,7 +46,7 @@ export function ProgressRing({
             height: size,
             borderRadius: half,
             borderWidth: strokeWidth,
-            borderColor: trackColor,
+            borderColor: resolvedTrackColor,
           },
         ]}
       />
@@ -56,8 +62,8 @@ export function ProgressRing({
               borderRadius: half,
               borderWidth: strokeWidth,
               left: -half,
-              borderTopColor: fillColor,
-              borderRightColor: fillColor,
+              borderTopColor: resolvedFillColor,
+              borderRightColor: resolvedFillColor,
               borderBottomColor: "transparent",
               borderLeftColor: "transparent",
               transform: [{ rotate: `${rightRotation}deg` }],
@@ -78,8 +84,8 @@ export function ProgressRing({
                 borderRadius: half,
                 borderWidth: strokeWidth,
                 left: 0,
-                borderBottomColor: fillColor,
-                borderLeftColor: fillColor,
+                borderBottomColor: resolvedFillColor,
+                borderLeftColor: resolvedFillColor,
                 borderTopColor: "transparent",
                 borderRightColor: "transparent",
                 transform: [{ rotate: `${leftRotation}deg` }],
@@ -91,50 +97,51 @@ export function ProgressRing({
 
       {/* Center Label */}
       <View style={styles.center}>
-        <RNText style={[styles.label, { color: textColor }]}>
+        <RNText style={[styles.label, { color: resolvedTextColor }]}>
           {label ?? `${Math.round(clamped)}%`}
         </RNText>
         {sublabel ? (
-          <RNText style={[styles.sublabel, { color: textColor }]}>{sublabel}</RNText>
+          <RNText style={[styles.sublabel, { color: resolvedTextColor }]}>{sublabel}</RNText>
         ) : null}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  track: {
-    position: "absolute",
-  },
-  halfClip: {
-    position: "absolute",
-    top: 0,
-    overflow: "hidden",
-  },
-  halfCircle: {
-    position: "absolute",
-    top: 0,
-  },
-  center: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  label: {
-    fontFamily: MONO_FONT,
-    fontSize: 15,
-    fontWeight: "700",
-    color: BW.invertedFg,
-  },
-  sublabel: {
-    fontSize: 9,
-    fontWeight: "600",
-    opacity: 0.72,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: {
+      alignItems: "center",
+      justifyContent: "center",
+      position: "relative",
+    },
+    track: {
+      position: "absolute",
+    },
+    halfClip: {
+      position: "absolute",
+      top: 0,
+      overflow: "hidden",
+    },
+    halfCircle: {
+      position: "absolute",
+      top: 0,
+    },
+    center: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    label: {
+      fontFamily: MONO_FONT,
+      fontSize: 15,
+      fontWeight: "700",
+      color: palette.invertedFg,
+    },
+    sublabel: {
+      fontSize: 9,
+      fontWeight: "600",
+      opacity: 0.72,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+  });
