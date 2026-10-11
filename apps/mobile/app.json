@@ -25,7 +25,8 @@
         {
           "faceIDPermission": "Allow Spine to unlock with Face ID."
         }
-      ]
+      ],
+      "expo-sqlite"
     ]
   }
 }
