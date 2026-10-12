@@ -175,7 +175,9 @@ export class LocalDatabase {
         );
       }
 
-      await this.upsertFts(spec, id, validated);
+      if (spec.searchable) {
+        await this.upsertFts(spec, id, validated);
+      }
 
       const saved = await this.executor.get<Record<string, unknown>>(
         `SELECT * FROM ${spec.tableName} WHERE id = ?`,

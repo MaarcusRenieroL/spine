@@ -5,3 +5,4 @@ export * from "./links/index.js";
 export * from "./sqlite/index.js";
 export * from "./sync/index.js";
 export * from "./utils/index.js";
+export * from "./vault/index.js";
