@@ -55,12 +55,21 @@ export function encryptDualLayer(
   };
 }
 
-export function decryptDualLayer(rootKey: Uint8Array, envelope: DualLayerEnvelope): Uint8Array {
+export function decryptDualLayer(
+  rootKey: Uint8Array,
+  envelope: DualLayerEnvelope,
+  expectedAadContext?: string,
+): Uint8Array {
   if (rootKey.length < 32) {
     throw new Error("Root key must be at least 32 bytes (256 bits)");
   }
   if (envelope.v !== 1 || envelope.alg !== "AES-256-GCM+XChaCha20-Poly1305") {
     throw new Error(`Unsupported envelope version or algorithm: ${envelope.alg}`);
+  }
+  if (expectedAadContext !== undefined && envelope.aad_context !== expectedAadContext) {
+    // The envelope carries its own AAD. Without this check an attacker who can
+    // write rows could move a valid ciphertext into a different item's row.
+    throw new Error("Envelope AAD does not match the expected context");
   }
 
   const itemSalt = fromBase64(envelope.salt_b64);
@@ -88,6 +97,10 @@ export function decryptDualLayer(rootKey: Uint8Array, envelope: DualLayerEnvelop
   return gcm(aesKey, ivAes, aadBytes).decrypt(innerCiphertext);
 }
 
-export function decryptDualLayerUtf8(rootKey: Uint8Array, envelope: DualLayerEnvelope): string {
-  return utf8Decoder.decode(decryptDualLayer(rootKey, envelope));
+export function decryptDualLayerUtf8(
+  rootKey: Uint8Array,
+  envelope: DualLayerEnvelope,
+  expectedAadContext?: string,
+): string {
+  return utf8Decoder.decode(decryptDualLayer(rootKey, envelope, expectedAadContext));
 }

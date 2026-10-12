@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { decryptDualLayerUtf8, encryptDualLayer } from "../aead.js";
-import { ARGON2ID_TEST_PARAMS } from "../kdf.js";
+import { ARGON2ID_TEST_PARAMS, type Argon2idParams, deriveKeyArgon2idAsync } from "../kdf.js";
 import {
   createVaultKeyBundle,
+  createVaultKeyBundleAsync,
   rewrapDekWithNewMasterPassword,
+  rewrapDekWithNewMasterPasswordAsync,
   unwrapDekWithMasterPassword,
+  unwrapDekWithMasterPasswordAsync,
   unwrapDekWithRecoveryKey,
   zeroizeBytes,
 } from "../vault-keys.js";
@@ -30,6 +33,16 @@ describe("@spine/crypto vault key hierarchy", () => {
     // Wrong Master Password fails
     expect(() => unwrapDekWithMasterPassword(bundle, "WrongPassword#1")).toThrow();
 
+    // A wrapped DEK cannot be moved to a different AAD context.
+    const tamperedBundle = {
+      ...bundle,
+      wrapped_dek_master: {
+        ...bundle.wrapped_dek_master,
+        aad_context: "spine:vault:dek:master:tampered",
+      },
+    };
+    expect(() => unwrapDekWithMasterPassword(tamperedBundle, "VaultMasterPassword#1")).toThrow();
+
     // Unwrap with 24-word Recovery Key
     const fromRecovery = unwrapDekWithRecoveryKey(bundle, recoveryKey);
     expect(fromRecovery).toEqual(dek);
@@ -49,5 +62,42 @@ describe("@spine/crypto vault key hierarchy", () => {
     // Zeroization overwrites bytes
     zeroizeBytes(fromMaster);
     expect(fromMaster.every((b) => b === 0)).toBe(true);
+  });
+
+  it("uses an injected asynchronous KDF throughout vault key operations", async () => {
+    let derivations = 0;
+    const deriveKey = async (
+      secret: string | Uint8Array,
+      salt: Uint8Array,
+      params: Argon2idParams,
+    ): Promise<Uint8Array> => {
+      derivations += 1;
+      return deriveKeyArgon2idAsync(secret, salt, params);
+    };
+
+    const { bundle, dek } = await createVaultKeyBundleAsync({
+      masterPassword: "AsyncMasterPassword#1",
+      kdfParams: ARGON2ID_TEST_PARAMS,
+      deriveKey,
+    });
+
+    const unwrapped = await unwrapDekWithMasterPasswordAsync(
+      bundle,
+      "AsyncMasterPassword#1",
+      deriveKey,
+    );
+    expect(unwrapped).toEqual(dek);
+
+    const rewrapped = await rewrapDekWithNewMasterPasswordAsync(
+      bundle,
+      unwrapped,
+      "AsyncMasterPassword#2",
+      ARGON2ID_TEST_PARAMS,
+      deriveKey,
+    );
+    expect(
+      await unwrapDekWithMasterPasswordAsync(rewrapped, "AsyncMasterPassword#2", deriveKey),
+    ).toEqual(dek);
+    expect(derivations).toBe(4);
   });
 });
