@@ -164,3 +164,17 @@ empty for the local SQLite file. The container follows the Node 24 pin.
 OS enforcement, desktop/Tauri, browser extensions, email/IMAP ingestion, PDF
 parsing, native autofill, widgets/Live Activities, passkeys, and AI features.
 The mobile app is an in-app experience only.
+
+## 11. Remote Mac Companion Boundary
+
+Spine mobile includes an optional **Remote Mac** module (`/modules/mac-pilot`)
+that talks directly to the owner's standalone Mac daemon (`port 8787`) over
+LAN or Tailscale via REST and WebSockets (`/api/v1/ws`). This boundary is
+strictly isolated from Spine's core sync engine and zero-knowledge Vault:
+
+- Spine's **DEK**, Vault items, encrypted journals, and `local_sync_outbox` are
+  never transmitted to Remote Mac.
+- No WebSocket connection is opened unless a daemon URL is explicitly saved in
+  `expo-secure-store` (`mac_pilot_daemon_url`).
+- Sensitive Mac files and critical daemon approval actions remain gated by
+  device biometrics (`authenticateBiometric`).

@@ -28,6 +28,7 @@ Daily mobile check-ins, offline-capable capture & triage, Indian personal financ
 - Current shipped scope: `SPINE-0.1.x` backbone, `SPINE-0.2.x` Vault, `SPINE-0.3.x` INR Finance core, `SPINE-0.4.x` Habits/Focus/Digital Wellbeing, and `SPINE-0.5.x` Tasks, Projects, Calendar & Goals; `SPINE-0.6.x` (Knowledge Base & Journal) through `SPINE-0.8.x` march sequentially, followed by OS-level native features (`SPINE-1.x`), Web/Desktop (`SPINE-2.x`), and opt-in AI (`SPINE-3.x`).
 - Zero-knowledge Vault secrets and encrypted journals remain strictly client-encrypted and off-limits to server workers and future AI.
 - Core workflows remain 100% deterministic and offline-capable without any LLM or API key.
+- Optional **Remote Mac** module (`/modules/mac-pilot`) connects directly to the owner's standalone Mac daemon over LAN/Tailscale without touching Spine's Vault or sync server.
 - Onboarding & setup: One-command macOS (`brew`) / Linux (`apt`) bootstrap with terminal QR server pairing (`{ serverUrl, setupToken }`), 60-second Local-Only or paired entry, just-in-time Vault/2FA prompts, and action-gated `TourProvider` walkthroughs.
 
 ## Product Principles
