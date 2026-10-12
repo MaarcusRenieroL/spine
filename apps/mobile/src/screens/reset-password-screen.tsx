@@ -8,9 +8,11 @@ import { NavHeader, Screen } from "../components/primitives";
 import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type ResetPasswordValues, resetPasswordSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function ResetPasswordScreen() {
+  const styles = useThemedStyles(createStyles);
   const { resetEmail, loading, apiError, completePasswordReset, finishPasswordReset } =
     useAuthStore();
   const router = useRouter();
@@ -131,29 +133,30 @@ export function ResetPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  intro: { gap: 4 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-  successContainer: { justifyContent: "center" },
-  successCenter: { alignItems: "center", gap: 12, paddingHorizontal: 16 },
-  checkCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: BW.fg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  checkMark: { color: BW.invertedFg, fontSize: 28, fontWeight: "800" },
-  centerText: { textAlign: "center" },
-  centerSub: { textAlign: "center", maxWidth: 290 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    intro: { gap: 4 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+    successContainer: { justifyContent: "center" },
+    successCenter: { alignItems: "center", gap: 12, paddingHorizontal: 16 },
+    checkCircle: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: palette.fg,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 4,
+    },
+    checkMark: { color: palette.invertedFg, fontSize: 28, fontWeight: "800" },
+    centerText: { textAlign: "center" },
+    centerSub: { textAlign: "center", maxWidth: 290 },
+  });

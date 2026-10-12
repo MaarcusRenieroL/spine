@@ -7,9 +7,12 @@ import { NavHeader, Screen } from "../components/primitives";
 import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type VaultChangeMasterValues, vaultChangeMasterSchema } from "../schemas/vault-schemas";
 import { useVaultKeyStore } from "../state/vault-key-store";
-import { BW } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function ChangeMasterPasswordScreen() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { configured, fetching, loading, error, clearError, fetchVaultKeys, changeMasterPassword } =
     useVaultKeyStore();
@@ -62,7 +65,7 @@ export function ChangeMasterPasswordScreen() {
       {fetching && !configured ? (
         <Card>
           <View style={styles.loadingState}>
-            <ActivityIndicator size="small" color={BW.fg} />
+            <ActivityIndicator size="small" color={palette.fg} />
             <Text variant="muted">Loading vault security...</Text>
           </View>
         </Card>
@@ -158,20 +161,21 @@ export function ChangeMasterPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  intro: { gap: 6, marginBottom: 4 },
-  loadingState: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 20,
-  },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    intro: { gap: 6, marginBottom: 4 },
+    loadingState: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      paddingVertical: 20,
+    },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+  });

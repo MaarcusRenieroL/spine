@@ -5,13 +5,15 @@ import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Text } from "../components/ui";
 import { MODULE_GROUPS } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 const ALL_MODULE_IDS = MODULE_GROUPS.flatMap((g) => g.items.map((i) => i.id));
 const STARTER_IDS = ["today", "tasks", "calendar", "habits", "knowledge", "finance"];
 const MINIMAL_IDS = ["today", "tasks", "knowledge"];
 
 export function ModuleOnboardingScreen() {
+  const styles = useThemedStyles(createStyles);
   const {
     enabledModules,
     loading,
@@ -125,42 +127,43 @@ export function ModuleOnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  intro: { gap: 4 },
-  presets: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  groupWrap: { gap: 12 },
-  listGroup: {
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 14,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  rowBorder: { borderBottomWidth: 1, borderBottomColor: BW.border },
-  rowPressed: { backgroundColor: BW.surfaceAlt },
-  name: { color: BW.fg, fontSize: 15, fontWeight: "600" },
-  desc: { color: BW.fgMuted, fontSize: 12.5, marginTop: 2 },
-  checkCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: BW.borderStrong,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BW.surface,
-  },
-  checkCircleActive: {
-    backgroundColor: BW.fg,
-    borderColor: BW.fg,
-  },
-  checkMark: { color: BW.invertedFg, fontSize: 12, fontWeight: "800" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    intro: { gap: 4 },
+    presets: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+    groupWrap: { gap: 12 },
+    listGroup: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 14,
+      overflow: "hidden",
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+    },
+    rowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
+    rowPressed: { backgroundColor: palette.surfaceAlt },
+    name: { color: palette.fg, fontSize: 15, fontWeight: "600" },
+    desc: { color: palette.fgMuted, fontSize: 12.5, marginTop: 2 },
+    checkCircle: {
+      width: 22,
+      height: 22,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: palette.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surface,
+    },
+    checkCircleActive: {
+      backgroundColor: palette.fg,
+      borderColor: palette.fg,
+    },
+    checkMark: { color: palette.invertedFg, fontSize: 12, fontWeight: "800" },
+  });

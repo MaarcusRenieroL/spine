@@ -3,9 +3,11 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { Screen } from "../components/primitives";
 import { Button, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function BiometricLockScreen() {
+  const styles = useThemedStyles(createStyles);
   const { displayName, email, loading, apiError, unlockBiometric, signOut } = useAuthStore();
 
   useEffect(() => {
@@ -45,29 +47,35 @@ export function BiometricLockScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { justifyContent: "center" },
-  center: { alignItems: "center", gap: 12, paddingHorizontal: 16 },
-  logoBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  logoText: { color: BW.invertedFg, fontSize: 24, fontWeight: "800" },
-  sub: { textAlign: "center" },
-  errorBanner: {
-    width: "100%",
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 8,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500", textAlign: "center" },
-  footerStack: { gap: 8 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { justifyContent: "center" },
+    center: { alignItems: "center", gap: 12, paddingHorizontal: 16 },
+    logoBox: {
+      width: 56,
+      height: 56,
+      borderRadius: 16,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 4,
+    },
+    logoText: { color: palette.invertedFg, fontSize: 24, fontWeight: "800" },
+    sub: { textAlign: "center" },
+    errorBanner: {
+      width: "100%",
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+      marginTop: 8,
+    },
+    errorBannerText: {
+      color: palette.danger,
+      fontSize: 13,
+      fontWeight: "500",
+      textAlign: "center",
+    },
+    footerStack: { gap: 8 },
+  });

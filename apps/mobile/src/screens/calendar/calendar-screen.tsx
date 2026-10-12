@@ -12,7 +12,8 @@ import {
   parseDateString,
   toDateString,
 } from "@spine/core";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Linking,
   Modal,
@@ -27,12 +28,21 @@ import { IcsModal } from "../../components/calendar/ics-modal";
 import { TeamsTimelineGrid, format12hRange } from "../../components/calendar/teams-timeline-grid";
 import { TimeBlockModal } from "../../components/calendar/time-block-modal";
 import { ModalSafeArea, NavHeader, Screen, SwitchRow } from "../../components/primitives";
-import { Badge, Button, Card, MarkdownPreview, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  LoadingState,
+  MarkdownPreview,
+  Text,
+} from "../../components/ui";
 import { useCalendarStore } from "../../state/calendar-store";
 import { useFinanceStore } from "../../state/finance-store";
 import { useHabitsStore } from "../../state/habits-store";
 import { useTasksStore } from "../../state/tasks-store";
-import { BW } from "../../theme/bw";
+import { useThemePalette } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type CalendarViewMode = "agenda" | "day";
 
@@ -73,14 +83,19 @@ function addOneHour(hhmm: string): string {
 }
 
 export function CalendarScreen() {
+  const router = useRouter();
+  const palette = useThemePalette();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const {
     allEvents,
     overlaysEnabled,
     gcalStatus,
     gcalBusy,
+    loading,
     saving,
     error,
     loadEvents,
+    clearError,
     toggleOverlay,
     createEvent,
     updateEvent,
@@ -89,7 +104,6 @@ export function CalendarScreen() {
     applyTemplate,
     importIcsText,
     exportIcsText,
-    seedSampleData,
     fetchGcalStatus,
     getGcalAuthUrl,
     syncGcalNow,
@@ -219,6 +233,19 @@ export function CalendarScreen() {
     year: "numeric",
   });
 
+  const openCalendarOverlay = useCallback(
+    (ov: CalendarOverlayItem) => {
+      if (ov.kind === "TASK_DUE") {
+        router.push(`/modules/tasks/${ov.entityId}`);
+      } else if (ov.kind === "HABIT") {
+        router.push(`/modules/habits/${ov.entityId}`);
+      } else {
+        router.push("/modules/finance");
+      }
+    },
+    [router],
+  );
+
   function openNewEvent(date = selectedDate, startTime?: string) {
     setEditingEvent(null);
     setSelectedDate(date);
@@ -249,7 +276,11 @@ export function CalendarScreen() {
       <View style={styles.topHeader}>
         <Pressable onPress={() => setMiniMonthOpen((v) => !v)} style={styles.monthDropdownBtn}>
           <RNText style={styles.monthHeaderText}>{monthLabel}</RNText>
-          <Ionicons name={miniMonthOpen ? "chevron-up" : "chevron-down"} size={16} color={BW.fg} />
+          <Ionicons
+            name={miniMonthOpen ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={palette.fg}
+          />
         </Pressable>
 
         <View style={styles.headerActions}>
@@ -265,7 +296,7 @@ export function CalendarScreen() {
             <RNText style={styles.viewDropdownText}>
               {viewMode === "agenda" ? "Agenda" : "Day"}
             </RNText>
-            <Ionicons name="chevron-down" size={13} color={BW.fg} />
+            <Ionicons name="chevron-down" size={13} color={palette.fg} />
           </Pressable>
 
           <Pressable
@@ -273,12 +304,16 @@ export function CalendarScreen() {
             accessibilityLabel="Calendar tools and overlays"
             style={styles.toolsIconBtn}
           >
-            <Ionicons name="ellipsis-horizontal" size={18} color={BW.fg} />
+            <Ionicons name="ellipsis-horizontal" size={18} color={palette.fg} />
           </Pressable>
         </View>
       </View>
 
       {/* Collapsible Mini Month Drawer (Teams-style) */}
+      <ErrorBanner message={error} onRetry={() => void loadEvents()} onDismiss={clearError} />
+      {loading && allEvents.length === 0 ? (
+        <LoadingState compact label="Loading calendar..." />
+      ) : null}
       {miniMonthOpen ? (
         <View style={styles.miniMonthDrawer}>
           <View style={styles.miniMonthNav}>
@@ -290,7 +325,7 @@ export function CalendarScreen() {
               }}
               hitSlop={8}
             >
-              <Ionicons name="chevron-back" size={18} color={BW.fg} />
+              <Ionicons name="chevron-back" size={18} color={palette.fg} />
             </Pressable>
             <RNText style={styles.miniMonthTitle}>{monthLabel}</RNText>
             <Pressable
@@ -301,7 +336,7 @@ export function CalendarScreen() {
               }}
               hitSlop={8}
             >
-              <Ionicons name="chevron-forward" size={18} color={BW.fg} />
+              <Ionicons name="chevron-forward" size={18} color={palette.fg} />
             </Pressable>
           </View>
           <View style={styles.weekHeaderRow}>
@@ -358,7 +393,7 @@ export function CalendarScreen() {
           hitSlop={8}
           style={styles.stripArrow}
         >
-          <Ionicons name="chevron-back" size={15} color={BW.fgMuted} />
+          <Ionicons name="chevron-back" size={15} color={palette.fgMuted} />
         </Pressable>
 
         {weekDates.map((date) => {
@@ -395,7 +430,7 @@ export function CalendarScreen() {
           hitSlop={8}
           style={styles.stripArrow}
         >
-          <Ionicons name="chevron-forward" size={15} color={BW.fgMuted} />
+          <Ionicons name="chevron-forward" size={15} color={palette.fgMuted} />
         </Pressable>
       </View>
 
@@ -412,6 +447,7 @@ export function CalendarScreen() {
           occurrencesByDate={occurrencesByDate}
           overlaysByDate={overlaysByDate}
           onPressEvent={(rec) => setDetailEvent(rec)}
+          onPressOverlay={openCalendarOverlay}
           onPressSlot={(date, hhmm) => openNewEvent(date, hhmm)}
         />
       ) : (
@@ -424,14 +460,9 @@ export function CalendarScreen() {
               <Card style={styles.emptyCard}>
                 <Text variant="subtitle">Your Calendar is Clear</Text>
                 <Text variant="muted">
-                  Tap + to schedule an event, or load a sample schedule to explore Day/Week
-                  time-blocks.
+                  Tap + to schedule an event or time-block a task on your calendar.
                 </Text>
-                <Button
-                  label="Load Sample Schedule"
-                  variant="outline"
-                  onPress={() => void seedSampleData()}
-                />
+                <Button label="+ New Event" onPress={() => openNewEvent(selectedDate)} />
               </Card>
             </View>
           ) : (
@@ -475,7 +506,7 @@ export function CalendarScreen() {
                               ) : null}
                             </View>
                             <View
-                              style={[styles.agendaAccent, { backgroundColor: BW.invertedBg }]}
+                              style={[styles.agendaAccent, { backgroundColor: palette.invertedBg }]}
                             />
                             <View style={styles.agendaInfoCol}>
                               <RNText style={styles.agendaItemTitle} numberOfLines={2}>
@@ -503,7 +534,14 @@ export function CalendarScreen() {
                       })}
 
                       {dayOverlays.map((ov) => (
-                        <View key={ov.id} style={styles.agendaItemRow}>
+                        <Pressable
+                          key={ov.id}
+                          onPress={() => openCalendarOverlay(ov)}
+                          style={({ pressed }) => [
+                            styles.agendaItemRow,
+                            pressed && { opacity: 0.72 },
+                          ]}
+                        >
                           <View style={styles.agendaTimeCol}>
                             <RNText style={styles.agendaTimePrimary}>
                               {ov.time_hhmm ? format12hRange(ov.time_hhmm, null) : "Due"}
@@ -516,7 +554,8 @@ export function CalendarScreen() {
                             </RNText>
                             <RNText style={styles.agendaItemMeta}>{ov.subtitle}</RNText>
                           </View>
-                        </View>
+                          <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                        </Pressable>
                       ))}
                     </>
                   )}
@@ -533,7 +572,7 @@ export function CalendarScreen() {
         accessibilityLabel="Create calendar event"
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
       >
-        <Ionicons name="add" size={26} color={BW.invertedFg} />
+        <Ionicons name="add" size={26} color={palette.invertedFg} />
       </Pressable>
 
       {/* Calendar Tools & Overlays Sheet */}
@@ -571,7 +610,7 @@ export function CalendarScreen() {
               }}
               style={styles.sheetActionRow}
             >
-              <Ionicons name="time-outline" size={20} color={BW.fg} />
+              <Ionicons name="time-outline" size={20} color={palette.fg} />
               <RNText style={styles.sheetOptionTitle}>Time-Block a Task</RNText>
             </Pressable>
             <Pressable
@@ -581,7 +620,7 @@ export function CalendarScreen() {
               }}
               style={styles.sheetActionRow}
             >
-              <Ionicons name="layers-outline" size={20} color={BW.fg} />
+              <Ionicons name="layers-outline" size={20} color={palette.fg} />
               <RNText style={styles.sheetOptionTitle}>Day Routine Templates</RNText>
             </Pressable>
             <Pressable
@@ -591,7 +630,7 @@ export function CalendarScreen() {
               }}
               style={styles.sheetActionRow}
             >
-              <Ionicons name="share-outline" size={20} color={BW.fg} />
+              <Ionicons name="share-outline" size={20} color={palette.fg} />
               <RNText style={styles.sheetOptionTitle}>.ics Import & Share</RNText>
             </Pressable>
             <Pressable
@@ -604,22 +643,10 @@ export function CalendarScreen() {
               <Ionicons
                 name={gcalStatus?.connected ? "cloud-done-outline" : "sync-outline"}
                 size={20}
-                color={BW.fg}
+                color={palette.fg}
               />
               <RNText style={styles.sheetOptionTitle}>Google Calendar Sync</RNText>
             </Pressable>
-            {allEvents.length === 0 ? (
-              <Pressable
-                onPress={() => {
-                  setToolsOpen(false);
-                  void seedSampleData();
-                }}
-                style={styles.sheetActionRow}
-              >
-                <Ionicons name="sparkles-outline" size={20} color={BW.fg} />
-                <RNText style={styles.sheetOptionTitle}>Load Sample Schedule</RNText>
-              </Pressable>
-            ) : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -674,6 +701,19 @@ export function CalendarScreen() {
                       ) : null}
                       {p.description_md ? <MarkdownPreview markdown={p.description_md} /> : null}
                     </Card>
+                    {p.linked_task_id ? (
+                      <Button
+                        label="Open Linked Task"
+                        variant="outline"
+                        onPress={() => {
+                          const taskId = p.linked_task_id;
+                          setDetailEvent(null);
+                          if (taskId) {
+                            router.push(`/modules/tasks/${taskId}`);
+                          }
+                        }}
+                      />
+                    ) : null}
                     <Button
                       label="Edit Event"
                       onPress={() => {
@@ -843,12 +883,12 @@ export function CalendarScreen() {
                   }}
                   style={[styles.sheetOption, active && styles.sheetOptionActive]}
                 >
-                  <Ionicons name={opt.icon} size={20} color={BW.fg} />
+                  <Ionicons name={opt.icon} size={20} color={palette.fg} />
                   <View style={styles.flex}>
                     <RNText style={styles.sheetOptionTitle}>{opt.label}</RNText>
                     <RNText style={styles.sheetOptionSub}>{opt.subtitle}</RNText>
                   </View>
-                  {active ? <Ionicons name="checkmark" size={20} color={BW.fg} /> : null}
+                  {active ? <Ionicons name="checkmark" size={20} color={palette.fg} /> : null}
                 </Pressable>
               );
             })}
@@ -859,219 +899,221 @@ export function CalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  topHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: BW.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  monthDropdownBtn: { flexDirection: "row", alignItems: "center", gap: 5 },
-  monthHeaderText: { fontSize: 18, fontWeight: "800", color: BW.fg },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  todayIconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: BW.fg,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-  },
-  todayIconText: { fontSize: 11.5, fontWeight: "800", color: BW.fg },
-  viewDropdownBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: "#FFFFFF",
-  },
-  viewDropdownText: { fontSize: 12.5, fontWeight: "700", color: BW.fg },
-  toolsIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  miniMonthDrawer: {
-    backgroundColor: BW.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 6,
-  },
-  miniMonthNav: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 6,
-  },
-  miniMonthTitle: { fontSize: 13.5, fontWeight: "700", color: BW.fg },
-  weekHeaderRow: { flexDirection: "row" },
-  weekHeaderCell: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 11,
-    fontWeight: "600",
-    color: BW.fgMuted,
-  },
-  monthGrid: { flexDirection: "row", flexWrap: "wrap" },
-  miniDayCell: {
-    width: "14.285%",
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 8,
-    gap: 2,
-  },
-  fullMonthWrap: { padding: 14, borderBottomWidth: 1, borderBottomColor: BW.border, gap: 6 },
-  fullDayCell: {
-    width: "14.285%",
-    aspectRatio: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-    gap: 3,
-  },
-  dayCellSelected: { backgroundColor: BW.invertedBg },
-  dayCellToday: { borderWidth: 1.5, borderColor: BW.fg },
-  dayCellText: { fontSize: 13, fontWeight: "600", color: BW.fg },
-  dayCellTextSelected: { color: BW.invertedFg, fontWeight: "700" },
-  eventDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: BW.fg },
-  eventDotSelected: { backgroundColor: BW.invertedFg },
-  weekStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#EFEFF1",
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-  },
-  stripArrow: { paddingHorizontal: 4, paddingVertical: 8 },
-  stripDayCol: { flex: 1, alignItems: "center", gap: 4 },
-  stripWeekday: { fontSize: 10.5, fontWeight: "600", color: BW.fgMuted },
-  stripTodayLabel: { color: BW.fg, fontWeight: "800" },
-  stripCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stripCircleSelected: { backgroundColor: BW.invertedBg },
-  stripCircleToday: { borderWidth: 1.5, borderColor: BW.fg },
-  stripDayNum: { fontSize: 13.5, fontWeight: "600", color: BW.fg },
-  stripDayNumSelected: { color: BW.invertedFg, fontWeight: "700" },
-  stripDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: BW.fg },
-  stripDotHidden: { opacity: 0 },
-  errorBanner: {
-    margin: 12,
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.surface,
-  },
-  errorText: { fontSize: 12.5, color: BW.danger, fontWeight: "600" },
-  agendaScroll: { paddingBottom: 120, backgroundColor: "#FFFFFF" },
-  emptyWrap: { padding: 16 },
-  emptyCard: { gap: 10 },
-  agendaDayBlock: { borderBottomWidth: 1, borderBottomColor: "#EFEFF1" },
-  agendaDayHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 6,
-    backgroundColor: "#FFFFFF",
-  },
-  agendaDayTitle: { fontSize: 12.5, fontWeight: "700", color: BW.fgMuted },
-  agendaDayTitleToday: { color: BW.fg },
-  noEventsRow: { paddingHorizontal: 16, paddingBottom: 12, backgroundColor: "#FFFFFF" },
-  noEventsText: { fontSize: 13, color: BW.fgSubtle },
-  agendaItemRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#F1F1F3",
-    gap: 10,
-  },
-  agendaTimeCol: { width: 64, justifyContent: "flex-start", gap: 2 },
-  agendaTimePrimary: { fontSize: 12, fontWeight: "700", color: BW.fg },
-  agendaDuration: { fontSize: 11, color: BW.fgMuted },
-  agendaAccent: { width: 3.5, borderRadius: 2 },
-  agendaInfoCol: { flex: 1, gap: 3 },
-  agendaItemTitle: { fontSize: 14.5, fontWeight: "700", color: BW.fg },
-  agendaItemMeta: { fontSize: 12, color: BW.fgMuted },
-  agendaPills: { flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 2 },
-  fab: {
-    position: "absolute",
-    right: 18,
-    bottom: 92,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000000",
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  fabPressed: { opacity: 0.8 },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    justifyContent: "flex-end",
-  },
-  sheetCard: {
-    backgroundColor: BW.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 18,
-    paddingBottom: 34,
-    gap: 8,
-  },
-  sheetTitle: { fontSize: 16, fontWeight: "800", color: BW.fg, marginBottom: 4 },
-  sheetOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: 12,
-  },
-  sheetOptionActive: { backgroundColor: BW.surfaceAlt },
-  sheetOptionTitle: { fontSize: 14.5, fontWeight: "700", color: BW.fg },
-  sheetOptionSub: { fontSize: 12, color: BW.fgMuted },
-  sheetSwitches: { gap: 2 },
-  sheetDivider: { height: 1, backgroundColor: BW.border, marginVertical: 4 },
-  sheetActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 6,
-  },
-  modalRoot: { flex: 1, backgroundColor: BW.bg },
-  modalContent: { padding: 16, gap: 14, paddingBottom: 40 },
-  detailCard: { gap: 8 },
-  detailMeta: { fontSize: 13, color: BW.fgMuted },
-  gcalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  gcalMsg: { fontSize: 13, color: BW.fg, fontWeight: "600" },
-});
+function createStyles(palette: ThemePalette) {
+  return StyleSheet.create({
+    flex: { flex: 1 },
+    topHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      backgroundColor: palette.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    monthDropdownBtn: { flexDirection: "row", alignItems: "center", gap: 5 },
+    monthHeaderText: { fontSize: 18, fontWeight: "800", color: palette.fg },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    todayIconBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: palette.fg,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surface,
+    },
+    todayIconText: { fontSize: 11.5, fontWeight: "800", color: palette.fg },
+    viewDropdownBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    viewDropdownText: { fontSize: 12.5, fontWeight: "700", color: palette.fg },
+    toolsIconBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    miniMonthDrawer: {
+      backgroundColor: palette.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      gap: 6,
+    },
+    miniMonthNav: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 6,
+    },
+    miniMonthTitle: { fontSize: 13.5, fontWeight: "700", color: palette.fg },
+    weekHeaderRow: { flexDirection: "row" },
+    weekHeaderCell: {
+      flex: 1,
+      textAlign: "center",
+      fontSize: 11,
+      fontWeight: "600",
+      color: palette.fgMuted,
+    },
+    monthGrid: { flexDirection: "row", flexWrap: "wrap" },
+    miniDayCell: {
+      width: "14.285%",
+      height: 36,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 8,
+      gap: 2,
+    },
+    fullMonthWrap: { padding: 14, borderBottomWidth: 1, borderBottomColor: palette.border, gap: 6 },
+    fullDayCell: {
+      width: "14.285%",
+      aspectRatio: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 10,
+      gap: 3,
+    },
+    dayCellSelected: { backgroundColor: palette.invertedBg },
+    dayCellToday: { borderWidth: 1.5, borderColor: palette.fg },
+    dayCellText: { fontSize: 13, fontWeight: "600", color: palette.fg },
+    dayCellTextSelected: { color: palette.invertedFg, fontWeight: "700" },
+    eventDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: palette.fg },
+    eventDotSelected: { backgroundColor: palette.invertedFg },
+    weekStrip: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      paddingVertical: 8,
+      paddingHorizontal: 4,
+    },
+    stripArrow: { paddingHorizontal: 4, paddingVertical: 8 },
+    stripDayCol: { flex: 1, alignItems: "center", gap: 4 },
+    stripWeekday: { fontSize: 10.5, fontWeight: "600", color: palette.fgMuted },
+    stripTodayLabel: { color: palette.fg, fontWeight: "800" },
+    stripCircle: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stripCircleSelected: { backgroundColor: palette.invertedBg },
+    stripCircleToday: { borderWidth: 1.5, borderColor: palette.fg },
+    stripDayNum: { fontSize: 13.5, fontWeight: "600", color: palette.fg },
+    stripDayNumSelected: { color: palette.invertedFg, fontWeight: "700" },
+    stripDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: palette.fg },
+    stripDotHidden: { opacity: 0 },
+    errorBanner: {
+      margin: 12,
+      padding: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.surface,
+    },
+    errorText: { fontSize: 12.5, color: palette.danger, fontWeight: "600" },
+    agendaScroll: { paddingBottom: 120, backgroundColor: palette.bg },
+    emptyWrap: { padding: 16 },
+    emptyCard: { gap: 10 },
+    agendaDayBlock: { borderBottomWidth: 1, borderBottomColor: palette.border },
+    agendaDayHeader: {
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 6,
+      backgroundColor: palette.bg,
+    },
+    agendaDayTitle: { fontSize: 12.5, fontWeight: "700", color: palette.fgMuted },
+    agendaDayTitleToday: { color: palette.fg },
+    noEventsRow: { paddingHorizontal: 16, paddingBottom: 12, backgroundColor: palette.bg },
+    noEventsText: { fontSize: 13, color: palette.fgSubtle },
+    agendaItemRow: {
+      flexDirection: "row",
+      alignItems: "stretch",
+      paddingHorizontal: 16,
+      paddingVertical: 11,
+      backgroundColor: palette.surface,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: palette.border,
+      gap: 10,
+    },
+    agendaTimeCol: { width: 64, justifyContent: "flex-start", gap: 2 },
+    agendaTimePrimary: { fontSize: 12, fontWeight: "700", color: palette.fg },
+    agendaDuration: { fontSize: 11, color: palette.fgMuted },
+    agendaAccent: { width: 3.5, borderRadius: 2 },
+    agendaInfoCol: { flex: 1, gap: 3 },
+    agendaItemTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg },
+    agendaItemMeta: { fontSize: 12, color: palette.fgMuted },
+    agendaPills: { flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 2 },
+    fab: {
+      position: "absolute",
+      right: 18,
+      bottom: 92,
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: "#000000",
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 8,
+    },
+    fabPressed: { opacity: 0.8 },
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.35)",
+      justifyContent: "flex-end",
+    },
+    sheetCard: {
+      backgroundColor: palette.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 18,
+      paddingBottom: 34,
+      gap: 8,
+    },
+    sheetTitle: { fontSize: 16, fontWeight: "800", color: palette.fg, marginBottom: 4 },
+    sheetOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 12,
+      borderRadius: 12,
+    },
+    sheetOptionActive: { backgroundColor: palette.surfaceAlt },
+    sheetOptionTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg },
+    sheetOptionSub: { fontSize: 12, color: palette.fgMuted },
+    sheetSwitches: { gap: 2 },
+    sheetDivider: { height: 1, backgroundColor: palette.border, marginVertical: 4 },
+    sheetActionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 11,
+      paddingHorizontal: 6,
+    },
+    modalRoot: { flex: 1, backgroundColor: palette.bg },
+    modalContent: { padding: 16, gap: 14, paddingBottom: 40 },
+    detailCard: { gap: 8 },
+    detailMeta: { fontSize: 13, color: palette.fgMuted },
+    gcalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    gcalMsg: { fontSize: 13, color: palette.fg, fontWeight: "600" },
+  });
+}

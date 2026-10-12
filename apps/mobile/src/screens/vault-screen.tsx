@@ -1,12 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { DecryptedVaultItem, VaultSortField } from "@spine/core";
 import type { VaultItemType } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BOTTOM_DOCK_CLEARANCE } from "../components/bottom-tab-bar";
 import { DataToolbar } from "../components/data-toolbar";
 import {
   ListGroup,
@@ -17,7 +20,7 @@ import {
   SegmentedControl,
   SwitchRow,
 } from "../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../components/ui";
 import { VaultGeneratorTab } from "../components/vault/vault-generator-tab";
 import { VaultItemDetailModal } from "../components/vault/vault-item-detail-modal";
 import { VaultItemEditorModal } from "../components/vault/vault-item-editor-modal";
@@ -31,13 +34,17 @@ import { VaultRecoveryKeyCheckpoint } from "../components/vault/vault-recovery-k
 import { VaultUnlockGate } from "../components/vault/vault-unlock-gate";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import type { FacetGroup } from "../lib/table-filter";
+import { type VaultImportValues, vaultImportSchema } from "../schemas/app-form-schemas";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { useVaultStore } from "../state/vault-store";
-import { BW } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 type VaultTab = "items" | "generator" | "watchtower" | "tools";
 
 export function VaultScreen() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const configured = useVaultKeyStore((s) => s.configured);
   const unlocked = useVaultKeyStore((s) => s.unlocked);
@@ -74,9 +81,14 @@ export function VaultScreen() {
   const [detailItem, setDetailItem] = useState<DecryptedVaultItem | null>(null);
   const [quickCopiedMsg, setQuickCopiedMsg] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState("");
   const [importSummary, setImportSummary] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const importForm = useForm<VaultImportValues>({
+    resolver: zodResolver(vaultImportSchema),
+    defaultValues: { importText: "" },
+    mode: "onChange",
+  });
 
   useEffect(() => {
     void fetchVaultKeys();
@@ -101,11 +113,11 @@ export function VaultScreen() {
       setEditingItem(null);
       setEditorOpen(false);
       setImportOpen(false);
-      setImportText("");
+      importForm.reset({ importText: "" });
       setImportSummary(null);
       setQuickCopiedMsg(null);
     });
-  }, []);
+  }, [importForm.reset]);
 
   const facets: FacetGroup[] = [
     {
@@ -139,13 +151,12 @@ export function VaultScreen() {
     );
   };
 
-  const handleImport = async () => {
-    if (!importText.trim()) return;
+  const handleImportSubmit = async (values: VaultImportValues) => {
     setImportError(null);
-    const res = await importLoginsJson(importText);
+    const res = await importLoginsJson(values.importText);
     if (res) {
       setImportSummary(`Imported ${res.imported} login(s), skipped ${res.skipped}.`);
-      setImportText("");
+      importForm.reset({ importText: "" });
       setImportOpen(false);
     }
   };
@@ -164,7 +175,7 @@ export function VaultScreen() {
         setImportError("That file is empty.");
         return;
       }
-      setImportText(text);
+      importForm.setValue("importText", text, { shouldValidate: true });
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Could not read that file.");
     }
@@ -174,26 +185,9 @@ export function VaultScreen() {
 
   return (
     <Screen
-      contentStyle={{ paddingBottom: 108 }}
-      header={
-        <NavHeader
-          title="Vault"
-          right={
-            unlocked ? (
-              <View style={styles.headerRight}>
-                <Pressable
-                  onPress={lockVault}
-                  accessibilityLabel="Lock vault"
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                >
-                  <Ionicons name="lock-closed-outline" size={18} color={BW.fg} />
-                </Pressable>
-              </View>
-            ) : undefined
-          }
-        />
-      }
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={useVaultStore.getState().loading}
+      onRefresh={() => (unlocked ? loadItems() : fetchVaultKeys())}
     >
       {pendingRecoveryWords.length > 0 ? (
         <View style={styles.container}>
@@ -203,6 +197,26 @@ export function VaultScreen() {
         <VaultUnlockGate />
       ) : (
         <View style={styles.container}>
+          <HeroBanner
+            kicker={travelMode ? "Zero-Knowledge Vault · Travel Mode" : "Zero-Knowledge Vault"}
+            title={`${items.length} ${items.length === 1 ? "Secret" : "Secrets"}`}
+            right={
+              <Pressable
+                onPress={lockVault}
+                accessibilityLabel="Lock vault"
+                hitSlop={8}
+                style={styles.iconBtn}
+              >
+                <Ionicons name="lock-closed-outline" size={18} color={palette.invertedFg} />
+              </Pressable>
+            }
+            metrics={[
+              { label: "Watchtower", value: `${healthReport?.score ?? 100}/100` },
+              { label: "Favorites", value: `${items.filter((i) => i.is_favorite).length}` },
+              { label: "Alerts", value: `${healthReport?.counts.critical ?? 0}` },
+            ]}
+          />
+
           <SegmentedControl<VaultTab>
             value={tab}
             onChange={setTab}
@@ -455,7 +469,7 @@ export function VaultScreen() {
               />
             }
           />
-          <ScrollView contentContainerStyle={styles.modalBody}>
+          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
             <Text variant="muted">
               Import a Bitwarden or 1Password JSON export, or a CSV export from Chrome, Edge, Brave,
               Bitwarden, 1Password, or Dashlane. A JSON array of Spine login objects also works.
@@ -467,24 +481,28 @@ export function VaultScreen() {
               onPress={() => void handlePickImportFile()}
             />
             <Text variant="muted">Or paste the export contents below.</Text>
-            <Input
-              label="JSON or CSV Payload"
-              value={importText}
-              onChangeText={setImportText}
-              multiline
-              mono
-              placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
+            <Controller
+              control={importForm.control}
+              name="importText"
+              render={({ field }) => (
+                <Input
+                  label="JSON or CSV Payload"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  multiline
+                  mono
+                  placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
+                  error={importForm.formState.errors.importText?.message}
+                />
+              )}
             />
-            {importError ? (
-              <View style={styles.errorBanner}>
-                <RNText style={styles.errorText}>{importError}</RNText>
-              </View>
-            ) : null}
+            <ErrorBanner message={importError} onDismiss={() => setImportError(null)} />
             <Button
               label={saving ? "Importing..." : "Encrypt & Import"}
               loading={saving}
-              disabled={!importText.trim() || saving}
-              onPress={() => void handleImport()}
+              disabled={!importForm.formState.isValid || saving}
+              onPress={() => void importForm.handleSubmit(handleImportSubmit)()}
             />
           </ScrollView>
         </SafeAreaView>
@@ -493,60 +511,61 @@ export function VaultScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  sectionStack: { gap: 14 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  itemsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  countsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  copyChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    backgroundColor: BW.surfaceAlt,
-  },
-  copyChipText: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-  copiedBanner: {
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-    padding: 10,
-  },
-  copiedText: { fontSize: 12.5, color: BW.fg, fontWeight: "500" },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 14 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    sectionStack: { gap: 14 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+    iconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    itemsHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    countsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    copyChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      backgroundColor: palette.surfaceAlt,
+    },
+    copyChipText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 10,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+    copiedBanner: {
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 10,
+      padding: 10,
+    },
+    copiedText: { fontSize: 12.5, color: palette.fg, fontWeight: "500" },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 20, gap: 14 },
+  });

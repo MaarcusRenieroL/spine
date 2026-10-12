@@ -7,9 +7,11 @@ import { NavHeader, Screen } from "../components/primitives";
 import { Button, Card, Input, Text } from "../components/ui";
 import { type ChangePasswordValues, changePasswordSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function ChangePasswordScreen() {
+  const styles = useThemedStyles(createStyles);
   const { loading, apiError, clearError, changePassword } = useAuthStore();
   const router = useRouter();
 
@@ -124,14 +126,15 @@ export function ChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  intro: { gap: 4 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    intro: { gap: 4 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+  });

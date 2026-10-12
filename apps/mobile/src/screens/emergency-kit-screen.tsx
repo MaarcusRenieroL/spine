@@ -1,29 +1,44 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import * as Print from "expo-print";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Button, Card, Input, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
 import {
   buildEmergencyKitHtml,
   buildEmergencyKitText,
   isValidRecoveryWordList,
   normalizeRecoveryWords,
 } from "../lib/emergency-kit";
+import { type EmergencyKitValues, emergencyKitSchema } from "../schemas/app-form-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
-import { BW, MONO_FONT } from "../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function EmergencyKitScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { user, serverUrl } = useAuthStore();
   const pendingRecoveryWords = useVaultKeyStore((s) => s.pendingRecoveryWords);
 
-  const [rawWords, setRawWords] = useState(pendingRecoveryWords.join(" "));
   const [busy, setBusy] = useState<"pdf" | "share" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const {
+    control,
+    watch,
+    formState: { errors },
+  } = useForm<EmergencyKitValues>({
+    resolver: zodResolver(emergencyKitSchema),
+    defaultValues: { rawWords: pendingRecoveryWords.join(" ") },
+    mode: "onChange",
+  });
+
+  const rawWords = watch("rawWords");
   const words = useMemo(() => normalizeRecoveryWords(rawWords), [rawWords]);
   const wordCount = words.length;
   const wordsValid = wordCount === 0 || isValidRecoveryWordList(words);
@@ -98,27 +113,33 @@ export function EmergencyKitScreen() {
           Paste the 24 words if you want them printed. Leave this empty to produce a kit without the
           key.
         </Text>
-        <Input
-          label="24 words, space separated"
-          value={rawWords}
-          onChangeText={setRawWords}
-          placeholder="alpha bravo charlie ..."
-          autoCapitalize="none"
-          autoCorrect={false}
-          multiline
-          mono
-          error={wordsValid ? undefined : "Enter exactly 24 lowercase words or leave it empty."}
+        <Controller
+          control={control}
+          name="rawWords"
+          render={({ field }) => (
+            <Input
+              label="24 words, space separated"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="alpha bravo charlie ..."
+              autoCapitalize="none"
+              autoCorrect={false}
+              multiline
+              mono
+              error={
+                errors.rawWords?.message ??
+                (wordsValid ? undefined : "Enter exactly 24 lowercase words or leave it empty.")
+              }
+            />
+          )}
         />
         <Text variant="muted">
           {wordCount} word{wordCount === 1 ? "" : "s"}
         </Text>
       </Card>
 
-      {error ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorText}>{error}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <Button
         label={busy === "share" ? "Preparing..." : "Create & Share PDF"}
@@ -142,24 +163,25 @@ export function EmergencyKitScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  metaRow: { gap: 2 },
-  mono: { color: BW.fg, fontSize: 13, fontFamily: MONO_FONT },
-  preview: {
-    color: BW.fg,
-    fontSize: 11.5,
-    lineHeight: 16,
-    fontFamily: MONO_FONT,
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 8,
-    padding: 10,
-  },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    metaRow: { gap: 2 },
+    mono: { color: palette.fg, fontSize: 13, fontFamily: MONO_FONT },
+    preview: {
+      color: palette.fg,
+      fontSize: 11.5,
+      lineHeight: 16,
+      fontFamily: MONO_FONT,
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 8,
+      padding: 10,
+    },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+  });

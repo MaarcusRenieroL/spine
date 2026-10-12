@@ -2,16 +2,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { getTaskPayload } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import { ListGroup, NavHeader, Screen, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
 import { TaskRow } from "../../components/tasks/task-row";
-import { Button, Card, Text } from "../../components/ui";
+import { Button, Card, ErrorBanner, LoadingState, Text } from "../../components/ui";
 import { useTasksStore } from "../../state/tasks-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type ProjectViewMode = "list" | "board";
 
@@ -23,15 +24,21 @@ const KANBAN_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string; next?: 
 ];
 
 export function ProjectDetailScreen({ projectId }: { projectId: string }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
     allTasks,
     projects,
+    loading,
+    error,
+    loadTasks,
     createTask,
     toggleTask,
     setTaskStatus,
     updateProject,
     deleteProject,
+    clearError,
   } = useTasksStore();
 
   const [viewMode, setViewMode] = useState<ProjectViewMode>("list");
@@ -42,6 +49,12 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
     () => projects.find((p) => p.record.id === projectId) ?? null,
     [projects, projectId],
   );
+
+  useEffect(() => {
+    if (!projectStats && !loading) {
+      void loadTasks();
+    }
+  }, [projectStats, loading, loadTasks]);
 
   const projectTasks = useMemo(
     () =>
@@ -55,9 +68,13 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
   if (!projectStats) {
     return (
       <Screen header={<NavHeader title="Project" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Project not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading project..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Project not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }
@@ -72,13 +89,14 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           onBack={() => router.back()}
           right={
             <Pressable onPress={() => setTaskModalOpen(true)} hitSlop={8} style={styles.addBtn}>
-              <Ionicons name="add" size={20} color={BW.invertedFg} />
+              <Ionicons name="add" size={20} color={palette.invertedFg} />
             </Pressable>
           }
         />
       }
     >
       <View style={styles.stack}>
+        <ErrorBanner message={error} onDismiss={clearError} />
         <View style={styles.heroCard}>
           <View style={{ flex: 1, gap: 4 }}>
             <RNText style={styles.heroKicker}>{payload.status}</RNText>
@@ -221,53 +239,59 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  addBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stack: { gap: 14, paddingBottom: 24 },
-  heroCard: {
-    backgroundColor: BW.invertedBg,
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  heroKicker: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.68)",
-    letterSpacing: 0.6,
-  },
-  heroTitle: { color: BW.invertedFg, fontSize: 18, fontWeight: "700" },
-  heroSub: { color: "rgba(255,255,255,0.72)", fontSize: 12 },
-  boardScroll: { gap: 12, paddingRight: 8 },
-  kanbanCol: { width: 220, gap: 8 },
-  kanbanColHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
-  kanbanColTitle: { fontSize: 13, fontWeight: "700", color: BW.fg },
-  kanbanColCount: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: "700", color: BW.fgMuted },
-  kanbanCard: { gap: 8, padding: 12 },
-  kanbanTitle: { fontSize: 14, fontWeight: "600", color: BW.fg },
-  kanbanFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  kanbanMeta: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "700", color: BW.fgMuted },
-  moveBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: BW.surfaceAlt,
-  },
-  moveBtnText: { fontSize: 11, fontWeight: "700", color: BW.fg },
-  manageRow: { flexDirection: "row", gap: 10 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    addBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 9,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stack: { gap: 14, paddingBottom: 24 },
+    heroCard: {
+      backgroundColor: palette.invertedBg,
+      borderRadius: 16,
+      padding: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    heroKicker: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      color: palette.invertedFgMuted,
+      letterSpacing: 0.6,
+    },
+    heroTitle: { color: palette.invertedFg, fontSize: 18, fontWeight: "700" },
+    heroSub: { color: palette.invertedFgMuted, fontSize: 12 },
+    boardScroll: { gap: 12, paddingRight: 8 },
+    kanbanCol: { width: 220, gap: 8 },
+    kanbanColHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 4,
+    },
+    kanbanColTitle: { fontSize: 13, fontWeight: "700", color: palette.fg },
+    kanbanColCount: {
+      fontFamily: MONO_FONT,
+      fontSize: 12,
+      fontWeight: "700",
+      color: palette.fgMuted,
+    },
+    kanbanCard: { gap: 8, padding: 12 },
+    kanbanTitle: { fontSize: 14, fontWeight: "600", color: palette.fg },
+    kanbanFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    kanbanMeta: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "700", color: palette.fgMuted },
+    moveBtn: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+      backgroundColor: palette.surfaceAlt,
+    },
+    moveBtnText: { fontSize: 11, fontWeight: "700", color: palette.fg },
+    manageRow: { flexDirection: "row", gap: 10 },
+  });

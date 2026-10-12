@@ -6,9 +6,11 @@ import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type CreateAccountValues, createAccountSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function OwnerSetupScreen() {
+  const styles = useThemedStyles(createStyles);
   const { loading, apiError, createAccount } = useAuthStore();
   const router = useRouter();
 
@@ -138,15 +140,16 @@ export function OwnerSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  intro: { gap: 4, marginBottom: 4 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    intro: { gap: 4, marginBottom: 4 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+  });

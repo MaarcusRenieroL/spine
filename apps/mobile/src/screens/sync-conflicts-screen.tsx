@@ -5,7 +5,8 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
 import { Badge, Button, Card, Text } from "../components/ui";
 import { useSyncStore } from "../state/sync-store";
-import { BW, MONO_FONT } from "../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 function formatTimestamp(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {
@@ -32,6 +33,7 @@ function isEncryptedEntity(entityType: string): boolean {
 }
 
 export function SyncConflictsScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { conflicts, conflictsLoading, lastError, loadConflicts, resolveConflict } = useSyncStore();
 
@@ -149,30 +151,31 @@ export function SyncConflictsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  entityId: { color: BW.fgMuted, fontSize: 11.5, fontFamily: MONO_FONT },
-  snapshotBlock: { gap: 4 },
-  snapshotText: {
-    color: BW.fg,
-    fontSize: 11.5,
-    lineHeight: 16,
-    fontFamily: MONO_FONT,
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 8,
-    padding: 8,
-  },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    entityId: { color: palette.fgMuted, fontSize: 11.5, fontFamily: MONO_FONT },
+    snapshotBlock: { gap: 4 },
+    snapshotText: {
+      color: palette.fg,
+      fontSize: 11.5,
+      lineHeight: 16,
+      fontFamily: MONO_FONT,
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 8,
+      padding: 8,
+    },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+  });

@@ -4,9 +4,11 @@ import { SpringScale } from "../components/motion";
 import { Button, Card, NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import { useAuthStore } from "../state/auth-store";
-import { BW, MONO_FONT } from "../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function RecoveryKeyScreen() {
+  const styles = useThemedStyles(createStyles);
   const { recoveryWords, backupCodes, finishRecoveryKeyAck } = useAuthStore();
   const [copied, setCopied] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -80,60 +82,61 @@ export function RecoveryKeyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  intro: { gap: 4 },
-  heading: { color: BW.fg, fontSize: 24, fontWeight: "700", letterSpacing: -0.5 },
-  sub: { color: BW.fgMuted, fontSize: 14, lineHeight: 20 },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  codeCell: {
-    width: "48.5%",
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: BW.surfaceAlt,
-    alignItems: "center",
-  },
-  codeText: { color: BW.fg, fontSize: 13.5, fontFamily: MONO_FONT, fontWeight: "600" },
-  wordCell: {
-    width: "48.5%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: BW.surfaceAlt,
-  },
-  wordNum: { color: BW.fgSubtle, fontSize: 11.5, fontFamily: MONO_FONT, width: 20 },
-  wordText: { color: BW.fg, fontSize: 14, fontFamily: MONO_FONT, fontWeight: "600" },
-  checkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: BW.borderStrong,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  checkMark: { color: BW.invertedFg, fontSize: 13, fontWeight: "800" },
-  checkLabel: { flex: 1, color: BW.fg, fontSize: 13.5, lineHeight: 19, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    intro: { gap: 4 },
+    heading: { color: palette.fg, fontSize: 24, fontWeight: "700", letterSpacing: -0.5 },
+    sub: { color: palette.fgMuted, fontSize: 14, lineHeight: 20 },
+    grid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    codeCell: {
+      width: "48.5%",
+      paddingVertical: 9,
+      borderRadius: 10,
+      backgroundColor: palette.surfaceAlt,
+      alignItems: "center",
+    },
+    codeText: { color: palette.fg, fontSize: 13.5, fontFamily: MONO_FONT, fontWeight: "600" },
+    wordCell: {
+      width: "48.5%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      backgroundColor: palette.surfaceAlt,
+    },
+    wordNum: { color: palette.fgSubtle, fontSize: 11.5, fontFamily: MONO_FONT, width: 20 },
+    wordText: { color: palette.fg, fontSize: 14, fontFamily: MONO_FONT, fontWeight: "600" },
+    checkRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: palette.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    checkboxChecked: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    checkMark: { color: palette.invertedFg, fontSize: 13, fontWeight: "800" },
+    checkLabel: { flex: 1, color: palette.fg, fontSize: 13.5, lineHeight: 19, fontWeight: "500" },
+  });

@@ -4,7 +4,8 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, {
@@ -16,6 +17,7 @@ function formatDate(ms: number): string {
 }
 
 export function SessionsScreen() {
+  const styles = useThemedStyles(createStyles);
   const {
     sessions,
     loading,
@@ -133,21 +135,22 @@ export function SessionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  intro: { gap: 4 },
-  rowHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  rowInfo: { flex: 1, gap: 2 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    intro: { gap: 4 },
+    rowHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    rowInfo: { flex: 1, gap: 2 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+  });

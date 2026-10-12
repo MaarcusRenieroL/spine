@@ -1,28 +1,41 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { getProjectPayload, parseTaskQuickAdd, toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import {
-  ListGroup,
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-} from "../../components/primitives";
+import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { ListGroup, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
 import { TaskRow } from "../../components/tasks/task-row";
-import { Badge, Button, Card, Input, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  HeroBanner,
+  Input,
+  LoadingState,
+  SyncStatusPill,
+  Text,
+} from "../../components/ui";
+import { type QuickAddTaskValues, quickAddTaskSchema } from "../../schemas/app-form-schemas";
 import { useTasksStore } from "../../state/tasks-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type TasksTab = "today" | "upcoming" | "projects";
 type UpcomingFilter = "ALL" | "INBOX" | "BLOCKED" | "BLOCKING";
 
 export function TasksScreen() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
+    loading,
+    saving,
     error,
     views,
     projects,
@@ -34,13 +47,27 @@ export function TasksScreen() {
     rolloverOverdue,
     createProject,
     instantiateTemplate,
+    clearError,
   } = useTasksStore();
 
   const [tab, setTab] = useState<TasksTab>("today");
   const [filter, setFilter] = useState<UpcomingFilter>("ALL");
-  const [quickText, setQuickText] = useState("");
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+
+  const {
+    control,
+    handleSubmit,
+    watch,
+    reset,
+    formState: { errors },
+  } = useForm<QuickAddTaskValues>({
+    resolver: zodResolver(quickAddTaskSchema),
+    defaultValues: { quickText: "" },
+    mode: "onSubmit",
+  });
+
+  const quickText = watch("quickText");
 
   useEffect(() => {
     void loadTasks();
@@ -59,63 +86,70 @@ export function TasksScreen() {
     return views.upcoming;
   }, [filter, views]);
 
-  async function handleQuickAdd() {
-    const trimmed = quickText.trim();
-    if (!trimmed) return;
-    const created = await quickAddTask(trimmed);
-    if (created) setQuickText("");
+  async function onQuickAddSubmit(values: QuickAddTaskValues) {
+    const created = await quickAddTask(values.quickText.trim());
+    if (created) reset({ quickText: "" });
   }
 
   return (
     <Screen
-      contentStyle={{ paddingBottom: 108 }}
-      header={
-        <NavHeader
-          title="Tasks & Projects"
-          right={
-            <Pressable
-              onPress={() =>
-                tab === "projects" ? setProjectModalOpen(true) : setTaskModalOpen(true)
-              }
-              hitSlop={8}
-              style={styles.addBtn}
-            >
-              <Ionicons name="add" size={20} color={BW.invertedFg} />
-            </Pressable>
-          }
-        />
-      }
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={loading}
+      onRefresh={loadTasks}
     >
-      <SegmentedControl
-        value={tab}
-        onChange={(v) => setTab(v as TasksTab)}
-        options={[
-          { value: "today", label: "Today" },
-          { value: "upcoming", label: "Upcoming" },
-          { value: "projects", label: "Projects" },
-        ]}
-      />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <SegmentedControl
+            value={tab}
+            onChange={(v) => setTab(v as TasksTab)}
+            options={[
+              { value: "today", label: "Today" },
+              { value: "upcoming", label: "Upcoming" },
+              { value: "projects", label: "Projects" },
+            ]}
+          />
+        </View>
+        <Button
+          label={tab === "projects" ? "+ Project" : "+ Task"}
+          size="sm"
+          onPress={() => (tab === "projects" ? setProjectModalOpen(true) : setTaskModalOpen(true))}
+        />
+      </View>
 
-      {error ? (
-        <Card style={styles.errorCard}>
-          <RNText style={{ color: BW.danger, fontSize: 13, fontWeight: "600" }}>{error}</RNText>
-        </Card>
+      <ErrorBanner message={error} onRetry={() => void loadTasks()} onDismiss={clearError} />
+
+      {loading && views.allOpen.length === 0 && projects.length === 0 ? (
+        <LoadingState label="Loading tasks..." />
       ) : null}
 
       {tab !== "projects" ? (
         <Card style={styles.quickCard}>
           <View style={styles.quickRow}>
             <View style={{ flex: 1 }}>
-              <Input
-                value={quickText}
-                onChangeText={setQuickText}
-                placeholder="Quick add: Review PR tomorrow 5pm p1 #dev @Spine"
-                autoCapitalize="none"
-                onSubmitEditing={() => void handleQuickAdd()}
-                returnKeyType="done"
+              <Controller
+                control={control}
+                name="quickText"
+                render={({ field }) => (
+                  <Input
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="Quick add: Review PR tomorrow 5pm p1 #dev @Spine"
+                    autoCapitalize="none"
+                    error={errors.quickText?.message}
+                    onSubmitEditing={() => void handleSubmit(onQuickAddSubmit)()}
+                    returnKeyType="done"
+                  />
+                )}
               />
             </View>
-            <Button label="Add" size="sm" onPress={() => void handleQuickAdd()} />
+            <Button
+              label={saving ? "..." : "Add"}
+              size="sm"
+              loading={saving}
+              disabled={saving}
+              onPress={() => void handleSubmit(onQuickAddSubmit)()}
+            />
           </View>
           {parsedPreview ? (
             <View style={styles.previewChips}>
@@ -139,6 +173,15 @@ export function TasksScreen() {
 
       {tab === "today" ? (
         <View style={styles.stack}>
+          <HeroBanner
+            kicker="Tasks Overview"
+            title={`${views.today.length + views.overdue.length} Open Today`}
+            metrics={[
+              { label: "Due Today", value: `${views.today.length}` },
+              { label: "Overdue", value: `${views.overdue.length}` },
+              { label: "Inbox", value: `${views.inbox.length}` },
+            ]}
+          />
           {views.overdue.length > 0 ? (
             <Card style={styles.overdueBanner}>
               <View style={styles.overdueRow}>
@@ -281,7 +324,7 @@ export function TasksScreen() {
                       </Text>
                     </View>
                     <RNText style={styles.pctText}>{p.progressPct}%</RNText>
-                    <Ionicons name="chevron-forward" size={16} color={BW.fgMuted} />
+                    <Ionicons name="chevron-forward" size={16} color={palette.fgMuted} />
                   </View>
                   <View style={styles.progressTrack}>
                     <View style={[styles.progressFill, { width: `${p.progressPct}%` }]} />
@@ -346,45 +389,51 @@ export function TasksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  addBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stack: { gap: 14, paddingBottom: 24 },
-  groupBlock: { gap: 8 },
-  errorCard: { borderColor: BW.danger, backgroundColor: BW.dangerSurface },
-  quickCard: { gap: 8 },
-  quickRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  previewChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  overdueBanner: { borderColor: BW.danger, backgroundColor: BW.dangerSurface },
-  overdueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  overdueTitle: { fontSize: 15, fontWeight: "700", color: BW.danger },
-  filterPillsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  filterPillActive: { backgroundColor: BW.invertedBg, borderColor: BW.invertedBg },
-  filterPillText: { fontSize: 12, fontWeight: "600", color: BW.fgMuted },
-  filterPillTextActive: { color: BW.invertedFg },
-  projectCard: { gap: 10 },
-  projectHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
-  pctText: { fontFamily: MONO_FONT, fontSize: 14, fontWeight: "800", color: BW.fg },
-  progressTrack: { height: 5, borderRadius: 3, backgroundColor: BW.surfaceAlt, overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: BW.fg, borderRadius: 3 },
-  templateCard: { gap: 8 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    addBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 9,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stack: { gap: 14, paddingBottom: 24 },
+    groupBlock: { gap: 8 },
+    errorCard: { borderColor: palette.danger, backgroundColor: palette.dangerSurface },
+    quickCard: { gap: 8 },
+    quickRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    previewChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    overdueBanner: { borderColor: palette.danger, backgroundColor: palette.dangerSurface },
+    overdueRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    overdueTitle: { fontSize: 15, fontWeight: "700", color: palette.danger },
+    filterPillsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    filterPill: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    filterPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    filterPillText: { fontSize: 12, fontWeight: "600", color: palette.fgMuted },
+    filterPillTextActive: { color: palette.invertedFg },
+    projectCard: { gap: 10 },
+    projectHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+    pctText: { fontFamily: MONO_FONT, fontSize: 14, fontWeight: "800", color: palette.fg },
+    progressTrack: {
+      height: 5,
+      borderRadius: 3,
+      backgroundColor: palette.surfaceAlt,
+      overflow: "hidden",
+    },
+    progressFill: { height: "100%", backgroundColor: palette.fg, borderRadius: 3 },
+    templateCard: { gap: 8 },
+  });

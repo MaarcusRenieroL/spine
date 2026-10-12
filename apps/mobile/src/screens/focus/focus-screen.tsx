@@ -1,21 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { SAFETY_WHITELIST_APPS, getBlockerRulePayload, getFocusSessionPayload } from "@spine/core";
 import type { FocusMode } from "@spine/types";
-import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text as RNText, StyleSheet, Switch, View } from "react-native";
+import { Controller, useForm } from "react-hook-form";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import {
   ListGroup,
   ListRow,
-  NavHeader,
   Screen,
   SectionLabel,
   SegmentedControl,
+  SwitchRow,
 } from "../../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../../components/ui";
+import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../../components/ui";
+import {
+  type BlockerKeywordValues,
+  type FocusSessionStartValues,
+  blockerKeywordSchema,
+  focusSessionStartSchema,
+} from "../../schemas/app-form-schemas";
 import { useFocusStore } from "../../state/focus-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type FocusTab = "timer" | "blocker" | "history";
 
@@ -34,9 +43,12 @@ function formatMmSs(totalSec: number): string {
 }
 
 export function FocusScreen() {
-  const router = useRouter();
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const {
     error,
+    loading,
+    saving,
     activeSession,
     elapsedSec,
     sessions,
@@ -56,13 +68,35 @@ export function FocusScreen() {
     enableAntiTamper,
     addKeyword,
     removeKeyword,
+    clearError,
   } = useFocusStore();
 
   const [tab, setTab] = useState<FocusTab>("timer");
   const [presetId, setPresetId] = useState("pomo25");
-  const [sessionLabel, setSessionLabel] = useState("Deep Work");
-  const [strictLock, setStrictLock] = useState(true);
-  const [newKeyword, setNewKeyword] = useState("");
+
+  const {
+    control: sessionControl,
+    handleSubmit: handleStartSubmit,
+    watch: watchSession,
+    formState: { errors: sessionErrors },
+  } = useForm<FocusSessionStartValues>({
+    resolver: zodResolver(focusSessionStartSchema),
+    defaultValues: { sessionLabel: "Deep Work", strictLock: true },
+    mode: "onTouched",
+  });
+
+  const {
+    control: keywordControl,
+    handleSubmit: handleKeywordSubmit,
+    reset: resetKeywordForm,
+    formState: { errors: keywordErrors },
+  } = useForm<BlockerKeywordValues>({
+    resolver: zodResolver(blockerKeywordSchema),
+    defaultValues: { keyword: "" },
+    mode: "onSubmit",
+  });
+
+  const sessionLabel = watchSession("sessionLabel");
 
   useEffect(() => {
     void loadFocus();
@@ -102,7 +136,11 @@ export function FocusScreen() {
       : 0;
 
   return (
-    <Screen contentStyle={{ paddingBottom: 108 }} header={<NavHeader title="Focus & Wellbeing" />}>
+    <Screen
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={loading}
+      onRefresh={loadFocus}
+    >
       <SegmentedControl
         value={tab}
         onChange={(v) => setTab(v as FocusTab)}
@@ -113,10 +151,10 @@ export function FocusScreen() {
         ]}
       />
 
-      {error ? (
-        <Card style={styles.errorCard}>
-          <RNText style={{ color: BW.danger, fontSize: 13, fontWeight: "600" }}>{error}</RNText>
-        </Card>
+      <ErrorBanner message={error} onRetry={() => void loadFocus()} onDismiss={clearError} />
+
+      {loading && !activeSession && sessions.length === 0 ? (
+        <LoadingState label="Loading focus session..." />
       ) : null}
 
       {tab === "timer" ? (
@@ -165,16 +203,21 @@ export function FocusScreen() {
             ) : (
               <Pressable
                 onPress={() =>
-                  void startSession({
-                    mode: selectedPreset.mode,
-                    label: sessionLabel.trim() || selectedPreset.label,
-                    planned_duration_sec: selectedPreset.sec,
-                    strict_lock: strictLock,
-                  })
+                  void handleStartSubmit((values) =>
+                    startSession({
+                      mode: selectedPreset.mode,
+                      label: values.sessionLabel.trim() || selectedPreset.label,
+                      planned_duration_sec: selectedPreset.sec,
+                      strict_lock: values.strictLock,
+                    }),
+                  )()
                 }
+                disabled={saving}
                 style={styles.heroBtnPrimary}
               >
-                <RNText style={styles.heroBtnPrimaryText}>Start Focus Session</RNText>
+                <RNText style={styles.heroBtnPrimaryText}>
+                  {saving ? "Starting..." : "Start Focus Session"}
+                </RNText>
               </Pressable>
             )}
           </View>
@@ -198,20 +241,33 @@ export function FocusScreen() {
                 })}
               </View>
 
-              <Input
-                label="Session Focus"
-                value={sessionLabel}
-                onChangeText={setSessionLabel}
-                placeholder="What are you working on?"
+              <Controller
+                control={sessionControl}
+                name="sessionLabel"
+                render={({ field }) => (
+                  <Input
+                    label="Session Focus"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="What are you working on?"
+                    error={sessionErrors.sessionLabel?.message}
+                  />
+                )}
               />
 
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <RNText style={styles.rowTitle}>Strict Focus Lock</RNText>
-                  <Text variant="muted">Freeze Weekly Grace Allowance during session</Text>
-                </View>
-                <Switch value={strictLock} onValueChange={setStrictLock} />
-              </View>
+              <Controller
+                control={sessionControl}
+                name="strictLock"
+                render={({ field }) => (
+                  <SwitchRow
+                    label="Strict Focus Lock"
+                    description="Freeze Weekly Grace Allowance during session"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  />
+                )}
+              />
             </Card>
           ) : null}
 
@@ -237,7 +293,7 @@ export function FocusScreen() {
           {/* Safety Whitelist */}
           <Card style={styles.whitelistCard}>
             <View style={styles.cardHeader}>
-              <Ionicons name="shield-checkmark-outline" size={18} color={BW.fg} />
+              <Ionicons name="shield-checkmark-outline" size={18} color={palette.fg} />
               <RNText style={styles.rowTitle}>Untouchable Safety Whitelist</RNText>
             </View>
             <Text variant="muted">{SAFETY_WHITELIST_APPS.join(" · ")}</Text>
@@ -246,18 +302,12 @@ export function FocusScreen() {
           {/* Allowlist & Weekly Grace Allowance */}
           {blocker?.allowlistRule && allowRule ? (
             <Card style={styles.blockerCard}>
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <RNText style={styles.rowTitle}>{allowRule.name}</RNText>
-                  <Text variant="muted">
-                    {blocker.remainingGraceMins}m of {blocker.weeklyGraceMins}m grace remaining
-                  </Text>
-                </View>
-                <Switch
-                  value={allowRule.is_enabled}
-                  onValueChange={(v) => void toggleRule(blocker.allowlistRule!.id, v)}
-                />
-              </View>
+              <SwitchRow
+                label={allowRule.name}
+                description={`${blocker.remainingGraceMins}m of ${blocker.weeklyGraceMins}m grace remaining`}
+                value={allowRule.is_enabled}
+                onValueChange={(v) => void toggleRule(blocker.allowlistRule!.id, v)}
+              />
 
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFill, { width: `${gracePct}%` }]} />
@@ -280,7 +330,20 @@ export function FocusScreen() {
                   label="Reset Bank"
                   variant="outline"
                   size="sm"
-                  onPress={() => void resetGrace()}
+                  onPress={() => {
+                    Alert.alert(
+                      "Reset Weekly Grace?",
+                      "Resetting your weekly grace bank bypasses your self-imposed limit. Continue?",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Reset",
+                          style: "destructive",
+                          onPress: () => void resetGrace(),
+                        },
+                      ],
+                    );
+                  }}
                 />
               </View>
             </Card>
@@ -289,18 +352,12 @@ export function FocusScreen() {
           {/* Reels & Shorts Counter / Blocker */}
           {blocker?.reelsRule && reelsRule ? (
             <Card style={styles.blockerCard}>
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <RNText style={styles.rowTitle}>{reelsRule.name}</RNText>
-                  <Text variant="muted">
-                    {blocker.reelsBlockedToday} Reels/Shorts feeds blocked today
-                  </Text>
-                </View>
-                <Switch
-                  value={reelsRule.is_enabled}
-                  onValueChange={(v) => void toggleRule(blocker.reelsRule!.id, v)}
-                />
-              </View>
+              <SwitchRow
+                label={reelsRule.name}
+                description={`${blocker.reelsBlockedToday} Reels/Shorts feeds blocked today`}
+                value={reelsRule.is_enabled}
+                onValueChange={(v) => void toggleRule(blocker.reelsRule!.id, v)}
+              />
               <Button
                 label="+1 Simulate Blocked Feed"
                 variant="outline"
@@ -313,20 +370,16 @@ export function FocusScreen() {
           {/* NSFW DNS & Keyword Blocker + Anti-Tamper */}
           {blocker?.nsfwRule && nsfwRule ? (
             <Card style={styles.blockerCard}>
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <RNText style={styles.rowTitle}>{nsfwRule.name}</RNText>
-                  <Text variant="muted">
-                    {blocker.isAntiTamperActive
-                      ? "Anti-Tamper Lock active (24h cooldown)"
-                      : "DNS & real-time keyword/input filter"}
-                  </Text>
-                </View>
-                <Switch
-                  value={nsfwRule.is_enabled}
-                  onValueChange={(v) => void toggleRule(blocker.nsfwRule!.id, v)}
-                />
-              </View>
+              <SwitchRow
+                label={nsfwRule.name}
+                description={
+                  blocker.isAntiTamperActive
+                    ? "Anti-Tamper Lock active (24h cooldown)"
+                    : "DNS & real-time keyword/input filter"
+                }
+                value={nsfwRule.is_enabled}
+                onValueChange={(v) => void toggleRule(blocker.nsfwRule!.id, v)}
+              />
 
               <View style={styles.chipWrap}>
                 {nsfwRule.nsfw_keywords.map((kw) => (
@@ -338,20 +391,38 @@ export function FocusScreen() {
 
               <View style={styles.kwInputRow}>
                 <View style={{ flex: 1 }}>
-                  <Input
-                    value={newKeyword}
-                    onChangeText={setNewKeyword}
-                    placeholder="Add blocked keyword..."
-                    autoCapitalize="none"
+                  <Controller
+                    control={keywordControl}
+                    name="keyword"
+                    render={({ field }) => (
+                      <Input
+                        value={field.value}
+                        onChangeText={field.onChange}
+                        onBlur={field.onBlur}
+                        placeholder="Add blocked keyword..."
+                        autoCapitalize="none"
+                        error={keywordErrors.keyword?.message}
+                        onSubmitEditing={() =>
+                          void handleKeywordSubmit(async (values) => {
+                            await addKeyword(values.keyword.trim());
+                            resetKeywordForm({ keyword: "" });
+                          })()
+                        }
+                        returnKeyType="done"
+                      />
+                    )}
                   />
                 </View>
                 <Button
                   label="Add"
                   size="sm"
-                  onPress={() => {
-                    if (!newKeyword.trim()) return;
-                    void addKeyword(newKeyword.trim()).then(() => setNewKeyword(""));
-                  }}
+                  loading={saving}
+                  onPress={() =>
+                    void handleKeywordSubmit(async (values) => {
+                      await addKeyword(values.keyword.trim());
+                      resetKeywordForm({ keyword: "" });
+                    })()
+                  }
                 />
               </View>
 
@@ -437,92 +508,105 @@ export function FocusScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  stack: { gap: 14, paddingBottom: 24 },
-  errorCard: { borderColor: BW.danger, backgroundColor: BW.dangerSurface },
-  heroCard: {
-    backgroundColor: BW.invertedBg,
-    borderRadius: 16,
-    padding: 16,
-    gap: 14,
-  },
-  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  heroKicker: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.68)",
-    letterSpacing: 0.6,
-  },
-  heroClock: {
-    fontFamily: MONO_FONT,
-    fontSize: 36,
-    fontWeight: "800",
-    color: BW.invertedFg,
-  },
-  heroSub: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "500" },
-  heroBtns: { flexDirection: "row", gap: 8 },
-  heroBtnPrimary: {
-    flex: 1,
-    backgroundColor: BW.invertedFg,
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  heroBtnPrimaryText: { color: BW.invertedBg, fontSize: 13, fontWeight: "700" },
-  heroBtnSecondary: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-    alignItems: "center",
-  },
-  heroBtnSecondaryText: { color: BW.invertedFg, fontSize: 13, fontWeight: "600" },
-  configCard: { gap: 12 },
-  presetRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  presetPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  presetPillActive: { backgroundColor: BW.invertedBg, borderColor: BW.invertedBg },
-  presetText: { fontSize: 12, fontWeight: "600", color: BW.fgMuted },
-  presetTextActive: { color: BW.invertedFg },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  rowTitle: { fontSize: 15, fontWeight: "600", color: BW.fg },
-  summaryRow: { flexDirection: "row", gap: 10 },
-  summaryBox: { flex: 1, alignItems: "center", paddingVertical: 12, gap: 3 },
-  summaryNum: { fontFamily: MONO_FONT, fontSize: 18, fontWeight: "800", color: BW.fg },
-  summaryLbl: { fontSize: 11, color: BW.fgMuted, fontWeight: "600" },
-  whitelistCard: { gap: 6 },
-  cardHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  blockerCard: { gap: 12 },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: BW.surfaceAlt,
-    overflow: "hidden",
-  },
-  progressFill: { height: "100%", backgroundColor: BW.fg, borderRadius: 3 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  btnRow: { flexDirection: "row", gap: 8 },
-  kwChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-  },
-  kwChipText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "600", color: BW.fg },
-  kwInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stack: { gap: 14, paddingBottom: 24 },
+    errorCard: { borderColor: palette.danger, backgroundColor: palette.dangerSurface },
+    heroCard: {
+      backgroundColor: palette.invertedBg,
+      borderRadius: 16,
+      padding: 16,
+      gap: 14,
+    },
+    heroTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    heroKicker: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      color: palette.invertedFgMuted,
+      letterSpacing: 0.6,
+    },
+    heroClock: {
+      fontFamily: MONO_FONT,
+      fontSize: 36,
+      fontWeight: "800",
+      color: palette.invertedFg,
+      ...TABULAR_NUMS,
+    },
+    heroSub: { color: palette.invertedFgMuted, fontSize: 13, fontWeight: "500" },
+    heroBtns: { flexDirection: "row", gap: 8 },
+    heroBtnPrimary: {
+      flex: 1,
+      backgroundColor: palette.invertedFg,
+      borderRadius: 10,
+      paddingVertical: 11,
+      alignItems: "center",
+    },
+    heroBtnPrimaryText: { color: palette.invertedBg, fontSize: 13, fontWeight: "700" },
+    heroBtnSecondary: {
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.invertedBorder,
+      alignItems: "center",
+    },
+    heroBtnSecondaryText: { color: palette.invertedFg, fontSize: 13, fontWeight: "600" },
+    configCard: { gap: 12 },
+    presetRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    presetPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    presetPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    presetText: { fontSize: 12, fontWeight: "600", color: palette.fgMuted },
+    presetTextActive: { color: palette.invertedFg },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    rowTitle: { fontSize: 15, fontWeight: "600", color: palette.fg },
+    summaryRow: { flexDirection: "row", gap: 10 },
+    summaryBox: { flex: 1, alignItems: "center", paddingVertical: 12, gap: 3 },
+    summaryNum: {
+      fontFamily: MONO_FONT,
+      fontSize: 18,
+      fontWeight: "800",
+      color: palette.fg,
+      ...TABULAR_NUMS,
+    },
+    summaryLbl: { fontSize: 11, color: palette.fgMuted, fontWeight: "600" },
+    whitelistCard: { gap: 6 },
+    cardHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    blockerCard: { gap: 12 },
+    progressTrack: {
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: palette.surfaceAlt,
+      overflow: "hidden",
+    },
+    progressFill: { height: "100%", backgroundColor: palette.fg, borderRadius: 3 },
+    chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    btnRow: { flexDirection: "row", gap: 8 },
+    kwChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+    },
+    kwChipText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "600", color: palette.fg },
+    kwInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  });

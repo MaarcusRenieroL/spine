@@ -1,7 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateHabitInput, HeatmapCell } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { HabitFormModal } from "../../components/habits/habit-form-modal";
 import { HabitHeatmap } from "../../components/habits/habit-heatmap";
@@ -14,9 +16,18 @@ import {
   SectionLabel,
   SegmentedControl,
 } from "../../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../../components/ui";
+import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../../components/ui";
+import {
+  type HabitCheckinNoteValues,
+  type HabitRelapseValues,
+  type HabitSkipValues,
+  habitCheckinNoteSchema,
+  habitRelapseSchema,
+  habitSkipSchema,
+} from "../../schemas/app-form-schemas";
 import { type RecentCheckinEntry, useHabitsStore } from "../../state/habits-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type HeatmapRange = "1M" | "3M" | "6M" | "1Y";
 
@@ -28,11 +39,16 @@ const RANGE_CONFIG: Record<HeatmapRange, { days: number; cellSize: number; gap: 
 };
 
 export function HabitDetailScreen({ habitId }: { habitId: string }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
     allHabits,
     archivedHabits,
     selectedDate,
+    loading,
+    saving,
+    error,
     loadHabits,
     toggleHabit,
     incrementHabit,
@@ -46,6 +62,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
     deleteHabit,
     getHabitHeatmap,
     getRecentCheckins,
+    clearError,
   } = useHabitsStore();
 
   const now = new Date();
@@ -54,14 +71,27 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   const [calMonth, setCalMonth] = useState(now.getMonth());
   const [heatmap, setHeatmap] = useState<HeatmapCell[]>([]);
   const [recentCheckins, setRecentCheckins] = useState<RecentCheckinEntry[]>([]);
+  const [showAllCheckins, setShowAllCheckins] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const [checkinNote, setCheckinNote] = useState("");
   const [skipOpen, setSkipOpen] = useState(false);
-  const [skipNote, setSkipNote] = useState("");
   const [relapseOpen, setRelapseOpen] = useState(false);
-  const [triggerTag, setTriggerTag] = useState("");
-  const [relapseNote, setRelapseNote] = useState("");
+
+  const noteForm = useForm<HabitCheckinNoteValues>({
+    resolver: zodResolver(habitCheckinNoteSchema),
+    defaultValues: { note: "" },
+    mode: "onTouched",
+  });
+  const skipForm = useForm<HabitSkipValues>({
+    resolver: zodResolver(habitSkipSchema),
+    defaultValues: { skipNote: "" },
+    mode: "onTouched",
+  });
+  const relapseForm = useForm<HabitRelapseValues>({
+    resolver: zodResolver(habitRelapseSchema),
+    defaultValues: { triggerTag: "", relapseNote: "" },
+    mode: "onTouched",
+  });
 
   useEffect(() => {
     if (allHabits.length === 0 && archivedHabits.length === 0) {
@@ -95,9 +125,13 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   if (!habit) {
     return (
       <Screen header={<NavHeader title="Habit" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Habit not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading habit..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Habit not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }
@@ -115,24 +149,24 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
     await refreshDetails();
   }
 
-  async function handleSubmitNote() {
-    await saveCheckinNote(habitId, checkinNote.trim() || null);
+  async function handleSubmitNote(values: HabitCheckinNoteValues) {
+    await saveCheckinNote(habitId, values.note.trim() || null);
     setNoteOpen(false);
+    noteForm.reset({ note: "" });
     await refreshDetails();
   }
 
-  async function handleSubmitSkip() {
-    await skipHabit(habitId, skipNote.trim() || null);
+  async function handleSubmitSkip(values: HabitSkipValues) {
+    await skipHabit(habitId, values.skipNote.trim() || null);
     setSkipOpen(false);
-    setSkipNote("");
+    skipForm.reset({ skipNote: "" });
     await refreshDetails();
   }
 
-  async function handleSubmitRelapse() {
-    await logRelapse(habitId, triggerTag.trim() || null, relapseNote.trim() || null);
+  async function handleSubmitRelapse(values: HabitRelapseValues) {
+    await logRelapse(habitId, values.triggerTag.trim() || null, values.relapseNote.trim() || null);
     setRelapseOpen(false);
-    setTriggerTag("");
-    setRelapseNote("");
+    relapseForm.reset({ triggerTag: "", relapseNote: "" });
     await refreshDetails();
   }
 
@@ -151,6 +185,27 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
       }
     >
       <View style={styles.stack}>
+        {/* Quick Manage Bar */}
+        <View style={styles.manageRow}>
+          <Button label="Edit" variant="outline" size="sm" onPress={() => setFormOpen(true)} />
+          <Button
+            label={payload.is_archived ? "Unarchive" : "Archive"}
+            variant="outline"
+            size="sm"
+            onPress={() => {
+              void archiveHabit(habitId, !payload.is_archived).then(() => router.back());
+            }}
+          />
+          <Button
+            label="Delete"
+            variant="outline"
+            size="sm"
+            onPress={() => {
+              void deleteHabit(habitId).then(() => router.back());
+            }}
+          />
+        </View>
+
         {/* Inverted Hero Streak Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
@@ -193,7 +248,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
             </View>
             {payload.blocking_alert_enabled && payload.cutoff_time_hhmm ? (
               <View style={styles.heroBadge}>
-                <Ionicons name="alarm-outline" size={11} color={BW.invertedFg} />
+                <Ionicons name="alarm-outline" size={11} color={palette.invertedFg} />
                 <RNText style={styles.heroBadgeText}>{payload.cutoff_time_hhmm}</RNText>
               </View>
             ) : null}
@@ -240,7 +295,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
                 size="sm"
                 variant="outline"
                 onPress={() => {
-                  setCheckinNote(stats.todayCheckin?.payload.note ?? "");
+                  noteForm.setValue("note", stats.todayCheckin?.payload.note ?? "");
                   setNoteOpen((v) => !v);
                   setSkipOpen(false);
                   setRelapseOpen(false);
@@ -272,45 +327,87 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
 
           {noteOpen ? (
             <View style={styles.expandForm}>
-              <Input
-                label={`Reflection Note (${selectedDate})`}
-                value={checkinNote}
-                onChangeText={setCheckinNote}
-                placeholder="How did it go?"
+              <ErrorBanner message={error} onDismiss={clearError} />
+              <Controller
+                control={noteForm.control}
+                name="note"
+                render={({ field }) => (
+                  <Input
+                    label={`Reflection Note (${selectedDate})`}
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="How did it go?"
+                    error={noteForm.formState.errors.note?.message}
+                  />
+                )}
               />
-              <Button label="Save Note" onPress={() => void handleSubmitNote()} />
+              <Button
+                label={saving ? "Saving..." : "Save Note"}
+                loading={saving}
+                onPress={() => void noteForm.handleSubmit(handleSubmitNote)()}
+              />
             </View>
           ) : null}
 
           {skipOpen ? (
             <View style={styles.expandForm}>
-              <Input
-                label="Grace Day Note (optional)"
-                value={skipNote}
-                onChangeText={setSkipNote}
-                placeholder="e.g. Traveling, Rest day"
+              <Controller
+                control={skipForm.control}
+                name="skipNote"
+                render={({ field }) => (
+                  <Input
+                    label="Grace Day Note (optional)"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="e.g. Traveling, Rest day"
+                    error={skipForm.formState.errors.skipNote?.message}
+                  />
+                )}
               />
-              <Button label="Confirm Skip Day" onPress={() => void handleSubmitSkip()} />
+              <Button
+                label={saving ? "Saving..." : "Confirm Skip Day"}
+                loading={saving}
+                onPress={() => void skipForm.handleSubmit(handleSubmitSkip)()}
+              />
             </View>
           ) : null}
 
           {relapseOpen ? (
             <View style={styles.expandForm}>
-              <Input
-                label="Trigger"
-                value={triggerTag}
-                onChangeText={setTriggerTag}
-                placeholder="e.g. Late night boredom, Stress"
+              <Controller
+                control={relapseForm.control}
+                name="triggerTag"
+                render={({ field }) => (
+                  <Input
+                    label="Trigger"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="e.g. Late night boredom, Stress"
+                    error={relapseForm.formState.errors.triggerTag?.message}
+                  />
+                )}
               />
-              <Input
-                label="Reflection Note"
-                value={relapseNote}
-                onChangeText={setRelapseNote}
-                placeholder="What led up to it?"
+              <Controller
+                control={relapseForm.control}
+                name="relapseNote"
+                render={({ field }) => (
+                  <Input
+                    label="Reflection Note"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="What led up to it?"
+                    error={relapseForm.formState.errors.relapseNote?.message}
+                  />
+                )}
               />
               <Button
-                label="Save Relapse & Reset Streak"
-                onPress={() => void handleSubmitRelapse()}
+                label={saving ? "Saving..." : "Save Relapse & Reset Streak"}
+                loading={saving}
+                onPress={() => void relapseForm.handleSubmit(handleSubmitRelapse)()}
               />
             </View>
           ) : null}
@@ -387,72 +484,70 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
             <Text variant="muted">No check-ins recorded yet.</Text>
           </Card>
         ) : (
-          <ListGroup>
-            {recentCheckins.map((entry, idx) => {
-              const cp = entry.payload;
-              const detailParts = [
-                cp.value !== null && payload.measurement_type === "NUMERIC"
-                  ? `${cp.value}${payload.unit ? ` ${payload.unit}` : ""}`
-                  : null,
-                cp.trigger_tag ? `Trigger: ${cp.trigger_tag}` : null,
-                cp.note,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <ListRow
-                  key={entry.id}
-                  label={`${cp.checkin_date} · ${cp.status}`}
-                  subtitle={detailParts || `Source: ${cp.source}`}
-                  right={
-                    <Pressable
-                      onPress={() => void deleteCheckin(entry.id).then(refreshDetails)}
-                      hitSlop={8}
-                    >
-                      <RNText style={styles.removeText}>Remove</RNText>
-                    </Pressable>
-                  }
-                  isLast={idx === recentCheckins.length - 1}
-                />
-              );
-            })}
-          </ListGroup>
+          <View style={styles.historyWrap}>
+            <ListGroup>
+              {(showAllCheckins ? recentCheckins : recentCheckins.slice(0, 5)).map(
+                (entry, idx, arr) => {
+                  const cp = entry.payload;
+                  const detailParts = [
+                    cp.value !== null && payload.measurement_type === "NUMERIC"
+                      ? `${cp.value}${payload.unit ? ` ${payload.unit}` : ""}`
+                      : null,
+                    cp.trigger_tag ? `Trigger: ${cp.trigger_tag}` : null,
+                    cp.note,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <ListRow
+                      key={entry.id}
+                      label={`${cp.checkin_date} · ${cp.status}`}
+                      subtitle={detailParts || `Source: ${cp.source}`}
+                      right={
+                        <Pressable
+                          onPress={() => void deleteCheckin(entry.id).then(refreshDetails)}
+                          hitSlop={8}
+                        >
+                          <RNText style={styles.removeText}>Remove</RNText>
+                        </Pressable>
+                      }
+                      isLast={idx === arr.length - 1}
+                    />
+                  );
+                },
+              )}
+            </ListGroup>
+            {recentCheckins.length > 5 ? (
+              <Button
+                label={showAllCheckins ? "Show less" : `Show all (${recentCheckins.length})`}
+                variant="ghost"
+                size="sm"
+                onPress={() => setShowAllCheckins((prev) => !prev)}
+              />
+            ) : null}
+          </View>
         )}
 
-        {/* Manage & Order */}
-        <SectionLabel label="Manage" />
+        {/* Order */}
         {!payload.is_archived && habitIdx >= 0 ? (
-          <View style={styles.manageRow}>
-            <Button
-              label="Move Up"
-              variant="outline"
-              disabled={habitIdx <= 0}
-              onPress={() => void moveHabitOrder(habitId, "up")}
-            />
-            <Button
-              label="Move Down"
-              variant="outline"
-              disabled={habitIdx >= allHabits.length - 1}
-              onPress={() => void moveHabitOrder(habitId, "down")}
-            />
-          </View>
+          <>
+            <SectionLabel label="Order" />
+            <View style={styles.manageRow}>
+              <Button
+                label="Move Up"
+                variant="outline"
+                disabled={habitIdx <= 0}
+                onPress={() => void moveHabitOrder(habitId, "up")}
+              />
+              <Button
+                label="Move Down"
+                variant="outline"
+                disabled={habitIdx >= allHabits.length - 1}
+                onPress={() => void moveHabitOrder(habitId, "down")}
+              />
+            </View>
+          </>
         ) : null}
-        <View style={styles.manageRow}>
-          <Button
-            label={payload.is_archived ? "Unarchive" : "Archive"}
-            variant="outline"
-            onPress={() => {
-              void archiveHabit(habitId, !payload.is_archived).then(() => router.back());
-            }}
-          />
-          <Button
-            label="Delete Habit"
-            variant="outline"
-            onPress={() => {
-              void deleteHabit(habitId).then(() => router.back());
-            }}
-          />
-        </View>
       </View>
 
       <HabitFormModal
@@ -465,88 +560,90 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  stack: { gap: 14, paddingBottom: 24 },
-  editLink: { fontSize: 15, fontWeight: "600", color: BW.fg },
-  heroCard: {
-    backgroundColor: BW.invertedBg,
-    borderRadius: 16,
-    padding: 16,
-    gap: 14,
-  },
-  heroTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  heroStreakBlock: { gap: 2 },
-  heroKicker: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.65)",
-    letterSpacing: 0.6,
-  },
-  heroNumberRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-  heroStreakNum: {
-    fontFamily: MONO_FONT,
-    fontSize: 34,
-    fontWeight: "800",
-    color: BW.invertedFg,
-  },
-  heroStreakUnit: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.75)",
-  },
-  heroRightStats: { flexDirection: "row", gap: 14 },
-  heroMiniStat: { alignItems: "center", gap: 2 },
-  heroMiniVal: {
-    fontFamily: MONO_FONT,
-    fontSize: 15,
-    fontWeight: "700",
-    color: BW.invertedFg,
-  },
-  heroMiniLbl: {
-    fontSize: 10,
-    color: "rgba(255,255,255,0.65)",
-    fontWeight: "600",
-  },
-  heroBadges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  heroBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  heroBadgeText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: "700",
-    color: BW.invertedFg,
-  },
-  actionCard: { gap: 12 },
-  actionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  actionTitle: { fontSize: 15, fontWeight: "600", color: BW.fg },
-  actionBtns: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  expandForm: { gap: 10 },
-  heatmapHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  rangeWrap: { width: 215 },
-  triggersList: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  removeText: { fontSize: 12, fontWeight: "600", color: BW.danger },
-  manageRow: { flexDirection: "row", gap: 10 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stack: { gap: 14, paddingBottom: 24 },
+    editLink: { fontSize: 15, fontWeight: "600", color: palette.fg },
+    heroCard: {
+      backgroundColor: palette.invertedBg,
+      borderRadius: 16,
+      padding: 16,
+      gap: 14,
+    },
+    heroTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    heroStreakBlock: { gap: 2 },
+    heroKicker: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      color: palette.invertedFgMuted,
+      letterSpacing: 0.6,
+    },
+    heroNumberRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+    heroStreakNum: {
+      fontFamily: MONO_FONT,
+      fontSize: 34,
+      fontWeight: "800",
+      color: palette.invertedFg,
+    },
+    heroStreakUnit: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: palette.invertedFgMuted,
+    },
+    heroRightStats: { flexDirection: "row", gap: 14 },
+    heroMiniStat: { alignItems: "center", gap: 2 },
+    heroMiniVal: {
+      fontFamily: MONO_FONT,
+      fontSize: 15,
+      fontWeight: "700",
+      color: palette.invertedFg,
+    },
+    heroMiniLbl: {
+      fontSize: 10,
+      color: palette.invertedFgMuted,
+      fontWeight: "600",
+    },
+    heroBadges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    heroBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: palette.invertedSurface,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    heroBadgeText: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      color: palette.invertedFg,
+    },
+    actionCard: { gap: 12 },
+    actionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    actionTitle: { fontSize: 15, fontWeight: "600", color: palette.fg },
+    actionBtns: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+    expandForm: { gap: 10 },
+    heatmapHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    rangeWrap: { width: 215 },
+    triggersList: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    removeText: { fontSize: 12, fontWeight: "600", color: palette.danger },
+    historyWrap: { gap: 8 },
+    manageRow: { flexDirection: "row", gap: 10 },
+  });
