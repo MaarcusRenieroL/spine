@@ -19,7 +19,14 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 /** Routes a fully signed-in user may open. Anything else redirects home. */
-const AUTHENTICATED_PREFIXES = ["/settings", "/automations", "/inbox", "/setup/modules"];
+const AUTHENTICATED_PREFIXES = [
+  "/settings",
+  "/automations",
+  "/inbox",
+  "/vault",
+  "/modules",
+  "/setup/modules",
+];
 
 export interface AuthRoutingState {
   hydrating: boolean;
