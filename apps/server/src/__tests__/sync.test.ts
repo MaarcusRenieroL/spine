@@ -86,4 +86,78 @@ describe("Sync API Routes (/api/v1/sync)", () => {
     expect(pullData.next_seq).toBe(1);
     expect(pullData.has_more).toBe(false);
   });
+
+  it("syncs vault_item and vault_item_history as opaque ciphertext", async () => {
+    const { app } = setupTestServer();
+    const signUpRes = await app.request("/api/v1/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Maarcus",
+        email: "vault-sync@spine.local",
+        password: "AccountPassword#1",
+      }),
+    });
+    const signUp = (await signUpRes.json()) as {
+      tokens: { access_token: string };
+    };
+
+    const authHeaders = {
+      "content-type": "application/json",
+      authorization: `Bearer ${signUp.tokens.access_token}`,
+    };
+
+    const pushRes = await app.request("/api/v1/sync/push", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        mutations: [
+          {
+            mutation_id: "mut_vault_1",
+            entity_type: "vault_item",
+            entity_id: "v_item_1",
+            op: "UPSERT",
+            payload: {
+              item_type: "LOGIN",
+              is_favorite: true,
+              travel_hidden: false,
+              expires_at_ms: null,
+              rotation_due_at_ms: null,
+              encrypted_blob_json: '{"v":1,"ciphertext_b64":"opaque"}',
+            },
+            base_version: 0,
+            created_at_ms: Date.now(),
+          },
+          {
+            mutation_id: "mut_vault_hist_1",
+            entity_type: "vault_item_history",
+            entity_id: "v_hist_1",
+            op: "UPSERT",
+            payload: {
+              vault_item_id: "v_item_1",
+              changed_at_ms: Date.now(),
+              encrypted_blob_json: '{"v":1,"ciphertext_b64":"opaque_hist"}',
+            },
+            base_version: 0,
+            created_at_ms: Date.now(),
+          },
+        ],
+      }),
+    });
+    expect(pushRes.status).toBe(200);
+    const pushData = (await pushRes.json()) as SyncPushResponse;
+    expect(pushData.results.every((r) => r.status === "APPLIED")).toBe(true);
+
+    const pullRes = await app.request("/api/v1/sync/pull?after_seq=0&limit=50", {
+      method: "GET",
+      headers: { authorization: `Bearer ${signUp.tokens.access_token}` },
+    });
+    expect(pullRes.status).toBe(200);
+    const pullData = (await pullRes.json()) as SyncPullResponse;
+    expect(pullData.records).toHaveLength(2);
+    const vaultRecord = pullData.records.find((r) => r.entity_type === "vault_item");
+    expect(vaultRecord?.payload.encrypted_blob_json).toBe('{"v":1,"ciphertext_b64":"opaque"}');
+    const histRecord = pullData.records.find((r) => r.entity_type === "vault_item_history");
+    expect(histRecord?.payload.vault_item_id).toBe("v_item_1");
+  });
 });
