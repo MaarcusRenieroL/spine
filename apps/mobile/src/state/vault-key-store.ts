@@ -1,9 +1,9 @@
 import { SpineApiClient } from "@spine/api-client";
 import {
   ARGON2ID_VAULT_PARAMS,
-  createVaultKeyBundle,
-  rewrapDekWithNewMasterPassword,
-  unwrapDekWithMasterPassword,
+  createVaultKeyBundleAsync,
+  rewrapDekWithNewMasterPasswordAsync,
+  unwrapDekWithMasterPasswordAsync,
   unwrapDekWithRecoveryKey,
   zeroizeBytes,
 } from "@spine/crypto";
@@ -16,6 +16,7 @@ import {
   loadBiometricVaultDek,
   saveBiometricVaultDek,
 } from "../lib/vault-dek-storage";
+import { NativeVaultKdfError, deriveVaultKeyNative } from "../lib/vault-kdf";
 import { useAuthStore } from "./auth-store";
 
 interface VaultKeyState {
@@ -45,6 +46,21 @@ interface VaultKeyState {
 
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 16));
+}
+
+function needsVaultKdfUpgrade(bundle: VaultKeyBundle): boolean {
+  const current = bundle.kdf_params;
+  const target = ARGON2ID_VAULT_PARAMS;
+  return (
+    current.m !== target.m ||
+    current.t !== target.t ||
+    current.p !== target.p ||
+    current.dkLen !== target.dkLen
+  );
+}
+
+function vaultOperationError(error: unknown, fallback: string): string {
+  return error instanceof NativeVaultKdfError ? error.message : fallback;
 }
 
 function makeVaultClient(): SpineApiClient {
@@ -106,9 +122,10 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       await yieldToUi();
-      const { bundle, dek, recoveryKey } = createVaultKeyBundle({
+      const { bundle, dek, recoveryKey } = await createVaultKeyBundleAsync({
         masterPassword,
         kdfParams: ARGON2ID_VAULT_PARAMS,
+        deriveKey: deriveVaultKeyNative,
       });
       const res = await makeVaultClient().saveVaultKeys({ bundle });
       if (!res.ok || !res.data) {
@@ -145,14 +162,43 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       await yieldToUi();
-      const dek = unwrapDekWithMasterPassword(bundle, masterPassword);
+      const dek = await unwrapDekWithMasterPasswordAsync(
+        bundle,
+        masterPassword,
+        deriveVaultKeyNative,
+      );
+      let activeBundle = bundle;
+
+      // Upgrade bundles created by older clients once, before exposing the DEK.
+      // Awaiting avoids rewrapping a DEK that lockVault() could zeroize mid-task.
+      if (needsVaultKdfUpgrade(bundle)) {
+        try {
+          const nextBundle = await rewrapDekWithNewMasterPasswordAsync(
+            bundle,
+            dek,
+            masterPassword,
+            ARGON2ID_VAULT_PARAMS,
+            deriveVaultKeyNative,
+          );
+          const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
+          if (res.ok && res.data?.bundle) {
+            activeBundle = res.data.bundle;
+          }
+        } catch {
+          // Non-fatal: unlock with the existing bundle and retry next time.
+        }
+      }
+
       if (get().biometricVaultEnabled) {
         await saveBiometricVaultDek(dek);
       }
-      set({ dek, unlocked: true, loading: false });
+      set({ bundle: activeBundle, dek, unlocked: true, loading: false });
       return true;
-    } catch {
-      set({ loading: false, error: "Incorrect Vault Master Password" });
+    } catch (error) {
+      set({
+        loading: false,
+        error: vaultOperationError(error, "Incorrect Vault Master Password"),
+      });
       return false;
     }
   },
@@ -210,12 +256,17 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       await yieldToUi();
-      const dek = unwrapDekWithMasterPassword(bundle, currentPassword);
-      const nextBundle = rewrapDekWithNewMasterPassword(
+      const dek = await unwrapDekWithMasterPasswordAsync(
+        bundle,
+        currentPassword,
+        deriveVaultKeyNative,
+      );
+      const nextBundle = await rewrapDekWithNewMasterPasswordAsync(
         bundle,
         dek,
         newPassword,
         ARGON2ID_VAULT_PARAMS,
+        deriveVaultKeyNative,
       );
       const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
       if (!res.ok || !res.data) {
@@ -229,8 +280,11 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
       }
       set({ bundle: res.data.bundle, dek, unlocked: true, loading: false });
       return true;
-    } catch {
-      set({ loading: false, error: "Current Vault Master Password is incorrect" });
+    } catch (error) {
+      set({
+        loading: false,
+        error: vaultOperationError(error, "Current Vault Master Password is incorrect"),
+      });
       return false;
     }
   },
@@ -242,11 +296,12 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     try {
       await yieldToUi();
       const dek = unwrapDekWithRecoveryKey(bundle, recoveryKey);
-      const nextBundle = rewrapDekWithNewMasterPassword(
+      const nextBundle = await rewrapDekWithNewMasterPasswordAsync(
         bundle,
         dek,
         newMasterPassword,
         ARGON2ID_VAULT_PARAMS,
+        deriveVaultKeyNative,
       );
       const res = await makeVaultClient().saveVaultKeys({ bundle: nextBundle });
       if (!res.ok || !res.data) {
@@ -260,10 +315,10 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
       }
       set({ bundle: res.data.bundle, dek, unlocked: true, loading: false });
       return true;
-    } catch (err) {
+    } catch (error) {
       set({
         loading: false,
-        error: err instanceof Error ? err.message : "Invalid 24-word Vault Recovery Key",
+        error: vaultOperationError(error, "Invalid 24-word Vault Recovery Key"),
       });
       return false;
     }
