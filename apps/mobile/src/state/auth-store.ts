@@ -160,6 +160,8 @@ async function resetAccountScopedStores(): Promise<void> {
     { useGoalsStore },
     { useCalendarStore },
     { useFocusStore },
+    { useKnowledgeStore },
+    { useHealthStore },
   ] = await Promise.all([
     import("./alert-store"),
     import("./inbox-store"),
@@ -170,6 +172,8 @@ async function resetAccountScopedStores(): Promise<void> {
     import("./goals-store"),
     import("./calendar-store"),
     import("./focus-store"),
+    import("./knowledge-store"),
+    import("./health-store"),
   ]);
   useAlertStore.getState().resetAlertState();
   useInboxStore.getState().resetInboxState();
@@ -180,6 +184,8 @@ async function resetAccountScopedStores(): Promise<void> {
   useGoalsStore.getState().resetGoalsState();
   useCalendarStore.getState().resetCalendarState();
   useFocusStore.getState().resetFocusState();
+  useKnowledgeStore.getState().resetKnowledgeState();
+  useHealthStore.getState().resetHealthState();
   // A sync run started under the previous identity may still be in flight and
   // will refuse to publish, but its "syncing" status would otherwise block the
   // next identity's first sync.

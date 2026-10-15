@@ -5,6 +5,8 @@ import { FinanceScreen } from "../../src/screens/finance/finance-screen";
 import { FocusScreen } from "../../src/screens/focus/focus-screen";
 import { GoalsScreen } from "../../src/screens/goals/goals-screen";
 import { HabitsScreen } from "../../src/screens/habits/habits-screen";
+import { HealthScreen } from "../../src/screens/health/health-screen";
+import { KnowledgeScreen } from "../../src/screens/knowledge/knowledge-screen";
 import { TasksScreen } from "../../src/screens/tasks/tasks-screen";
 import { UpcomingModuleScreen } from "../../src/screens/upcoming-module-screen";
 
@@ -34,6 +36,10 @@ export default function ModuleRoute() {
       return <CalendarScreen />;
     case "goals":
       return <GoalsScreen />;
+    case "knowledge":
+      return <KnowledgeScreen />;
+    case "health":
+      return <HealthScreen />;
     default:
       return <UpcomingModuleScreen />;
   }
