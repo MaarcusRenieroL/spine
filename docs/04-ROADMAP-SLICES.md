@@ -50,17 +50,17 @@
 - [x] **`SPINE-0.5.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
 
 ## `SPINE-0.6.x` — Knowledge Base & Daily Journal
-- **`SPINE-0.6.0`:** Nested Folders tree, `#tags`, pinned hubs/MOCs, customizable status pipeline, and Rich Markdown Editor (toggles, callouts, code, tables, LaTeX, Mermaid).
-- **`SPINE-0.6.1`:** `[[Bi-directional wiki-links]]`, backlinks panel, unlinked mentions detection, embeds/transclusion (`![[Note#Section]]`), and offline SQLite FTS5 search.
-- **`SPINE-0.6.2`:** Note Properties (frontmatter), filtered List/Table/Card/Board views, orphan/inbox triage, local connection graph, version history snapshots, and `.md` import/export.
-- **`SPINE-0.6.3`:** Bookmarks & Reading Queue (1-tap share-sheet capture, offline reader snapshot, reading status, progressive summarization/highlights, spaced resurfacing, optional inline flashcards).
-- **`SPINE-0.6.4`:** Built-in Daily Journal (date-anchored `YYYY-MM-DD` notes, calendar picker, Morning/Evening/Weekly templates, mood/energy `1–5`, per-entry/journal-wide AES-256-GCM encryption, photo/voice attachments, nightly Blocking Alert).
+- [x] **`SPINE-0.6.0`:** Nested Folders tree, `#tags`, pinned hubs/MOCs, customizable status pipeline, and Rich Markdown Editor (toggles, callouts, code, tables, LaTeX, Mermaid).
+- [x] **`SPINE-0.6.1`:** `[[Bi-directional wiki-links]]`, backlinks panel, unlinked mentions detection, embeds/transclusion (`![[Note#Section]]`), and offline SQLite FTS5 search.
+- [x] **`SPINE-0.6.2`:** Note Properties (frontmatter), filtered List/Table/Card/Board views, orphan/inbox triage, local connection graph, version history snapshots, and `.md` import/export.
+- [x] **`SPINE-0.6.3`:** Bookmarks & Reading Queue (1-tap share-sheet capture, offline reader snapshot, reading status, progressive summarization/highlights, spaced resurfacing, optional inline flashcards).
+- [x] **`SPINE-0.6.4`:** Built-in Daily Journal (date-anchored `YYYY-MM-DD` notes, calendar picker, Morning/Evening/Weekly templates, mood/energy `1–5`, per-entry/journal-wide AES-256-GCM encryption, photo/voice attachments, nightly Blocking Alert).
 
 ## `SPINE-0.7.x` — Health & Fitness
-- **`SPINE-0.7.0`:** Offline `free-exercise-db` (~800+ exercises) + custom exercises, workout split templates, live set/rep/weight/RPE logging, PR detection, auto-start rest timer with haptics, and overload charts.
-- **`SPINE-0.7.1`:** Nutrition Tracker: daily calorie/macro targets, offline IFCT (Indian) + USDA food DB, 1-tap **My Meals** & custom foods (no barcode scanner).
-- **`SPINE-0.7.2`:** Smart Hydration Tracker & Interval Reminders (`+250 ml`/`+500 ml` notification quick-log + 3-hour `0 ml` Blocking Alert escalation).
-- **`SPINE-0.7.3`:** Sleep Log & `0–100` Sleep Quality Score (duration + consistency + 1-tap morning check-in + bedtime Blocking Alert), Body Metrics (weight 7-day moving average, measurements, encrypted progress photos), and Supplements/Medications checklist.
+- [x] **`SPINE-0.7.0`:** Offline `free-exercise-db` (~800+ exercises) + custom exercises, workout split templates, live set/rep/weight/RPE logging, PR detection, auto-start rest timer with haptics, and overload charts.
+- [x] **`SPINE-0.7.1`:** Nutrition Tracker: daily calorie/macro targets, offline IFCT (Indian) + USDA food DB, 1-tap **My Meals** & custom foods (no barcode scanner).
+- [x] **`SPINE-0.7.2`:** Smart Hydration Tracker & Interval Reminders (`+250 ml`/`+500 ml` notification quick-log + 3-hour `0 ml` Blocking Alert escalation).
+- [x] **`SPINE-0.7.3`:** Sleep Log & `0–100` Sleep Quality Score (duration + consistency + 1-tap morning check-in + bedtime Blocking Alert), Body Metrics (weight 7-day moving average, measurements, encrypted progress photos), and Supplements/Medications checklist.
 
 ## `SPINE-0.8.x` — Job Tracker, Email Tracker, Personal CRM & Reviews
 - **`SPINE-0.8.0`:** Lean Job Application CRM (Kanban/List pipeline, role/CTC/URL, offline JD snapshot, linked Vault resume, interview round logs, funnel analytics).

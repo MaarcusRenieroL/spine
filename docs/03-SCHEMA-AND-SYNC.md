@@ -127,6 +127,32 @@ Their columns come from `EntitySpec.columns`:
   `start_date`, `target_date`, `milestones` (JSON), `current_value`,
   `target_value`, `unit`, `is_currency_paise`, `auto_source`,
   `linked_entity_id`, `check_in_notes_md`
+- **folders:** `name`, `parent_id`, `icon`, `sort_order`
+- **notes:** `title`, `body_md`, `folder_id`, `status_id`, `tags` (JSON),
+  `is_pinned_hub`, `icon`, `properties` (JSON)
+- **note_versions:** `note_id`, `title`, `body_md`, `summary`, `captured_at_ms`
+- **bookmarks:** `url`, `title`, `excerpt`, `reader_snapshot_md`, `status`,
+  `tags` (JSON), `highlights` (JSON), `flashcards` (JSON),
+  `next_resurface_date`, `is_favorite`
+- **journal_entries:** `entry_date`, `template`, `title`, `body_md`, `mood`,
+  `energy`, `tags` (JSON), `attachments` (JSON), `is_encrypted`,
+  `encrypted_envelope_json` (no plaintext FTS5 projection)
+- **exercises:** `name`, `muscle_group`, `equipment`, `is_custom`, `instructions`
+- **workouts:** `title`, `split_name`, `started_at_ms`, `ended_at_ms`, `notes`,
+  `exercise_names` (JSON)
+- **workout_sets:** `workout_id`, `exercise_name`, `set_type`, `reps`,
+  `weight_kg`, `rpe`, `is_pr`, `logged_at_ms`
+- **foods:** `name`, `source`, `serving_label`, `calories`, `protein_g`,
+  `carbs_g`, `fat_g`
+- **saved_meals:** `name`, `items` (JSON)
+- **nutrition_logs:** `log_date`, `slot`, `food_name`, `servings`, `calories`,
+  `protein_g`, `carbs_g`, `fat_g`
+- **hydration_logs:** `log_date`, `amount_ml`, `logged_at_ms`
+- **sleep_logs:** `sleep_date`, `bedtime_hhmm`, `wake_hhmm`, `duration_mins`,
+  `morning_rating`, `quality_score`, `notes`
+- **body_metrics:** `metric_date`, `weight_kg`, `waist_cm`, `body_fat_pct`,
+  `photo_uri`
+- **supplement_meds:** `name`, `dosage`, `schedule_slot`, `taken_dates` (JSON)
 
 Adding a spec automatically creates its local and server tables. No manual
 migration is required for a new entity.
@@ -157,6 +183,6 @@ review.
 
 ## 5. Not Yet Modeled
 
-The knowledge, health, career, comms, contacts and reviews tables described in
+The career, comms, contacts and reviews tables described in
 the PRD do **not** exist yet.
 They are added by declaring an `EntitySpec` when their module slice is built.
