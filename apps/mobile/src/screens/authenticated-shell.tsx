@@ -2,10 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { ModuleSwitcherModal } from "../components/module-switcher";
 import { FadeSlideIn } from "../components/motion";
 import { ListGroup, ListRow, Screen, SectionLabel } from "../components/primitives";
 import { Button, Card, Text } from "../components/ui";
-import { MODULE_CATALOG } from "../schemas/inbox-schemas";
+import { MODULE_CATALOG, type ModuleCatalogEntry } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
 import { useInboxStore } from "../state/inbox-store";
 import { BW } from "../theme/bw";
@@ -21,6 +22,7 @@ export function AuthenticatedShell() {
   const loadInbox = useInboxStore((s) => s.loadInbox);
 
   const [activeTab, setActiveTab] = useState<ShellTab>("today");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
 
   useEffect(() => {
     void loadInbox();
@@ -31,7 +33,7 @@ export function AuthenticatedShell() {
 
   const selectedEntries = enabledModules
     .map((id) => MODULE_CATALOG[id])
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+    .filter((entry): entry is ModuleCatalogEntry => Boolean(entry));
 
   const enabledReady = selectedEntries.filter((m) => m.implemented);
   const upcomingModules = selectedEntries.filter((m) => !m.implemented);
@@ -56,6 +58,9 @@ export function AuthenticatedShell() {
               Inbox{pendingCount > 0 ? ` (${pendingCount})` : ""}
             </RNText>
           </Pressable>
+          <Pressable onPress={() => router.push("/vault")} style={styles.tabItem}>
+            <RNText style={styles.tabLabel}>Vault</RNText>
+          </Pressable>
           <Pressable
             onPress={() => setActiveTab("modules")}
             style={[styles.tabItem, activeTab === "modules" && styles.tabItemActive]}
@@ -68,12 +73,18 @@ export function AuthenticatedShell() {
       }
     >
       <View style={styles.topBar}>
-        <View style={styles.brandRow}>
+        <Pressable
+          onPress={() => setSwitcherOpen(true)}
+          hitSlop={8}
+          accessibilityLabel="Open module switcher"
+          style={({ pressed }) => [styles.brandRow, pressed && styles.pressed]}
+        >
           <View style={styles.logoSmall}>
             <RNText style={styles.logoText}>S</RNText>
           </View>
           <Text variant="subtitle">{tabTitle}</Text>
-        </View>
+          <Ionicons name="chevron-down" size={16} color={BW.fgMuted} />
+        </Pressable>
         <Pressable
           onPress={() => router.push("/settings")}
           accessibilityLabel="Settings"
@@ -101,14 +112,14 @@ export function AuthenticatedShell() {
                     key={mod.id}
                     label={mod.name}
                     subtitle={mod.description}
-                    value="Enabled"
+                    value="Active"
                     chevron
                     isLast={idx === enabledReady.length - 1}
                     onPress={() => {
-                      if (mod.id === "automations") {
-                        router.push("/automations");
-                      } else {
+                      if (mod.route === "/") {
                         setActiveTab("today");
+                      } else {
+                        router.push(mod.route);
                       }
                     }}
                   />
@@ -125,8 +136,10 @@ export function AuthenticatedShell() {
                       key={mod.id}
                       label={mod.name}
                       subtitle={mod.description}
-                      value="Upcoming"
+                      value={mod.roadmapSlice}
+                      chevron
                       isLast={idx === upcomingModules.length - 1}
+                      onPress={() => router.push(`/modules/${mod.id}`)}
                     />
                   ))}
                 </ListGroup>
@@ -144,6 +157,8 @@ export function AuthenticatedShell() {
           </View>
         ) : null}
       </FadeSlideIn>
+
+      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }

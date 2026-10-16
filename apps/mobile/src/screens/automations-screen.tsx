@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import type { AlertSortField, AutomationSortField } from "@spine/core";
 import type {
   AutomationConditionOp,
@@ -18,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../components/data-toolbar";
+import { ModuleSwitcherModal } from "../components/module-switcher";
 import {
   ListGroup,
   ListRow,
@@ -103,6 +105,7 @@ export function AutomationsScreen() {
   } = useAlertStore();
 
   const [tab, setTab] = useState<"rules" | "alerts">("rules");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [triggerEvent, setTriggerEvent] = useState<AutomationTriggerEvent>("inbox.item_captured");
@@ -227,9 +230,19 @@ export function AutomationsScreen() {
         title="Automations & Alerts"
         onBack={() => router.back()}
         right={
-          tab === "rules" ? (
-            <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />
-          ) : null
+          <View style={styles.headerRight}>
+            {tab === "rules" ? (
+              <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />
+            ) : null}
+            <Pressable
+              onPress={() => setSwitcherOpen(true)}
+              accessibilityLabel="Switch module"
+              hitSlop={8}
+              style={styles.switcherBtn}
+            >
+              <Ionicons name="grid-outline" size={18} color={BW.fg} />
+            </Pressable>
+          </View>
         }
       />
 
@@ -512,6 +525,7 @@ export function AutomationsScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }
@@ -554,4 +568,15 @@ const styles = StyleSheet.create({
   testAlertCol: { flex: 1 },
   modalSafe: { flex: 1, backgroundColor: BW.bg },
   modalBody: { padding: 20, gap: 14 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  switcherBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: BW.border,
+    backgroundColor: BW.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

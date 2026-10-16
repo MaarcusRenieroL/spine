@@ -1,6 +1,6 @@
 import "../src/lib/crypto-polyfill";
 
-import { Stack, usePathname, useRouter } from "expo-router";
+import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
@@ -15,6 +15,8 @@ import { BW } from "../src/theme/bw";
 export default function RootLayout() {
   const router = useRouter();
   const pathname = usePathname();
+  const rootNavigationState = useRootNavigationState();
+  const navReady = Boolean(rootNavigationState?.key);
 
   const hydrating = useAuthStore((s) => s.hydrating);
   const user = useAuthStore((s) => s.user);
@@ -40,8 +42,10 @@ export default function RootLayout() {
   }, [hydrateSession]);
 
   useEffect(() => {
-    if (redirect) router.replace(redirect);
-  }, [redirect, router]);
+    if (navReady && redirect) {
+      router.replace(redirect);
+    }
+  }, [navReady, redirect, router]);
 
   useEffect(() => {
     if (hasSession && !locked) {
@@ -58,19 +62,6 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if (hydrating || redirect) {
-    return (
-      <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <View style={styles.splash}>
-          <View style={styles.logoBox}>
-            <Text style={styles.logoText}>S</Text>
-          </View>
-        </View>
-      </SafeAreaProvider>
-    );
-  }
-
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
@@ -82,6 +73,13 @@ export default function RootLayout() {
         }}
       />
       <BlockingAlertGate />
+      {hydrating || redirect ? (
+        <View style={[styles.splash, styles.splashOverlay]}>
+          <View style={styles.logoBox}>
+            <Text style={styles.logoText}>S</Text>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaProvider>
   );
 }
@@ -93,10 +91,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  splashOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+  },
   logoBox: {
     width: 64,
     height: 64,
-    borderRadius: 18,
+    borderRadius: 16,
     backgroundColor: BW.invertedBg,
     alignItems: "center",
     justifyContent: "center",
