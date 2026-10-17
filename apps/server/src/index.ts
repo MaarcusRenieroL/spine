@@ -112,9 +112,9 @@ if (isMain) {
   initServerDb(config)
     .then((db) => {
       const app = createApp({ db, config });
-      serve({ fetch: app.fetch, port: config.port }, (info) => {
+      serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
         console.log(
-          `Spine server listening on http://localhost:${info.port} (db=${config.dbMode})`,
+          `Spine server listening on http://${config.host}:${info.port} (db=${config.dbMode})`,
         );
       });
     })

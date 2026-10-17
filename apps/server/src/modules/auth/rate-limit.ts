@@ -15,6 +15,13 @@ export interface RateLimiterOptions {
 /** Hard cap on tracked buckets; prevents unbounded growth under IP spoofing. */
 const MAX_BUCKETS = 10_000;
 
+/**
+ * Resolves the client IP address securely.
+ * - When trustProxy is enabled, checks X-Forwarded-For (leftmost IP) and
+ *   X-Real-IP before falling back to connection info.
+ * - When trustProxy is disabled, ignores proxy headers and uses connection info
+ *   (or "local" in test environments).
+ */
 function resolveClientIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
     const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
@@ -22,6 +29,7 @@ function resolveClientIp(c: Context, trustProxy: boolean): string {
     const realIp = c.req.header("x-real-ip")?.trim();
     if (realIp) return realIp;
   }
+
   try {
     const info = getConnInfo(c);
     const address = info?.remote?.address;
@@ -29,6 +37,7 @@ function resolveClientIp(c: Context, trustProxy: boolean): string {
   } catch {
     // Not running under @hono/node-server (e.g. app.request in tests).
   }
+
   return "local";
 }
 
