@@ -163,7 +163,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Security & Career",
     icon: "briefcase-outline",
     route: "/modules/jobs",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.8.x",
   },
   {
@@ -174,7 +174,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Security & Career",
     icon: "mail-outline",
     route: "/modules/email",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.8.x",
   },
   {
@@ -185,7 +185,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Security & Career",
     icon: "people-outline",
     route: "/modules/contacts",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.8.x",
   },
   {
@@ -196,7 +196,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Security & Career",
     icon: "bar-chart-outline",
     route: "/modules/reviews",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.8.x",
   },
 ] as const;

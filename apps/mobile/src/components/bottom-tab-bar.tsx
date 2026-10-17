@@ -30,6 +30,10 @@ const TOP_LEVEL_DOCK_ROUTES = new Set([
   "/modules/focus",
   "/modules/knowledge",
   "/modules/health",
+  "/modules/jobs",
+  "/modules/email",
+  "/modules/contacts",
+  "/modules/reviews",
   "/modules/mac-pilot",
 ]);
 
