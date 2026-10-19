@@ -158,6 +158,22 @@ CREATE INDEX IF NOT EXISTS idx_sync_conflicts_pending
   ON sync_conflicts(resolved_at_ms);
 `;
 
+const LOCAL_MIGRATION_005 = `
+CREATE INDEX IF NOT EXISTS idx_notes_folder_updated ON notes(folder_id, updated_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_notes_status_updated ON notes(status_id, updated_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_note_versions_note ON note_versions(note_id, captured_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_date ON journal_entries(entry_date DESC);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_status_resurface ON bookmarks(status, next_resurface_date);
+CREATE INDEX IF NOT EXISTS idx_workout_sets_workout_ex ON workout_sets(workout_id, exercise_name);
+CREATE INDEX IF NOT EXISTS idx_nutrition_logs_date ON nutrition_logs(log_date);
+CREATE INDEX IF NOT EXISTS idx_hydration_logs_date ON hydration_logs(log_date, logged_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_sleep_logs_date ON sleep_logs(sleep_date DESC);
+CREATE INDEX IF NOT EXISTS idx_body_metrics_date ON body_metrics(metric_date DESC);
+CREATE INDEX IF NOT EXISTS idx_job_apps_stage_updated ON job_apps(stage, updated_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_email_reminders_status_sent ON email_reminders(status, sent_date);
+CREATE INDEX IF NOT EXISTS idx_contact_interactions_contact ON contact_interactions(contact_id, interaction_date DESC);
+`;
+
 async function applyLocalMigration(
   executor: LocalSqliteExecutor,
   name: string,
@@ -181,6 +197,8 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
   await executor.exec("PRAGMA foreign_keys = ON;");
   await executor.exec("PRAGMA busy_timeout = 5000;");
   await executor.exec("PRAGMA synchronous = NORMAL;");
+  await executor.exec("PRAGMA cache_size = -8000;");
+  await executor.exec("PRAGMA temp_store = MEMORY;");
   await executor.exec(`
     CREATE TABLE IF NOT EXISTS _local_migrations (
       id INTEGER PRIMARY KEY,
@@ -197,4 +215,5 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
   // Bootstrap tables for every registered entity. `IF NOT EXISTS` keeps this
   // idempotent alongside the hand-written early migrations.
   await executor.exec(buildEntityTableDdl("sqlite", "local"));
+  await applyLocalMigration(executor, "005_domain_query_indexes", LOCAL_MIGRATION_005);
 }
