@@ -80,7 +80,7 @@ export function createApp(options: CreateAppOptions = {}): Hono {
       "*",
       cors({
         origin: config.corsOrigins,
-        allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowHeaders: ["Content-Type", "Authorization"],
         maxAge: 600,
       }),

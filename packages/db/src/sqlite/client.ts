@@ -203,6 +203,14 @@ CREATE INDEX IF NOT EXISTS idx_blocking_alerts_user_seq
   ON blocking_alerts(user_id, server_seq);
 `;
 
+function ensureSqliteVaultKeyRevisionColumn(db: DatabaseSync): void {
+  const columns = db.prepare("PRAGMA table_info(vault_keys)").all() as Array<{
+    name?: unknown;
+  }>;
+  if (columns.some((column) => column.name === "revision")) return;
+  db.exec("ALTER TABLE vault_keys ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;");
+}
+
 function applySqliteMigration(db: DatabaseSync, name: string, sql: string): void {
   db.exec(sql);
   const existing = db.prepare("SELECT 1 FROM _spine_migrations WHERE name = ?").get(name);
@@ -220,5 +228,7 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "003_vault_keys", SQLITE_MIGRATION_003);
   applySqliteMigration(db, "004_links_and_automations", SQLITE_MIGRATION_004);
   applySqliteMigration(db, "005_blocking_alerts", SQLITE_MIGRATION_005);
+  ensureSqliteVaultKeyRevisionColumn(db);
+  applySqliteMigration(db, "006_vault_key_revisions", "SELECT 1;");
   db.exec(buildEntityTableDdl("sqlite", "server"));
 }

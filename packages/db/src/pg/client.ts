@@ -197,6 +197,11 @@ CREATE INDEX IF NOT EXISTS idx_blocking_alerts_user_seq
   ON blocking_alerts(user_id, server_seq);
 `;
 
+const PG_MIGRATION_006 = `
+ALTER TABLE vault_keys
+  ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -207,6 +212,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["003_vault_keys", PG_MIGRATION_003],
       ["004_links_and_automations", PG_MIGRATION_004],
       ["005_blocking_alerts", PG_MIGRATION_005],
+      ["006_vault_key_revisions", PG_MIGRATION_006],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);
