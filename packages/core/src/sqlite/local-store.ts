@@ -17,6 +17,18 @@ export interface FtsSearchHit {
   rank: number;
 }
 
+export interface ListLocalEntitiesOptions {
+  includeDeleted?: boolean;
+  /** Maximum number of rows to return. Omit (or use `all`) for every row. */
+  limit?: number;
+  /** Number of rows to skip after applying the ordering. */
+  offset?: number;
+  /** Force an all-row query. An explicit `limit` always takes precedence. */
+  all?: boolean;
+  /** Optional equality filters for registered domain columns. */
+  where?: Readonly<Partial<Record<string, SqliteParam>>>;
+}
+
 export interface SyncConflictInfo {
   entity_type: SyncEntityType;
   entity_id: string;
@@ -29,7 +41,9 @@ export interface SyncConflictRow {
   entity_type: SyncEntityType;
   entity_id: string;
   field_name: string;
+  /** JSON snapshot of the local value/payload that was not applied. */
   local_value_json: string | null;
+  /** JSON snapshot of the conflicting server value/payload. */
   server_value_json: string | null;
   server_version: number | null;
   detected_at_ms: number;
@@ -45,6 +59,11 @@ function sanitizeFtsQuery(raw: string): string {
     .filter((token) => token.length > 0);
   if (tokens.length === 0) return "";
   return tokens.map((token) => `"${token}"*`).join(" AND ");
+}
+
+function normalizeNonNegativeInteger(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.floor(value));
 }
 
 export class LocalDatabase {
@@ -187,55 +206,93 @@ export class LocalDatabase {
     });
   }
 
+  /**
+   * Delete one entity while already inside a caller-owned transaction.
+   * Keeping the mutation/outbox bookkeeping in one helper lets related rows
+   * (for example a vault item and its history) be tombstoned atomically.
+   */
+  private async deleteEntityInTransaction(
+    entityType: SyncEntityType,
+    entityId: string,
+    nowMs: number,
+  ): Promise<boolean> {
+    const spec = getLocalSyncTableSpec(entityType);
+
+    const existing = await this.executor.get<Record<string, unknown>>(
+      `SELECT * FROM ${spec.tableName} WHERE id = ?`,
+      [entityId],
+    );
+    if (!existing || existing.deleted_at_ms !== null) {
+      return false;
+    }
+
+    const baseVersion = Number(existing.version);
+    await this.executor.run(
+      `UPDATE ${spec.tableName} SET deleted_at_ms = ?, updated_at_ms = ? WHERE id = ?`,
+      [nowMs, nowMs, entityId],
+    );
+    await this.deleteFts(entityType, entityId);
+
+    const pendingOutbox = await this.executor.get<SyncOutboxMutation>(
+      "SELECT * FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ?",
+      [entityType, entityId],
+    );
+
+    if (pendingOutbox) {
+      if (pendingOutbox.base_version === 0) {
+        // Never synced to server; drop from outbox without a server round-trip
+        await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
+          pendingOutbox.mutation_id,
+        ]);
+      } else {
+        await this.executor.run(
+          "UPDATE local_sync_outbox SET op = 'DELETE', payload_json = '{}', base_payload_json = NULL, created_at_ms = ?, retry_count = 0, last_error = NULL, dead_lettered_at_ms = NULL WHERE mutation_id = ?",
+          [nowMs, pendingOutbox.mutation_id],
+        );
+      }
+    } else if (baseVersion > 0) {
+      await this.executor.run(
+        `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_payload_json, base_version, created_at_ms, retry_count, last_error)
+         VALUES (?, ?, ?, 'DELETE', '{}', NULL, ?, ?, 0, NULL)`,
+        [uuidv7(nowMs), entityType, entityId, baseVersion, nowMs],
+      );
+    }
+
+    return true;
+  }
+
   async deleteEntity(
     entityType: SyncEntityType,
     entityId: string,
     nowMs: number = Date.now(),
   ): Promise<boolean> {
-    const spec = getLocalSyncTableSpec(entityType);
+    return this.executor.transaction(() =>
+      this.deleteEntityInTransaction(entityType, entityId, nowMs),
+    );
+  }
 
+  /**
+   * Tombstone a vault item and every active history row that belongs to it
+   * in one local transaction. History remains tombstoned (rather than being
+   * physically removed) so the sync layer can propagate the deletion.
+   */
+  async deleteVaultItemWithHistory(
+    vaultItemId: string,
+    nowMs: number = Date.now(),
+  ): Promise<boolean> {
     return this.executor.transaction(async () => {
-      const existing = await this.executor.get<Record<string, unknown>>(
-        `SELECT * FROM ${spec.tableName} WHERE id = ?`,
-        [entityId],
+      const itemDeleted = await this.deleteEntityInTransaction("vault_item", vaultItemId, nowMs);
+
+      const historyRows = await this.executor.all<{ id: string }>(
+        `SELECT id FROM vault_item_history
+         WHERE vault_item_id = ? AND deleted_at_ms IS NULL`,
+        [vaultItemId],
       );
-      if (!existing || existing.deleted_at_ms !== null) {
-        return false;
+      for (const history of historyRows) {
+        await this.deleteEntityInTransaction("vault_item_history", history.id, nowMs);
       }
 
-      const baseVersion = Number(existing.version);
-      await this.executor.run(
-        `UPDATE ${spec.tableName} SET deleted_at_ms = ?, updated_at_ms = ? WHERE id = ?`,
-        [nowMs, nowMs, entityId],
-      );
-      await this.deleteFts(entityType, entityId);
-
-      const pendingOutbox = await this.executor.get<SyncOutboxMutation>(
-        "SELECT * FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ?",
-        [entityType, entityId],
-      );
-
-      if (pendingOutbox) {
-        if (pendingOutbox.base_version === 0) {
-          // Never synced to server; drop from outbox without a server round-trip
-          await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
-            pendingOutbox.mutation_id,
-          ]);
-        } else {
-          await this.executor.run(
-            "UPDATE local_sync_outbox SET op = 'DELETE', payload_json = '{}', base_payload_json = NULL, created_at_ms = ?, retry_count = 0, last_error = NULL, dead_lettered_at_ms = NULL WHERE mutation_id = ?",
-            [nowMs, pendingOutbox.mutation_id],
-          );
-        }
-      } else if (baseVersion > 0) {
-        await this.executor.run(
-          `INSERT INTO local_sync_outbox (mutation_id, entity_type, entity_id, op, payload_json, base_payload_json, base_version, created_at_ms, retry_count, last_error)
-           VALUES (?, ?, ?, 'DELETE', '{}', NULL, ?, ?, 0, NULL)`,
-          [uuidv7(nowMs), entityType, entityId, baseVersion, nowMs],
-        );
-      }
-
-      return true;
+      return itemDeleted;
     });
   }
 
@@ -250,15 +307,47 @@ export class LocalDatabase {
 
   async listEntities(
     entityType: SyncEntityType,
-    options: { includeDeleted?: boolean; limit?: number } = {},
+    options: ListLocalEntitiesOptions = {},
   ): Promise<LocalEntityRecord[]> {
     const spec = getLocalSyncTableSpec(entityType);
-    const whereClause = options.includeDeleted ? "" : "WHERE deleted_at_ms IS NULL";
-    const limit = options.limit ?? 200;
-    const rows = await this.executor.all<Record<string, unknown>>(
-      `SELECT * FROM ${spec.tableName} ${whereClause} ORDER BY updated_at_ms DESC LIMIT ?`,
-      [limit],
-    );
+    const conditions: string[] = [];
+    const params: SqliteParam[] = [];
+
+    if (!options.includeDeleted) {
+      conditions.push("deleted_at_ms IS NULL");
+    }
+
+    // Only registered domain columns may be used as filters. This keeps the
+    // helper convenient without allowing callers to inject SQL fragments.
+    for (const [column, value] of Object.entries(options.where ?? {})) {
+      if (!spec.domainColumns.includes(column)) {
+        throw new Error(`Unsupported local entity filter column: ${column}`);
+      }
+      if (value === undefined) continue;
+      conditions.push(`${column} = ?`);
+      params.push(value);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const offset = normalizeNonNegativeInteger(options.offset, 0);
+    const allRows = options.limit === undefined && options.all !== false;
+
+    let sql = `SELECT * FROM ${spec.tableName} ${whereClause} ORDER BY updated_at_ms DESC`;
+    if (!allRows) {
+      const limit = normalizeNonNegativeInteger(options.limit, 200);
+      sql += " LIMIT ?";
+      params.push(limit);
+    } else if (offset > 0) {
+      // SQLite requires LIMIT when OFFSET is used; -1 means no row limit.
+      sql += " LIMIT -1";
+    }
+
+    if (offset > 0) {
+      sql += " OFFSET ?";
+      params.push(offset);
+    }
+
+    const rows = await this.executor.all<Record<string, unknown>>(sql, params);
     return rows.map((row) => rowToLocalEntity(spec, row));
   }
 
@@ -384,15 +473,45 @@ export class LocalDatabase {
     }
   }
 
-  private async recordEntityConflict(result: SyncPushMutationResult, nowMs: number): Promise<void> {
+  private async readLocalConflictPayload(
+    result: SyncPushMutationResult,
+  ): Promise<Record<string, unknown>> {
+    // The outbox payload is the exact local version that was pushed. It is
+    // the strongest source for UPSERT conflicts. DELETE mutations contain an
+    // empty payload, so retain the last local table payload as a fallback.
+    const pending = await this.executor.get<SyncOutboxMutation>(
+      "SELECT * FROM local_sync_outbox WHERE mutation_id = ?",
+      [result.mutation_id],
+    );
+    if (pending?.op === "UPSERT") {
+      try {
+        const parsed = JSON.parse(pending.payload_json) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Fall through to the local entity snapshot.
+      }
+    }
+
+    const localRecord = await this.getEntity(result.entity_type, result.entity_id);
+    return localRecord?.payload ?? {};
+  }
+
+  private async recordEntityConflict(
+    result: SyncPushMutationResult,
+    localPayload: Record<string, unknown>,
+    nowMs: number,
+  ): Promise<void> {
     await this.executor.run(
       `INSERT INTO sync_conflicts
          (id, entity_type, entity_id, field_name, local_value_json, server_value_json, server_version, detected_at_ms)
-       VALUES (?, ?, ?, '*', NULL, ?, ?, ?)`,
+       VALUES (?, ?, ?, '*', ?, ?, ?, ?)`,
       [
         uuidv7(nowMs),
         result.entity_type,
         result.entity_id,
+        JSON.stringify(localPayload),
         JSON.stringify(result.server_record?.payload ?? {}),
         result.server_version ?? null,
         nowMs,
@@ -472,8 +591,12 @@ export class LocalDatabase {
             error: result.error,
           });
           if (result.server_record) {
+            // Capture the local payload before adopting the server record. For
+            // encrypted entities this snapshot is the only recoverable copy
+            // of the local secret edit once the remote version is applied.
+            const localPayload = await this.readLocalConflictPayload(result);
             await this.applySingleRemoteRecord(result.server_record);
-            await this.recordEntityConflict(result, nowMs);
+            await this.recordEntityConflict(result, localPayload, nowMs);
             await this.executor.run("DELETE FROM local_sync_outbox WHERE mutation_id = ?", [
               result.mutation_id,
             ]);
