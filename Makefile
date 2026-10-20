@@ -1,4 +1,4 @@
-.PHONY: install dev build typecheck lint test test-e2e up down logs
+.PHONY: install dev build typecheck lint test test-e2e up down logs bootstrap backup-db
 
 install:
 	pnpm install
@@ -29,3 +29,9 @@ down:
 
 logs:
 	docker compose -f docker/docker-compose.yml logs -f
+
+bootstrap:
+	./scripts/spine-bootstrap.sh
+
+backup-db:
+	./scripts/spine-backup-db.sh
