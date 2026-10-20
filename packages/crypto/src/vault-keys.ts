@@ -1,7 +1,7 @@
 import type { VaultKeyBundle } from "@spine/types";
 import { decryptDualLayer, encryptDualLayer } from "./aead.js";
 import {
-  ARGON2ID_PROD_PARAMS,
+  ARGON2ID_VAULT_PARAMS,
   type Argon2idParams,
   type AsyncArgon2idDeriver,
   deriveKeyArgon2id,
@@ -31,7 +31,7 @@ export function createVaultKeyBundle(options: {
     throw new Error("Vault Master Password must be at least 8 characters");
   }
 
-  const kdfParams = options.kdfParams ?? ARGON2ID_PROD_PARAMS;
+  const kdfParams = options.kdfParams ?? ARGON2ID_VAULT_PARAMS;
   const dek = randomBytes(32);
   const masterSalt = randomBytes(16);
   const recoverySalt = randomBytes(16);
@@ -139,7 +139,7 @@ export async function createVaultKeyBundleAsync(options: {
     throw new Error("Vault Master Password must be at least 8 characters");
   }
 
-  const kdfParams = options.kdfParams ?? ARGON2ID_PROD_PARAMS;
+  const kdfParams = options.kdfParams ?? ARGON2ID_VAULT_PARAMS;
   const dek = randomBytes(32);
   const masterSalt = randomBytes(16);
   const recoverySalt = randomBytes(16);

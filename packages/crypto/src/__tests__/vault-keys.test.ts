@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { decryptDualLayerUtf8, encryptDualLayer } from "../aead.js";
-import { ARGON2ID_TEST_PARAMS, type Argon2idParams, deriveKeyArgon2idAsync } from "../kdf.js";
+import {
+  ARGON2ID_TEST_PARAMS,
+  ARGON2ID_VAULT_PARAMS,
+  type Argon2idParams,
+  deriveKeyArgon2idAsync,
+  randomBytes,
+} from "../kdf.js";
 import {
   createVaultKeyBundle,
   createVaultKeyBundleAsync,
@@ -13,6 +19,35 @@ import {
 } from "../vault-keys.js";
 
 describe("@spine/crypto vault key hierarchy", () => {
+  it("uses the native-equivalent Vault Argon2id parameters by default", () => {
+    const { bundle } = createVaultKeyBundle({
+      masterPassword: "VaultMasterPassword#1",
+    });
+
+    expect(bundle.kdf_params).toEqual(ARGON2ID_VAULT_PARAMS);
+    expect(bundle.kdf_params).toMatchObject({ m: 65536, t: 3, p: 1, dkLen: 32 });
+  });
+
+  it("uses the Vault Argon2id parameters for asynchronous bundle creation by default", async () => {
+    let observedParams: Argon2idParams | null = null;
+    const deriveKey = async (
+      _secret: string | Uint8Array,
+      _salt: Uint8Array,
+      params: Argon2idParams,
+    ): Promise<Uint8Array> => {
+      observedParams = params;
+      return randomBytes(params.dkLen);
+    };
+
+    const { bundle } = await createVaultKeyBundleAsync({
+      masterPassword: "VaultMasterPassword#1",
+      deriveKey,
+    });
+
+    expect(observedParams).toEqual(ARGON2ID_VAULT_PARAMS);
+    expect(bundle.kdf_params).toEqual(ARGON2ID_VAULT_PARAMS);
+  });
+
   it("wraps and unwraps DEK with Master Password and 24-word Recovery Key", () => {
     const { bundle, dek, recoveryKey } = createVaultKeyBundle({
       masterPassword: "VaultMasterPassword#1",
