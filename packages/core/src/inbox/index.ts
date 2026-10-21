@@ -24,7 +24,13 @@ export interface InboxListOptions {
   limit?: number;
 }
 
-export type InboxTriageTarget = "task" | "note" | "ledger_entry" | "job_app" | "calendar_event";
+export type InboxTriageTarget =
+  | "task"
+  | "note"
+  | "bookmark"
+  | "ledger_entry"
+  | "job_app"
+  | "calendar_event";
 
 export interface CaptureInboxInput {
   content_type?: UniversalInboxContentType;
@@ -62,6 +68,147 @@ function isValidHttpUrl(value: string | null): boolean {
     return parsed.protocol === "http:" || parsed.protocol === "https:";
   } catch {
     return false;
+  }
+}
+
+function deriveInboxTitle(item: UniversalInboxItemRecord): string {
+  const firstLine = item.raw_text
+    ?.split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  const candidate = firstLine || item.url?.trim() || item.media_ref?.trim() || "Inbox Item";
+  return candidate.length > 120 ? `${candidate.slice(0, 117)}...` : candidate;
+}
+
+function deriveInboxBody(item: UniversalInboxItemRecord): string | null {
+  const parts: string[] = [];
+  if (item.raw_text?.trim()) parts.push(item.raw_text.trim());
+  if (item.url?.trim() && item.url.trim() !== item.raw_text?.trim()) {
+    parts.push(item.url.trim());
+  }
+  if (item.media_ref?.trim()) parts.push(`Media: ${item.media_ref.trim()}`);
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
+async function materializeTriagedEntity(
+  db: LocalDatabase,
+  item: UniversalInboxItemRecord,
+  targetType: InboxTriageTarget,
+  targetId: string,
+  nowMs: number,
+): Promise<void> {
+  const title = deriveInboxTitle(item);
+  const body = deriveInboxBody(item);
+  const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+
+  switch (targetType) {
+    case "task":
+      await db.upsertEntity(
+        "task",
+        {
+          project_id: null,
+          parent_task_id: null,
+          title,
+          description_md: body,
+          status: "TODO",
+          priority: "P3",
+          due_date: null,
+          due_time_hhmm: null,
+          scheduled_date: null,
+          estimated_mins: null,
+          tags: ["inbox"],
+          recurrence_rule: "NONE",
+          is_blocking_task: false,
+          blocked_by_task_ids: [],
+          completed_at_ms: null,
+          sort_order: 0,
+        },
+        { id: targetId, nowMs },
+      );
+      return;
+    case "note":
+      await db.upsertEntity(
+        "note",
+        {
+          title,
+          body_md: body ?? "",
+          folder_id: null,
+          status_id: "stage-inbox",
+          tags: ["inbox"],
+          is_pinned_hub: false,
+          icon: null,
+          properties: [],
+        },
+        { id: targetId, nowMs },
+      );
+      return;
+    case "bookmark":
+      await db.upsertEntity(
+        "bookmark",
+        {
+          url: item.url ?? "https://spine.local/inbox",
+          title,
+          excerpt: item.raw_text ?? "",
+          reader_snapshot_md: "",
+          status: "TO_READ",
+          tags: ["inbox"],
+          highlights: [],
+          flashcards: [],
+          next_resurface_date: null,
+          is_favorite: false,
+        },
+        { id: targetId, nowMs },
+      );
+      return;
+    case "job_app":
+      await db.upsertEntity(
+        "job_app",
+        {
+          company: title,
+          role: "Role TBD",
+          stage: "WISHLIST",
+          ctc_lpa: "",
+          url: item.url ?? "",
+          source: "Inbox",
+          jd_snapshot_md: "",
+          vault_resume_id: null,
+          recruiter_name: "",
+          applied_date: null,
+          interview_rounds: [],
+          notes: body ?? "",
+        },
+        { id: targetId, nowMs },
+      );
+      return;
+    case "calendar_event":
+      await db.upsertEntity(
+        "calendar_event",
+        {
+          title,
+          description_md: body,
+          location: null,
+          start_date: todayStr,
+          end_date: todayStr,
+          start_time_hhmm: null,
+          end_time_hhmm: null,
+          is_all_day: true,
+          kind: "REMINDER",
+          recurrence_rule: "NONE",
+          reminder_mins_before: null,
+          is_blocking_reminder: false,
+          linked_task_id: null,
+          google_event_id: null,
+          google_calendar_id: null,
+          google_etag: null,
+          ics_uid: null,
+          color_tag: null,
+          is_cancelled: false,
+        },
+        { id: targetId, nowMs },
+      );
+      return;
+    case "ledger_entry":
+      return;
   }
 }
 
@@ -225,6 +372,15 @@ export class InboxService {
     }
     const nowMs = params.nowMs ?? Date.now();
     const targetId = params.targetId ?? uuidv7(nowMs);
+    if (!params.targetId) {
+      await materializeTriagedEntity(
+        this.db,
+        toInboxRecord(existing),
+        params.targetType,
+        targetId,
+        nowMs,
+      );
+    }
     const updated = await this.db.upsertEntity(
       "universal_inbox_item",
       {

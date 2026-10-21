@@ -145,7 +145,8 @@ export class LocalDatabase {
     options: { id?: string; nowMs?: number } = {},
   ): Promise<LocalEntityRecord> {
     const spec = getLocalSyncTableSpec(entityType);
-    const validated = spec.validatePayload(payload);
+    const parsed = spec.parsePayload(payload);
+    const dbValues = spec.validatePayload(parsed);
     const nowMs = options.nowMs ?? Date.now();
     const id = options.id ?? uuidv7(nowMs);
 
@@ -164,7 +165,7 @@ export class LocalDatabase {
 
       await this.upsertTableRow(spec, {
         id,
-        values: validated,
+        values: dbValues,
         createdAtMs,
         updatedAtMs: nowMs,
         deletedAtMs: null,
@@ -172,12 +173,8 @@ export class LocalDatabase {
         serverSeq,
       });
 
-      const payloadJson = JSON.stringify(validated);
-      const basePayloadJson = existing
-        ? JSON.stringify(
-            Object.fromEntries(spec.domainColumns.map((col) => [col, existing[col] ?? null])),
-          )
-        : null;
+      const payloadJson = JSON.stringify(parsed);
+      const basePayloadJson = existing ? JSON.stringify(spec.rowToPayload(existing)) : null;
       const pendingOutbox = await this.executor.get<SyncOutboxMutation>(
         "SELECT * FROM local_sync_outbox WHERE entity_type = ? AND entity_id = ?",
         [entityType, id],
@@ -197,7 +194,7 @@ export class LocalDatabase {
       }
 
       if (spec.searchable) {
-        await this.upsertFts(spec, id, validated);
+        await this.upsertFts(spec, id, parsed);
       }
 
       const saved = await this.executor.get<Record<string, unknown>>(
