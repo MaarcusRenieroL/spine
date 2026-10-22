@@ -26,6 +26,7 @@ const AUTHENTICATED_PREFIXES = [
   "/vault",
   "/modules",
   "/setup/modules",
+  "/sync-conflicts",
 ];
 
 export interface AuthRoutingState {

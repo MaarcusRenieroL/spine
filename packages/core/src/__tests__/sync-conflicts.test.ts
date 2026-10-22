@@ -62,4 +62,101 @@ describe("local sync conflict snapshots", () => {
       encrypted_blob_json: "server-encrypted-envelope",
     });
   });
+
+  async function createInboxConflict(db: LocalDatabase) {
+    const local = await db.upsertEntity("universal_inbox_item", {
+      content_type: "TEXT",
+      raw_text: "local text",
+    });
+    const pending = await db.getPendingOutbox();
+    const serverRecord = {
+      entity_type: "universal_inbox_item" as const,
+      entity_id: local.id,
+      version: 2,
+      server_seq: 5,
+      created_at_ms: local.created_at_ms,
+      updated_at_ms: local.updated_at_ms + 1,
+      deleted_at_ms: null,
+      payload: {
+        content_type: "TEXT",
+        raw_text: "server text",
+        url: null,
+        media_ref: null,
+        triaged_to_type: null,
+        triaged_to_id: null,
+        status: "PENDING",
+      },
+    };
+    await db.reconcilePushResults(
+      [
+        {
+          mutation_id: pending[0]?.mutation_id ?? "conflict-mutation",
+          entity_type: "universal_inbox_item",
+          entity_id: local.id,
+          status: "CONFLICT",
+          server_version: serverRecord.version,
+          server_seq: serverRecord.server_seq,
+          server_record: serverRecord,
+          error: "Version conflict",
+        },
+      ],
+      5,
+      1234,
+    );
+    const [conflict] = await db.listSyncConflicts();
+    if (!conflict) throw new Error("expected a recorded conflict");
+    return { local, conflict };
+  }
+
+  it("restores the local version and re-enqueues it when the user keeps local", async () => {
+    const executor = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(executor);
+    const db = new LocalDatabase(executor);
+    const { local, conflict } = await createInboxConflict(db);
+
+    await expect(db.resolveSyncConflictWithStrategy(conflict.id, "keep-local")).resolves.toBe(true);
+
+    const restored = await db.getEntity("universal_inbox_item", local.id);
+    expect(restored?.payload.raw_text).toBe("local text");
+    expect(await db.countSyncConflicts()).toBe(0);
+    const pending = await db.getPendingOutbox();
+    expect(pending).toEqual([
+      expect.objectContaining({
+        entity_type: "universal_inbox_item",
+        entity_id: local.id,
+        op: "UPSERT",
+      }),
+    ]);
+    expect(pending[0]?.base_version).toBe(2);
+  });
+
+  it("keeps the server version without creating a new mutation", async () => {
+    const executor = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(executor);
+    const db = new LocalDatabase(executor);
+    const { local, conflict } = await createInboxConflict(db);
+
+    await expect(db.resolveSyncConflictWithStrategy(conflict.id, "keep-server")).resolves.toBe(
+      true,
+    );
+
+    const kept = await db.getEntity("universal_inbox_item", local.id);
+    expect(kept?.payload.raw_text).toBe("server text");
+    expect(await db.countSyncConflicts()).toBe(0);
+    expect(await db.getPendingOutbox()).toEqual([]);
+  });
+
+  it("merges plaintext fields with the local side taking precedence", async () => {
+    const executor = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(executor);
+    const db = new LocalDatabase(executor);
+    const { local, conflict } = await createInboxConflict(db);
+
+    await expect(db.resolveSyncConflictWithStrategy(conflict.id, "merge")).resolves.toBe(true);
+
+    const merged = await db.getEntity("universal_inbox_item", local.id);
+    expect(merged?.payload.raw_text).toBe("local text");
+    expect(merged?.payload.content_type).toBe("TEXT");
+    expect(await db.countSyncConflicts()).toBe(0);
+  });
 });

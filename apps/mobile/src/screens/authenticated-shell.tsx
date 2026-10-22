@@ -96,7 +96,12 @@ export function AuthenticatedShell() {
       </View>
 
       <FadeSlideIn key={activeTab} offsetY={6} duration={180}>
-        {activeTab === "today" ? <TodayView onOpenInbox={() => setActiveTab("inbox")} /> : null}
+        {activeTab === "today" ? (
+          <TodayView
+            onOpenInbox={() => setActiveTab("inbox")}
+            onOpenConflicts={() => router.push("/sync-conflicts")}
+          />
+        ) : null}
         {activeTab === "inbox" ? <InboxView /> : null}
         {activeTab === "modules" ? (
           <View style={styles.modulesContainer}>
