@@ -7,6 +7,7 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BlockingAlertGate } from "../src/components/blocking-alert-gate";
 import { resolveRedirect } from "../src/lib/auth-routing";
+import { setVaultScreenCaptureProtection } from "../src/lib/screen-capture";
 import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useVaultKeyStore } from "../src/state/vault-key-store";
@@ -26,6 +27,10 @@ export default function RootLayout() {
   const twoFactorTicket = useAuthStore((s) => s.twoFactorTicket);
   const resetTicket = useAuthStore((s) => s.resetTicket);
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
+  const vaultUnlocked = useVaultKeyStore((s) => s.unlocked);
+  const recoveryKeyVisible = useVaultKeyStore((s) => s.pendingRecoveryWords.length > 0);
+  const preventScreenCapture = useVaultKeyStore((s) => s.preventScreenCapture);
+  const recordVaultActivity = useVaultKeyStore((s) => s.recordActivity);
 
   const hasSession = Boolean(user && tokens);
   const redirect = resolveRedirect(pathname, {
@@ -62,17 +67,25 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
+  useEffect(() => {
+    void setVaultScreenCaptureProtection(
+      preventScreenCapture && (vaultUnlocked || recoveryKeyVisible),
+    );
+  }, [preventScreenCapture, recoveryKeyVisible, vaultUnlocked]);
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: "fade",
-          contentStyle: { backgroundColor: BW.bg },
-        }}
-      />
-      <BlockingAlertGate />
+      <View style={styles.appRoot} onTouchStart={recordVaultActivity}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: "fade",
+            contentStyle: { backgroundColor: BW.bg },
+          }}
+        />
+        <BlockingAlertGate />
+      </View>
       {hydrating || redirect ? (
         <View style={[styles.splash, styles.splashOverlay]}>
           <View style={styles.logoBox}>
@@ -85,6 +98,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  appRoot: {
+    flex: 1,
+  },
   splash: {
     flex: 1,
     backgroundColor: BW.bg,

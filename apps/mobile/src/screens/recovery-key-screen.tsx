@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SpringScale } from "../components/motion";
 import { Button, Card, NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { copyToClipboard } from "../lib/clipboard";
+import { copySensitiveToClipboard } from "../lib/clipboard";
 import { useAuthStore } from "../state/auth-store";
 import { BW, MONO_FONT } from "../theme/bw";
 
@@ -58,7 +58,7 @@ export function RecoveryKeyScreen() {
               `Recovery Key: ${recoveryWords.join(" ")}`,
               `Backup Codes: ${backupCodes.map((b) => b.code).join(", ")}`,
             ].join("\n");
-            void copyToClipboard(payload);
+            void copySensitiveToClipboard(payload);
             setCopied(true);
           }}
         />

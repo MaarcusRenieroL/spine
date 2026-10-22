@@ -14,11 +14,15 @@ import type {
   UniversalInboxStatus,
 } from "@spine/types";
 import { create } from "zustand";
-import { getLocalDb } from "../lib/local-db";
+import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { toggleFacetValue } from "../lib/table-filter";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
 
-interface InboxState {
+const EMPTY_COUNTS: InboxCounts = { pending: 0, triaged: 0, archived: 0, total: 0 };
+
+interface InboxAccountState {
+  /** Local database scope that owns the records currently held in memory. */
+  scopeId: string | null;
   items: UniversalInboxItemRecord[];
   counts: InboxCounts;
   statuses: UniversalInboxStatus[];
@@ -29,7 +33,9 @@ interface InboxState {
   loading: boolean;
   saving: boolean;
   error: string | null;
+}
 
+interface InboxState extends InboxAccountState {
   loadInbox: () => Promise<void>;
   toggleStatus: (status: UniversalInboxStatus) => Promise<void>;
   toggleContentType: (contentType: UniversalInboxContentType) => Promise<void>;
@@ -42,193 +48,321 @@ interface InboxState {
   reopenItem: (id: string) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   clearError: () => void;
+  /** Clears all account-owned in-memory state and invalidates pending operations. */
+  resetInboxState: () => void;
 }
 
-const EMPTY_COUNTS: InboxCounts = { pending: 0, triaged: 0, archived: 0, total: 0 };
+interface ScopeOperation {
+  scopeId: string;
+  epoch: number;
+}
 
-function triggerBackgroundSync() {
+function emptyAccountState(scopeId: string | null): InboxAccountState {
+  return {
+    scopeId,
+    items: [],
+    counts: { ...EMPTY_COUNTS },
+    statuses: ["PENDING"],
+    contentTypes: [],
+    sortBy: "updated_at_ms",
+    sortDir: "desc",
+    searchQuery: "",
+    loading: false,
+    saving: false,
+    error: null,
+  };
+}
+
+function triggerBackgroundSync(scopeId: string): void {
   void useSyncStore
     .getState()
     .hydrateSyncStatus()
-    .then(() => useSyncStore.getState().syncNow())
+    .then(() => {
+      if (getLocalDbScopeId() !== scopeId) return;
+      return useSyncStore.getState().syncNow();
+    })
     .catch(() => {});
 }
 
-export const useInboxStore = create<InboxState>((set, get) => ({
-  items: [],
-  counts: EMPTY_COUNTS,
-  statuses: ["PENDING"],
-  contentTypes: [],
-  sortBy: "updated_at_ms",
-  sortDir: "desc",
-  searchQuery: "",
-  loading: false,
-  saving: false,
-  error: null,
+export const useInboxStore = create<InboxState>((set, get) => {
+  let scopeEpoch = 0;
 
-  clearError: () => set({ error: null }),
+  function captureScopeOperation(): ScopeOperation {
+    return { scopeId: getLocalDbScopeId(), epoch: scopeEpoch };
+  }
 
-  loadInbox: async () => {
-    set({ loading: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      const { statuses, contentTypes, sortBy, sortDir, searchQuery } = get();
-      const [items, counts] = await Promise.all([
-        service.list({
-          status: statuses.length === 0 ? "ALL" : undefined,
-          statuses: statuses.length > 0 ? statuses : undefined,
-          contentTypes: contentTypes.length > 0 ? contentTypes : undefined,
-          query: searchQuery,
-          sortBy,
-          sortDir,
-        }),
-        service.getCounts(),
-      ]);
-      set({ items, counts, loading: false });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to load inbox",
-      });
-    }
-  },
+  function isScopeOperationCurrent(operation: ScopeOperation): boolean {
+    return operation.epoch === scopeEpoch && getLocalDbScopeId() === operation.scopeId;
+  }
 
-  toggleStatus: async (status) => {
-    set({ statuses: toggleFacetValue(get().statuses, status) });
-    await get().loadInbox();
-  },
+  function bindScope(scopeId: string): void {
+    if (get().scopeId === scopeId) return;
+    set(emptyAccountState(scopeId));
+  }
 
-  toggleContentType: async (contentType) => {
-    set({ contentTypes: toggleFacetValue(get().contentTypes, contentType) });
-    await get().loadInbox();
-  },
+  function discardStaleScope(operation: ScopeOperation): void {
+    if (operation.epoch !== scopeEpoch) return;
 
-  setSort: async (sortBy, sortDir) => {
-    set({ sortBy, sortDir });
-    await get().loadInbox();
-  },
+    const currentScopeId = getLocalDbScopeId();
+    if (currentScopeId === operation.scopeId || get().scopeId !== operation.scopeId) return;
 
-  setSearchQuery: async (searchQuery) => {
-    set({ searchQuery });
-    await get().loadInbox();
-  },
+    // No operation for the new scope has started yet. Drop the old account's
+    // records and transient state instead of leaving them visible or stuck.
+    set(emptyAccountState(currentScopeId));
+  }
 
-  resetFilters: async () => {
-    set({
-      statuses: ["PENDING"],
-      contentTypes: [],
-      sortBy: "updated_at_ms",
-      sortDir: "desc",
-      searchQuery: "",
-    });
-    await get().loadInbox();
-  },
+  return {
+    ...emptyAccountState(null),
 
-  captureItem: async (input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      const created = await service.capture(input);
+    clearError: () => set({ error: null }),
+
+    resetInboxState: () => {
+      scopeEpoch += 1;
+      set(emptyAccountState(null));
+    },
+
+    loadInbox: async () => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ loading: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        const { statuses, contentTypes, sortBy, sortDir, searchQuery } = get();
+        const [items, counts] = await Promise.all([
+          service.list({
+            status: statuses.length === 0 ? "ALL" : undefined,
+            statuses: statuses.length > 0 ? statuses : undefined,
+            contentTypes: contentTypes.length > 0 ? contentTypes : undefined,
+            query: searchQuery,
+            sortBy,
+            sortDir,
+          }),
+          service.getCounts(),
+        ]);
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({ items, counts, loading: false });
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "Failed to load inbox",
+        });
+      }
+    },
+
+    toggleStatus: async (status) => {
+      set({ statuses: toggleFacetValue(get().statuses, status) });
       await get().loadInbox();
-      set({ saving: false });
-      triggerBackgroundSync();
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to capture item",
-      });
-      return null;
-    }
-  },
+    },
 
-  triageItem: async (id, targetType) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      await service.triage(id, { targetType });
+    toggleContentType: async (contentType) => {
+      set({ contentTypes: toggleFacetValue(get().contentTypes, contentType) });
       await get().loadInbox();
-      set({ saving: false });
-      triggerBackgroundSync();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to triage item",
-      });
-    }
-  },
+    },
 
-  archiveItem: async (id) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      await service.archive(id);
+    setSort: async (sortBy, sortDir) => {
+      set({ sortBy, sortDir });
       await get().loadInbox();
-      set({ saving: false });
-      triggerBackgroundSync();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to archive item",
-      });
-    }
-  },
+    },
 
-  reopenItem: async (id) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      await service.reopen(id);
+    setSearchQuery: async (searchQuery) => {
+      set({ searchQuery });
       await get().loadInbox();
-      set({ saving: false });
-      triggerBackgroundSync();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to reopen item",
-      });
-    }
-  },
+    },
 
-  deleteItem: async (id) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new InboxService(db, {
-        automations: new AutomationEngine(db),
-        links: new EntityLinkService(db),
-      });
-      await service.delete(id);
-      await get().loadInbox();
-      set({ saving: false });
-      triggerBackgroundSync();
-    } catch (err) {
+    resetFilters: async () => {
       set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete item",
+        statuses: ["PENDING"],
+        contentTypes: [],
+        sortBy: "updated_at_ms",
+        sortDir: "desc",
+        searchQuery: "",
       });
-    }
-  },
-}));
+      await get().loadInbox();
+    },
+
+    captureItem: async (input) => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        const created = await service.capture(input);
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return null;
+        }
+        await get().loadInbox();
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return null;
+        }
+        set({ saving: false });
+        triggerBackgroundSync(operation.scopeId);
+        return created;
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return null;
+        }
+        set({
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to capture item",
+        });
+        return null;
+      }
+    },
+
+    triageItem: async (id, targetType) => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        await service.triage(id, { targetType });
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        await get().loadInbox();
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({ saving: false });
+        triggerBackgroundSync(operation.scopeId);
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to triage item",
+        });
+      }
+    },
+
+    archiveItem: async (id) => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        await service.archive(id);
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        await get().loadInbox();
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({ saving: false });
+        triggerBackgroundSync(operation.scopeId);
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to archive item",
+        });
+      }
+    },
+
+    reopenItem: async (id) => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        await service.reopen(id);
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        await get().loadInbox();
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({ saving: false });
+        triggerBackgroundSync(operation.scopeId);
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to reopen item",
+        });
+      }
+    },
+
+    deleteItem: async (id) => {
+      const operation = captureScopeOperation();
+      bindScope(operation.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(operation.scopeId);
+        const service = new InboxService(db, {
+          automations: new AutomationEngine(db),
+          links: new EntityLinkService(db),
+        });
+        await service.delete(id);
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        await get().loadInbox();
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({ saving: false });
+        triggerBackgroundSync(operation.scopeId);
+      } catch (err) {
+        if (!isScopeOperationCurrent(operation)) {
+          discardStaleScope(operation);
+          return;
+        }
+        set({
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to delete item",
+        });
+      }
+    },
+  };
+});
 
 registerPostSyncHook(() => useInboxStore.getState().loadInbox());

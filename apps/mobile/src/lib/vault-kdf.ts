@@ -33,6 +33,38 @@ function fromHex(hex: string, expectedBytes: number): Uint8Array {
   return bytes;
 }
 
+const SAFE_KDF_LIMITS = {
+  minMemoryKiB: 1_024,
+  maxMemoryKiB: 262_144,
+  maxIterations: 10,
+  maxParallelism: 16,
+  minKeyBytes: 32,
+  maxKeyBytes: 64,
+} as const;
+
+export function assertSafeVaultKdfParams(params: Argon2idParams): void {
+  if (
+    !Number.isInteger(params.m) ||
+    params.m < SAFE_KDF_LIMITS.minMemoryKiB ||
+    params.m > SAFE_KDF_LIMITS.maxMemoryKiB
+  ) {
+    throw new NativeVaultKdfError("Vault KDF memory parameter is outside the safe range");
+  }
+  if (!Number.isInteger(params.t) || params.t < 1 || params.t > SAFE_KDF_LIMITS.maxIterations) {
+    throw new NativeVaultKdfError("Vault KDF iteration parameter is outside the safe range");
+  }
+  if (!Number.isInteger(params.p) || params.p < 1 || params.p > SAFE_KDF_LIMITS.maxParallelism) {
+    throw new NativeVaultKdfError("Vault KDF parallelism parameter is outside the safe range");
+  }
+  if (
+    !Number.isInteger(params.dkLen) ||
+    params.dkLen < SAFE_KDF_LIMITS.minKeyBytes ||
+    params.dkLen > SAFE_KDF_LIMITS.maxKeyBytes
+  ) {
+    throw new NativeVaultKdfError("Vault KDF key length is outside the safe range");
+  }
+}
+
 /**
  * Runs the vault's memory-hard KDF in native code instead of pure-JS Hermes.
  * No JavaScript fallback: silently doing so would reintroduce multi-second
@@ -46,6 +78,7 @@ export async function deriveVaultKeyNative(
   if (typeof secret !== "string") {
     throw new NativeVaultKdfError("Native vault key derivation requires a text password");
   }
+  assertSafeVaultKdfParams(params);
 
   const nativeModule = NativeModules.RNArgon2 as NativeArgon2Module | undefined;
   if (typeof nativeModule?.argon2 !== "function") {

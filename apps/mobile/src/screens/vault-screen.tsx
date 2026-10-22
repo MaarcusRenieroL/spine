@@ -26,6 +26,7 @@ import {
   getQuickCopyValue,
   getVaultItemSubtitle,
 } from "../components/vault/vault-metadata";
+import { VaultRecoveryKeyCheckpoint } from "../components/vault/vault-recovery-key-checkpoint";
 import { VaultUnlockGate } from "../components/vault/vault-unlock-gate";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import type { FacetGroup } from "../lib/table-filter";
@@ -39,6 +40,8 @@ export function VaultScreen() {
   const router = useRouter();
   const configured = useVaultKeyStore((s) => s.configured);
   const unlocked = useVaultKeyStore((s) => s.unlocked);
+  const pendingRecoveryWords = useVaultKeyStore((s) => s.pendingRecoveryWords);
+  const clipboardClearSec = useVaultKeyStore((s) => s.clipboardClearSec);
   const fetchVaultKeys = useVaultKeyStore((s) => s.fetchVaultKeys);
   const lockVault = useVaultKeyStore((s) => s.lockVault);
 
@@ -84,6 +87,25 @@ export function VaultScreen() {
     }
   }, [unlocked, loadItems]);
 
+  useEffect(() => {
+    return useVaultKeyStore.subscribe((state, previousState) => {
+      const locked =
+        (previousState.unlocked && !state.unlocked) ||
+        (previousState.dek !== null && state.dek === null);
+      if (!locked) return;
+
+      // These component-local values contain decrypted plaintext and are not
+      // owned by the Vault store. Explicitly discard them at the lock boundary.
+      setDetailItem(null);
+      setEditingItem(null);
+      setEditorOpen(false);
+      setImportOpen(false);
+      setImportText("");
+      setImportSummary(null);
+      setQuickCopiedMsg(null);
+    });
+  }, []);
+
   const facets: FacetGroup[] = [
     {
       id: "type",
@@ -111,7 +133,9 @@ export function VaultScreen() {
     const quick = getQuickCopyValue(item);
     if (!quick) return;
     void copySensitiveToClipboard(quick.value);
-    setQuickCopiedMsg(`${item.secret.title} ${quick.label} copied (auto-clears in 20s)`);
+    setQuickCopiedMsg(
+      `${item.secret.title} ${quick.label} copied (auto-clears in ${clipboardClearSec}s)`,
+    );
   };
 
   const handleImport = async () => {
@@ -160,7 +184,11 @@ export function VaultScreen() {
         />
       }
     >
-      {!configured || !unlocked ? (
+      {pendingRecoveryWords.length > 0 ? (
+        <View style={styles.container}>
+          <VaultRecoveryKeyCheckpoint />
+        </View>
+      ) : !configured || !unlocked ? (
         <VaultUnlockGate />
       ) : (
         <View style={styles.container}>
@@ -373,27 +401,31 @@ export function VaultScreen() {
         </View>
       )}
 
-      <VaultItemDetailModal
-        item={detailItem}
-        onClose={() => setDetailItem(null)}
-        onEdit={(item) => {
-          setDetailItem(null);
-          setEditingItem(item);
-          setEditorOpen(true);
-        }}
-      />
+      {unlocked ? (
+        <VaultItemDetailModal
+          item={detailItem}
+          onClose={() => setDetailItem(null)}
+          onEdit={(item) => {
+            setDetailItem(null);
+            setEditingItem(item);
+            setEditorOpen(true);
+          }}
+        />
+      ) : null}
 
-      <VaultItemEditorModal
-        visible={editorOpen}
-        editingItem={editingItem}
-        onClose={() => {
-          setEditorOpen(false);
-          setEditingItem(null);
-        }}
-      />
+      {unlocked ? (
+        <VaultItemEditorModal
+          visible={editorOpen}
+          editingItem={editingItem}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingItem(null);
+          }}
+        />
+      ) : null}
 
       <Modal
-        visible={importOpen}
+        visible={unlocked && importOpen}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setImportOpen(false)}
