@@ -38,14 +38,44 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      SPINE_DB_MODE: ${SPINE_DB_MODE:-postgres}
       DATABASE_URL: postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@postgres:5432/${POSTGRES_DB:-spine}
       SPINE_STORAGE_DIR: /data/blobs
-      SPINE_JWT_SECRET: ${SPINE_JWT_SECRET:-change_me_in_production}
+      SPINE_JWT_SECRET: ${SPINE_JWT_SECRET}
+      SPINE_SERVER_MASTER_KEY: ${SPINE_SERVER_MASTER_KEY}
+      SPINE_PASSWORD_PEPPER: ${SPINE_PASSWORD_PEPPER}
+      SPINE_TRUST_PROXY: ${SPINE_TRUST_PROXY:-1}
+      SPINE_CORS_ORIGINS: ${SPINE_CORS_ORIGINS:-}
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+      GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI:-}
+      SPINE_GCAL_CLIENT_ID: ${SPINE_GCAL_CLIENT_ID:-}
+      SPINE_GCAL_CLIENT_SECRET: ${SPINE_GCAL_CLIENT_SECRET:-}
+      SPINE_GCAL_REDIRECT_URI: ${SPINE_GCAL_REDIRECT_URI:-}
     volumes:
       - spine_blobs:/data/blobs
     ports:
       - "${SPINE_PORT:-3000}:3000"
     mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  spine-web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    container_name: spine-web
+    restart: unless-stopped
+    depends_on:
+      spine-server:
+        condition: service_healthy
+    ports:
+      - "${SPINE_WEB_PORT:-8080}:80"
+    mem_limit: 64m
 
   caddy:
     image: caddy:2-alpine
@@ -54,6 +84,7 @@ services:
     restart: unless-stopped
     depends_on:
       - spine-server
+      - spine-web
     ports:
       - "80:80"
       - "443:443"
