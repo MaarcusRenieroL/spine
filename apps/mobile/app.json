@@ -10,7 +10,8 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.spine.app"
+      "package": "com.spine.app",
+      "versionCode": 1
     },
     "plugins": [
       "expo-router",
