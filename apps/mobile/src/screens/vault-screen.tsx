@@ -391,9 +391,11 @@ export function VaultScreen() {
                 />
                 <ListRow
                   label="Emergency Kit"
-                  subtitle="24-word offline recovery key configured"
+                  subtitle="Printable recovery PDF with optional 24-word key"
                   value={configured ? "Ready" : "Pending"}
+                  chevron
                   isLast
+                  onPress={() => router.push("/emergency-kit")}
                 />
               </ListGroup>
             </View>

@@ -70,6 +70,7 @@ describe("auth routing", () => {
       "/settings/password",
       "/setup/modules",
       "/sync-conflicts",
+      "/emergency-kit",
     ]) {
       expect(resolveRedirect(path, session)).toBeNull();
     }
