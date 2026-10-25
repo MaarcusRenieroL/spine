@@ -7,11 +7,22 @@ import {
   type VaultSortField,
   type WatchtowerReport,
   analyzeVaultHealth,
+  checkPasswordBreaches,
+  createHibpRangeFetcher,
 } from "@spine/core";
 import { zeroizeBytes } from "@spine/crypto";
 import type { VaultItemType } from "@spine/types";
 import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
+import {
+  type AuditInterval,
+  DEFAULT_AUDIT_SCHEDULE,
+  type VaultAuditSchedule,
+  isBreachCheckDue,
+  isLocalAuditDue,
+  loadAuditSchedule,
+  saveAuditSchedule,
+} from "../lib/vault-audit-schedule";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
 import {
   type VaultOperationContext,
@@ -42,6 +53,7 @@ interface VaultState {
   loading: boolean;
   saving: boolean;
   error: string | null;
+  auditSchedule: VaultAuditSchedule;
 
   clearError: () => void;
   clearDecryptedMemory: () => void;
@@ -56,7 +68,7 @@ interface VaultState {
   toggleFavorite: (id: string) => Promise<void>;
   deleteItem: (id: string) => Promise<boolean>;
   loadItemHistory: (vaultItemId: string) => Promise<void>;
-  importLoginsJson: (rawJson: string) => Promise<{ imported: number; skipped: number } | null>;
+  importLoginsJson: (rawText: string) => Promise<{ imported: number; skipped: number } | null>;
   setSearchQuery: (query: string) => void;
   toggleTypeFilter: (type: VaultItemType) => void;
   setVaultFilter: (vaultName: string | null) => void;
@@ -65,6 +77,8 @@ interface VaultState {
   resetFilters: () => void;
   setTravelMode: (enabled: boolean) => Promise<void>;
   recordGeneratedValue: (mode: "password" | "passphrase" | "pin", value: string) => void;
+  setAuditInterval: (interval: AuditInterval) => Promise<void>;
+  runScheduledAudits: () => Promise<void>;
 }
 
 async function getVaultService(
@@ -102,6 +116,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   loading: false,
   saving: false,
   error: null,
+  auditSchedule: DEFAULT_AUDIT_SCHEDULE,
 
   clearError: () => set({ error: null }),
 
@@ -114,6 +129,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       loading: false,
       saving: false,
       error: null,
+      auditSchedule: DEFAULT_AUDIT_SCHEDULE,
     }),
 
   loadItems: async () => {
@@ -146,7 +162,43 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       });
 
       if (!isVaultStillUnlocked(context)) return;
-      const healthReport = analyzeVaultHealth(allItems);
+      const { auditSchedule } = get();
+      const nowMs = Date.now();
+      const localAuditDue = isLocalAuditDue(auditSchedule, nowMs);
+      const breachCheckDue = isBreachCheckDue(auditSchedule, nowMs);
+      const breachCounts = new Map<string, number>();
+
+      if (localAuditDue || breachCheckDue) {
+        let needBreachCheck = breachCheckDue;
+        if (localAuditDue) {
+          // Breach check is part of the local audit
+          needBreachCheck = true;
+        }
+        if (needBreachCheck) {
+          const passwords = allItems
+            .filter((item) => item.item_type === "LOGIN" && item.secret.password)
+            .map((item) => item.secret.password as string);
+          const fetcher = createHibpRangeFetcher();
+          try {
+            const counts = await checkPasswordBreaches(passwords, fetcher);
+            for (const [password, count] of counts) {
+              breachCounts.set(password, count);
+            }
+          } catch {
+            // Network failure: keep breachCounts empty and rely on the
+            // last successful check. The due flag will be retried later.
+          }
+        }
+        const updatedSchedule: typeof auditSchedule = { ...auditSchedule };
+        if (localAuditDue) updatedSchedule.lastLocalAuditAtMs = nowMs;
+        if (breachCheckDue) updatedSchedule.lastBreachCheckAtMs = nowMs;
+        if (localAuditDue || breachCheckDue) {
+          set({ auditSchedule: updatedSchedule });
+          void saveAuditSchedule(context.scopeId, updatedSchedule);
+        }
+      }
+
+      const healthReport = analyzeVaultHealth(allItems, nowMs, breachCounts);
       set({ items: filtered, healthReport, loading: false });
     } catch (err) {
       if (!isVaultStillUnlocked(context)) return;
@@ -397,6 +449,56 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         ...state.generatorHistory,
       ].slice(0, 15),
     }));
+  },
+
+  setAuditInterval: async (interval: AuditInterval) => {
+    const context = captureVaultOperationContext();
+    const { auditSchedule } = get();
+    const updated = { ...auditSchedule, interval };
+    set({ auditSchedule: updated });
+    await saveAuditSchedule(context.scopeId, updated);
+  },
+
+  runScheduledAudits: async () => {
+    const keyState = useVaultKeyStore.getState();
+    if (!keyState.unlocked || !keyState.dek) return;
+    const context = captureVaultOperationContext();
+    let dek: Uint8Array | null = null;
+    try {
+      dek = keyState.requireDek();
+      const { service } = await getVaultService(context.scopeId);
+      if (!isVaultStillUnlocked(context)) return;
+      const allItems = await service.listItems(dek, { travelMode: false });
+      if (!isVaultStillUnlocked(context)) return;
+      const { auditSchedule } = get();
+      const nowMs = Date.now();
+      const localAuditDue = isLocalAuditDue(auditSchedule, nowMs);
+      const breachCheckDue = isBreachCheckDue(auditSchedule, nowMs);
+      if (!localAuditDue && !breachCheckDue) return;
+      const breachCounts = new Map<string, number>();
+      if (breachCheckDue) {
+        const passwords = allItems
+          .filter((item) => item.item_type === "LOGIN" && item.secret.password)
+          .map((item) => item.secret.password as string);
+        const fetcher = createHibpRangeFetcher();
+        try {
+          const counts = await checkPasswordBreaches(passwords, fetcher);
+          for (const [password, count] of counts) {
+            breachCounts.set(password, count);
+          }
+        } catch {
+          // Network failure; keep empty and retry on next load.
+        }
+      }
+      const updatedSchedule: typeof auditSchedule = { ...auditSchedule };
+      if (localAuditDue) updatedSchedule.lastLocalAuditAtMs = nowMs;
+      if (breachCheckDue) updatedSchedule.lastBreachCheckAtMs = nowMs;
+      set({ auditSchedule: updatedSchedule });
+      await saveAuditSchedule(context.scopeId, updatedSchedule);
+      void get().loadItems();
+    } finally {
+      zeroizeBytes(dek);
+    }
   },
 }));
 

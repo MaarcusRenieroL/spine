@@ -6,6 +6,7 @@ export type WatchtowerSeverity = "critical" | "warning" | "info";
 export type WatchtowerFindingKind =
   | "weak_password"
   | "reused_password"
+  | "breached_password"
   | "stale_password"
   | "missing_2fa"
   | "insecure_http"
@@ -48,6 +49,7 @@ const EXPIRING_SOON_MS = 30 * 24 * 60 * 60 * 1000;
 export function analyzeVaultHealth(
   items: readonly WatchtowerInputItem[],
   nowMs = Date.now(),
+  breachCounts?: ReadonlyMap<string, number>,
 ): WatchtowerReport {
   const findings: WatchtowerFinding[] = [];
   const passwordOccurrences = new Map<string, WatchtowerInputItem[]>();
@@ -69,6 +71,21 @@ export function analyzeVaultHealth(
           kind: "weak_password",
           severity: "critical",
           message: `Weak password (${entropy} bits entropy). Rotate to a stronger password.`,
+        });
+      }
+
+      const breachCount = breachCounts?.get(pw) ?? 0;
+      if (breachCount > 0) {
+        findings.push({
+          id: `${item.id}:breached_password`,
+          item_id: item.id,
+          item_title: item.secret.title,
+          item_type: item.item_type,
+          kind: "breached_password",
+          severity: "critical",
+          message: `Password appears in ${breachCount.toLocaleString()} known breach${
+            breachCount === 1 ? "" : "es"
+          }. Rotate it now.`,
         });
       }
 
