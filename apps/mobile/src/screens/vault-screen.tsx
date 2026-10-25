@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { DecryptedVaultItem, VaultSortField } from "@spine/core";
 import type { VaultItemType } from "@spine/types";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
@@ -76,6 +78,7 @@ export function VaultScreen() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importSummary, setImportSummary] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchVaultKeys();
@@ -140,11 +143,32 @@ export function VaultScreen() {
 
   const handleImport = async () => {
     if (!importText.trim()) return;
+    setImportError(null);
     const res = await importLoginsJson(importText);
     if (res) {
       setImportSummary(`Imported ${res.imported} login(s), skipped ${res.skipped}.`);
       setImportText("");
       setImportOpen(false);
+    }
+  };
+
+  const handlePickImportFile = async () => {
+    setImportError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/json", "text/csv", "text/plain", "text/comma-separated-values"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const text = await FileSystem.readAsStringAsync(result.assets[0].uri);
+      if (!text.trim()) {
+        setImportError("That file is empty.");
+        return;
+      }
+      setImportText(text);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Could not read that file.");
     }
   };
 
@@ -384,8 +408,8 @@ export function VaultScreen() {
               <SectionLabel label="Import & Emergency" />
               <ListGroup>
                 <ListRow
-                  label="Import Logins (JSON)"
-                  subtitle="Bitwarden or Spine JSON login export"
+                  label="Import Logins"
+                  subtitle="Bitwarden, 1Password, Dashlane, or browser CSV/JSON"
                   chevron
                   onPress={() => setImportOpen(true)}
                 />
@@ -434,7 +458,7 @@ export function VaultScreen() {
       >
         <SafeAreaView style={styles.modalSafe}>
           <NavHeader
-            title="Import Logins (JSON)"
+            title="Import Logins"
             right={
               <Button
                 label="Cancel"
@@ -446,17 +470,29 @@ export function VaultScreen() {
           />
           <ScrollView contentContainerStyle={styles.modalBody}>
             <Text variant="muted">
-              Paste a Bitwarden JSON export (`{`{ "items": [...] }`}`) or an array of Spine login
-              objects. All items are encrypted locally with your 256-bit DEK.
+              Import a Bitwarden or 1Password JSON export, or a CSV export from Chrome, Edge, Brave,
+              Bitwarden, 1Password, or Dashlane. A JSON array of Spine login objects also works.
+              Everything is encrypted locally with your 256-bit DEK.
             </Text>
+            <Button
+              label="Choose Export File"
+              variant="outline"
+              onPress={() => void handlePickImportFile()}
+            />
+            <Text variant="muted">Or paste the export contents below.</Text>
             <Input
-              label="JSON Payload"
+              label="JSON or CSV Payload"
               value={importText}
               onChangeText={setImportText}
               multiline
               mono
               placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
             />
+            {importError ? (
+              <View style={styles.errorBanner}>
+                <RNText style={styles.errorText}>{importError}</RNText>
+              </View>
+            ) : null}
             <Button
               label={saving ? "Importing..." : "Encrypt & Import"}
               loading={saving}

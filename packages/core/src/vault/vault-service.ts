@@ -9,6 +9,7 @@ import {
 import type { LocalDatabase } from "../sqlite/local-store.js";
 import type { LocalEntityRecord } from "../sqlite/registry.js";
 import { uuidv7 } from "../utils/index.js";
+import { parseImportText } from "./importer.js";
 import { preserveRecoveryCodeUsedFlags, sanitizeVaultSecretForType } from "./secret-fields.js";
 
 export interface DecryptedVaultItem {
@@ -436,64 +437,23 @@ export class VaultService {
 
   async importLoginsJson(
     dek: Uint8Array,
-    rawJson: string,
+    rawText: string,
   ): Promise<{ imported: number; skipped: number }> {
-    const parsed: unknown = JSON.parse(rawJson);
-    const records: unknown[] = Array.isArray(parsed)
-      ? parsed
-      : parsed &&
-          typeof parsed === "object" &&
-          Array.isArray((parsed as { items?: unknown[] }).items)
-        ? ((parsed as { items: unknown[] }).items ?? [])
-        : [];
+    const { records, skipped } = parseImportText(rawText);
 
     let imported = 0;
-    let skipped = 0;
 
-    for (const raw of records) {
-      if (!raw || typeof raw !== "object") {
-        skipped += 1;
-        continue;
-      }
-      const entry = raw as Record<string, unknown>;
-      const login =
-        entry.login && typeof entry.login === "object"
-          ? (entry.login as Record<string, unknown>)
-          : null;
-
-      const title = String(entry.name ?? entry.title ?? "").trim();
-      const username = String(login?.username ?? entry.username ?? "").trim() || undefined;
-      const password = String(login?.password ?? entry.password ?? "");
-      const totp = String(login?.totp ?? entry.totp_secret ?? "").trim() || undefined;
-      const notes = String(entry.notes ?? "").trim();
-
-      const urisRaw = Array.isArray(login?.uris)
-        ? login.uris
-            .map((u) =>
-              u && typeof u === "object" ? String((u as { uri?: unknown }).uri ?? "") : "",
-            )
-            .filter(Boolean)
-        : Array.isArray(entry.urls)
-          ? entry.urls.map((u) => String(u)).filter(Boolean)
-          : entry.url
-            ? [String(entry.url)]
-            : [];
-
-      if (!title || (!password && !username && urisRaw.length === 0)) {
-        skipped += 1;
-        continue;
-      }
-
+    for (const record of records) {
       await this.createItem(dek, {
         item_type: "LOGIN",
-        is_favorite: Boolean(entry.favorite ?? entry.is_favorite),
+        is_favorite: record.favorite,
         secret: {
-          title,
-          username,
-          password: password || undefined,
-          urls: urisRaw,
-          totp_secret: totp,
-          notes,
+          title: record.title,
+          username: record.username,
+          password: record.password,
+          urls: record.urls,
+          totp_secret: record.totp,
+          notes: record.notes,
         },
       });
       imported += 1;
