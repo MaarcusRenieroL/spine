@@ -1,0 +1,99 @@
+:root {
+  --p-bg: #0a0d14;
+  --p-surface: #131824;
+  --p-ink: #e9edf3;
+  --p-muted: #8891a1;
+  --p-accent: #5ab9fc;
+  --p-accent-ink: #0a0d14;
+  --p-action: #5ab9fc;
+  --p-action-ink: #0a0d14;
+  --p-inv-bg: #e9edf3;
+  --p-inv-surface: #d7dbe1;
+  --p-inv-ink: #0a0d14;
+  --p-inv-muted: #54575f;
+  --p-inv-accent: #0a0d14;
+  --p-inv-accent-ink: #e9edf3;
+  --p-inv-action: #0a0d14;
+  --p-inv-action-ink: #e9edf3;
+  --font-display: "Instrument Sans", system-ui, sans-serif;
+  --font-text: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.028em;
+  --display-tracking-xl: -0.036em;
+  --display-stretch: 96%;
+  --ly-scale: 1.04;
+}
+
+#modules .panel {
+  --p-h: 300px;
+}
+
+#sync .panel {
+  --p-h: 400px;
+}
+
+#install .panel {
+  --p-h: 420px;
+}
+
+.hero__ui-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px;
+  background: var(--surface);
+}
+
+.hero__ui-wrap .ui-panel {
+  width: 100%;
+}
+
+.app-frame__wrap {
+  width: 100%;
+  padding: 24px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.rows .rows__name small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+
+@media (max-width: 639px) {
+  #modules .panel {
+    --p-h: 155px;
+  }
+
+  #sync .panel {
+    --p-h: 260px;
+  }
+
+  #install .panel {
+    --p-h: 260px;
+  }
+
+  .hero__ui-wrap {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 389px) {
+  .closing .btn--xl {
+    font-size: 15px;
+    padding-inline: 14px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .footer__legal {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
