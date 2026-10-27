@@ -1,50 +1,32 @@
-services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: spine-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-spine}
-      POSTGRES_USER: ${POSTGRES_USER:-spine}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spine_dev_password}
-    command:
-      - postgres
-      - -c
-      - shared_buffers=64MB
-      - -c
-      - work_mem=4MB
-      - -c
-      - maintenance_work_mem=32MB
-      - -c
-      - max_connections=30
-    volumes:
-      - spine_pgdata:/var/lib/postgresql/data
-    mem_limit: 256m
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spine}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+# Spine stack. Requires the shared-services Postgres on the external `shared-dev-net`
+# network (start it first):  cd ~/Desktop/projects/shared-services && docker compose up -d
+# Always start it with the repo-root env file, or the secrets resolve blank and the
+# server refuses to boot in production:
+#   docker compose -f docker/docker-compose.yml --env-file .env up -d
+name: spine
 
+services:
   spine-server:
     build:
       context: ..
       dockerfile: docker/Dockerfile.server
+    image: spine/server:latest
     container_name: spine-server
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
+    networks:
+      - default
+      - shared-dev-net
     environment:
       NODE_ENV: production
       PORT: 3000
       SPINE_DB_MODE: ${SPINE_DB_MODE:-postgres}
-      DATABASE_URL: postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@postgres:5432/${POSTGRES_DB:-spine}
+      DATABASE_URL: postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@root-postgres:5432/${POSTGRES_DB:-spine}
       SPINE_STORAGE_DIR: /data/blobs
       SPINE_JWT_SECRET: ${SPINE_JWT_SECRET}
       SPINE_SERVER_MASTER_KEY: ${SPINE_SERVER_MASTER_KEY}
       SPINE_PASSWORD_PEPPER: ${SPINE_PASSWORD_PEPPER}
       SPINE_TRUST_PROXY: ${SPINE_TRUST_PROXY:-1}
+      SPINE_REQUEST_LOG: ${SPINE_REQUEST_LOG:-1}
       SPINE_CORS_ORIGINS: ${SPINE_CORS_ORIGINS:-}
       GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
       GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
@@ -68,6 +50,7 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.web
+    image: spine/web:latest
     container_name: spine-web
     restart: unless-stopped
     depends_on:
@@ -105,7 +88,10 @@ services:
     mem_limit: 48m
 
 volumes:
-  spine_pgdata:
   spine_blobs:
   caddy_data:
   caddy_config:
+
+networks:
+  shared-dev-net:
+    external: true
