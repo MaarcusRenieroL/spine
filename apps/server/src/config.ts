@@ -27,6 +27,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Maximum accepted request body size in bytes. */
   bodyLimitBytes: number;
+  /** Log one line per request (method, path, status, duration, client). */
+  requestLog: boolean;
   /** Google OAuth2 client ID for Gmail finance ingestion. */
   gmailClientId: string;
   /** Google OAuth2 client secret for Gmail finance ingestion. */
@@ -117,6 +119,9 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     corsOrigins,
     trustProxy: overrides.trustProxy ?? process.env.SPINE_TRUST_PROXY === "1",
     bodyLimitBytes: overrides.bodyLimitBytes ?? 1024 * 1024,
+    requestLog:
+      overrides.requestLog ??
+      (process.env.SPINE_REQUEST_LOG !== "0" && process.env.NODE_ENV !== "test"),
     gmailClientId: overrides.gmailClientId ?? process.env.GMAIL_CLIENT_ID ?? "",
     gmailClientSecret: overrides.gmailClientSecret ?? process.env.GMAIL_CLIENT_SECRET ?? "",
     gmailRedirectUri:

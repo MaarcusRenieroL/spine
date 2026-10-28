@@ -144,11 +144,26 @@ CORS is deny-by-default and only allows origins listed in
 are capped at 1 MiB. The rate limiter uses the socket address unless
 `SPINE_TRUST_PROXY=1`, and prunes its buckets.
 
+Every request logs one stdout line — timestamp, method, path (without the query
+string, which can carry OAuth codes), status, duration, client address and user
+agent — visible with `docker logs spine-server`; set `SPINE_REQUEST_LOG=0` to
+silence it. Unknown routes answer JSON `{"error": ..., "code": "NOT_FOUND"}` and
+unhandled errors answer `{"error": ..., "code": "INTERNAL_ERROR"}` after printing
+the stack, so the app can display the reason instead of a bare red dot. Under
+Docker Desktop for macOS the client address is the VM gateway
+(`192.168.65.1`), so the user agent is what distinguishes the phone from the
+container healthcheck. On the client, `checkConnection` reports the attempted
+URL plus the transport error or HTTP status in the welcome-screen banner.
+
 ## 8. Deployment
 
-`docker/docker-compose.yml` runs the server plus PostgreSQL 16. The default
+`docker/docker-compose.yml` runs the server and web containers. PostgreSQL is
+not part of this stack: the server joins the external `shared-dev-net` network
+and connects to the shared `root-postgres` instance via `DATABASE_URL`. The
 server adapter is selected from `DATABASE_URL`: set it for PostgreSQL, leave it
 empty for the local SQLite file. The container follows the Node 24 pin.
+Start compose with the repo-root env file:
+`docker compose -f docker/docker-compose.yml --env-file .env up -d`.
 
 ## 9. Testing
 
