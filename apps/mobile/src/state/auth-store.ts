@@ -439,26 +439,41 @@ export const useAuthStore = create<AppState>((set, get) => ({
   },
 
   checkConnection: async () => {
+    const serverUrl = get().serverUrl;
     set({ loading: true, apiError: null });
     try {
       const client = makeClient(get, set);
       const res = await client.health();
-      const reachable = Boolean(res.ok && res.data?.status === "ok");
-      let ownerExists = get().ownerExists;
-      if (reachable) {
-        const statusRes = await client.getAuthStatus();
-        if (statusRes.ok && statusRes.data) {
-          ownerExists = statusRes.data.owner_exists;
-        }
+      if (!res.ok) {
+        const detail = res.error && !res.error.startsWith("HTTP") ? ` — ${res.error}` : "";
+        set({
+          serverReachable: false,
+          apiError: `${serverUrl} answered HTTP ${res.status}${detail}`,
+        });
+        return false;
       }
+      if (res.data?.status !== "ok") {
+        set({
+          serverReachable: false,
+          apiError: `${serverUrl}/health did not report status "ok"`,
+        });
+        return false;
+      }
+
+      const statusRes = await client.getAuthStatus();
       set({
-        serverReachable: reachable,
-        ownerExists,
-        apiError: reachable ? null : (res.error ?? "Unable to reach server"),
+        serverReachable: true,
+        ownerExists:
+          statusRes.ok && statusRes.data ? statusRes.data.owner_exists : get().ownerExists,
       });
-      return reachable;
-    } catch {
-      set({ serverReachable: false, apiError: "Unable to reach server" });
+      return true;
+    } catch (error) {
+      set({
+        serverReachable: false,
+        apiError: `Cannot reach ${serverUrl} — ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      });
       return false;
     } finally {
       set({ loading: false });
