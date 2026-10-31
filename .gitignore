@@ -42,3 +42,7 @@ apps/landing/.next/
 apps/landing/out/
 target/
 *.log
+
+# Release artifacts live on GitHub Releases, not in git history
+releases/*.apk
+releases/*.apk.sha256
