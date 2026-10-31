@@ -31,6 +31,14 @@ export function sha1HexUpper(input: string | Uint8Array): string {
     .toUpperCase();
 }
 
+/**
+ * Raw SHA-256 digest as Uint8Array.
+ */
+export function sha256Raw(input: string | Uint8Array): Uint8Array {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+  return sha256(bytes);
+}
+
 export * from "./aead.js";
 export * from "./kdf.js";
 export * from "./recovery-key.js";
