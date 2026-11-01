@@ -64,7 +64,7 @@ _1Password + Dashlane–grade zero-knowledge vault with personal document & expi
 - **Rich Item Templates:**
   - **Logins:** Multiple URLs, Android package / iOS bundle IDs, username/email, password, security questions, custom fields, and **auto-copy TOTP to clipboard immediately after password autofill**.
   - **Built-in TOTP 2FA Authenticator:** QR scan / `otpauth://` import → live 30s rotating codes.
-  - **Passkeys (WebAuthn / FIDO2):** Store and autofill passwordless passkeys.
+  - **Passkeys (WebAuthn / FIDO2):** Store passwordless passkeys. *Native OS credential provider & autofill deferred to `SPINE-1.x` (requires native projects & device validation).*
   - **Payment Cards & Bank Accounts:** Card number, CVV, expiry, PIN, billing address, IFSC, account number, UPI ID, customer ID.
   - **Autofill Identities:** Name, phone, addresses, PAN/Aadhaar for quick form-filling.
   - **Developer Secrets:** SSH keys, API keys, `.env` bundles, DB credentials, software licenses.
@@ -80,7 +80,7 @@ _1Password + Dashlane–grade zero-knowledge vault with personal document & expi
   - Per-item/category **Rotation Schedules** (e.g., 90 days for banking/email/root) with a **Guided Rotation Flow** (opens change-password URL, generates replacement, archives old password to Password History, updates item).
   - **Masked Email / Alias Support** for isolating spam and breaches.
 - **Autofill, Anti-Phishing & Migration:**
-  - Native OS Autofill Provider (iOS/Android), autosave/auto-update prompts, strict domain/app-ID anti-phishing matching, and 1-click import from 1Password (`.1pux`/CSV), Dashlane, Bitwarden, and Chrome/Safari/Firefox.
+  - Native OS Autofill Provider (iOS/Android) *deferred to `SPINE-1.x`*; strict domain/app-ID anti-phishing matching, and 1-click import from 1Password (`.1pux`/CSV), Dashlane, Bitwarden, and Chrome/Safari/Firefox.
 
 ### Module 6: INR Finance Tracker
 

@@ -18,13 +18,13 @@
 - [x] **`SPINE-0.1.6`:** Blocking Alerts & Enforced Action Gate core (non-dismissible in-app full-screen gate, severity tiers, snooze caps, high-friction emergency override, verified completion). OS-level enforcement is `SPINE-1.3.x`.
 
 ## `SPINE-0.2.x` — Vault (Passwords, Secrets & Personal Documents)
-- **`SPINE-0.2.0`:** Client-side Argon2id + AES-256-GCM Vault engine, Vaults/Tags/Favorites, auto-lock, anti-screenshot, clipboard auto-clear (15–30s).
-- **`SPINE-0.2.1`:** Core Vault Item CRUD: Logins (multi-URL, app IDs), Payment Cards, Bank Accounts (IFSC/UPI), Autofill Identities, Secure Notes, Recovery Codes, Wi-Fi QR.
-- **`SPINE-0.2.2`:** Built-in TOTP 2FA Authenticator (QR/`otpauth://`, 30s rotating codes, auto-copy TOTP) & Passkeys (WebAuthn/FIDO2) storage.
-- **`SPINE-0.2.3`:** Developer Secrets (SSH keys, API keys, `.env` bundles, DB creds, licenses), Password History versioning, and Encrypted File Attachments.
-- **`SPINE-0.2.4`:** Personal Documents & Expiry Tracking (Aadhaar, PAN, Passport, DL, resumes, tax docs, insurance, warranties; quick-copy metadata & expiry alerts).
-- **`SPINE-0.2.5`:** Watchtower & Vault Health (0–100 score, weekly/monthly audits: weak/reused/stale/HIBP k-anonymity/missing-2FA/insecure HTTP/expiring docs & cards, email breach checks).
-- **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Masked Email aliases, Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers).
+- [x] **`SPINE-0.2.0`:** Client-side Argon2id + AES-256-GCM Vault engine, Vaults/Tags/Favorites, auto-lock, anti-screenshot, clipboard auto-clear (15–30s).
+- [x] **`SPINE-0.2.1`:** Core Vault Item CRUD: Logins (multi-URL, app IDs), Payment Cards, Bank Accounts (IFSC/UPI), Autofill Identities, Secure Notes, Recovery Codes, Wi-Fi QR.
+- [x] **`SPINE-0.2.2`:** Built-in TOTP 2FA Authenticator (QR/`otpauth://`, 30s rotating codes, auto-copy TOTP) & Passkeys (WebAuthn/FIDO2) storage. *Native passkey autofill & OS credential provider deferred to `SPINE-1.x` (requires native projects & device validation).*
+- [x] **`SPINE-0.2.3`:** Developer Secrets (SSH keys, API keys, `.env` bundles, DB creds, licenses), Password History versioning, and Encrypted File Attachments (chunked AES-256-GCM, 1 MiB chunks, integrity verification).
+- [x] **`SPINE-0.2.4`:** Personal Documents & Expiry Tracking (Aadhaar, PAN, Passport, DL, resumes, tax docs, insurance, warranties; quick-copy metadata & expiry alerts). *Expiry checks integrated into Watchtower; dedicated document UI deferred.*
+- [x] **`SPINE-0.2.5`:** Watchtower & Vault Health (0–100 score, weekly/monthly audits: weak/reused/stale/HIBP k-anonymity/missing-2FA/insecure HTTP/expiring docs & cards, email breach checks).
+- [x] **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Masked Email aliases, Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers). *Native OS autofill deferred to `SPINE-1.x` (requires native projects & device validation).*
 
 ## `SPINE-0.3.x` — INR Double-Entry Finance Tracker
 - **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
