@@ -52,6 +52,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The db tests import their own package, so they need packages/db/dist —
+      # plus @spine/types/dist that it compiles against. `--filter <pkg>^...`
+      # builds the dependencies only; the plain filter builds the package.
+      - run: pnpm --filter @spine/db^... build
+      - run: pnpm --filter @spine/db build
       - run: pnpm --filter @spine/db test
         env:
           SPINE_TEST_DATABASE_URL: postgres://spine:spine_test_password@localhost:5432/spine_test
