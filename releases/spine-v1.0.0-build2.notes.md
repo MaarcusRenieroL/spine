@@ -4,7 +4,7 @@ First published build of Spine: a single-user, self-hosted, offline-first person
 system for Android. The phone owns the data (SQLite) and syncs to your own server; nothing
 leaves your devices.
 
-Build 1 was never published. Install this one.
+This is the build to install. It supersedes the build-1 APK that briefly shipped on this tag.
 
 ## Install
 
