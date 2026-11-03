@@ -44,6 +44,7 @@ export type VaultConfigurationStatus = "unknown" | "unconfigured" | "configured"
 export interface VaultOperationContext {
   scopeId: string;
   lockEpoch: number;
+  loadGeneration: number;
 }
 
 interface VaultSessionSnapshot extends VaultOperationContext {
@@ -88,10 +89,12 @@ interface VaultKeyState {
     preserveBundleCache?: boolean;
     preserveRecoveryDraft?: boolean;
     preservePreferences?: boolean;
+    scopeId?: string | null;
   }) => Promise<void>;
 }
 
 let lockEpoch = 0;
+let loadGeneration = 0;
 let autoLockTimer: ReturnType<typeof setTimeout> | null = null;
 const vaultOperationQueues = new Map<string, Promise<void>>();
 
@@ -144,15 +147,23 @@ function requireScopeId(): string {
 }
 
 function isCurrentContext(context: VaultOperationContext): boolean {
-  return context.lockEpoch === lockEpoch && currentScopeId() === context.scopeId;
+  return (
+    context.lockEpoch === lockEpoch &&
+    currentScopeId() === context.scopeId &&
+    context.loadGeneration === loadGeneration
+  );
 }
 
 export function captureVaultOperationContext(): VaultOperationContext {
-  return { scopeId: requireScopeId(), lockEpoch };
+  return { scopeId: requireScopeId(), lockEpoch, loadGeneration };
 }
 
 export function isVaultOperationContextCurrent(context: VaultOperationContext): boolean {
   return isCurrentContext(context);
+}
+
+export function incrementVaultLoadGeneration(): void {
+  loadGeneration += 1;
 }
 
 function captureVaultSession(scopeId: string): VaultSessionSnapshot {
@@ -163,6 +174,7 @@ function captureVaultSession(scopeId: string): VaultSessionSnapshot {
   return {
     scopeId,
     lockEpoch,
+    loadGeneration,
     serverUrl: auth.serverUrl,
     accessToken: auth.tokens?.access_token ?? null,
     refreshToken: auth.tokens?.refresh_token ?? null,
@@ -616,7 +628,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     const scopeId = currentScopeId();
     if (!scopeId) return;
     await withVaultOperationLock(scopeId, async () => {
-      const context: VaultOperationContext = { scopeId, lockEpoch };
+      const context: VaultOperationContext = { scopeId, lockEpoch, loadGeneration };
       if (!isCurrentContext(context)) return;
 
       const draft = await loadRecoveryKeyDraft(scopeId);
@@ -657,7 +669,7 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     const scopeId = currentScopeId();
     if (!scopeId) return;
     await withVaultOperationLock(scopeId, async () => {
-      const context: VaultOperationContext = { scopeId, lockEpoch };
+      const context: VaultOperationContext = { scopeId, lockEpoch, loadGeneration };
       if (!isCurrentContext(context)) return;
       await clearRecoveryKeyDraft(scopeId);
       if (!isCurrentContext(context)) return;
@@ -1224,7 +1236,12 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     clearAutoLockTimer();
     zeroizeBytes(get().dek);
     void clearSensitiveClipboard();
-    set({ dek: null, unlocked: false, loading: false });
+    set({
+      dek: null,
+      unlocked: false,
+      loading: false,
+      pendingRecoveryWords: [], // Clear plaintext recovery words on lock
+    });
   },
 
   requireDek: () => {
@@ -1238,8 +1255,15 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
     return new Uint8Array(dek);
   },
 
-  resetVaultState: async (options = {}) => {
-    const scopeId = currentScopeId();
+  resetVaultState: async (
+    options: {
+      preserveBundleCache?: boolean;
+      preserveRecoveryDraft?: boolean;
+      preservePreferences?: boolean;
+      scopeId?: string | null;
+    } = {},
+  ) => {
+    const scopeId = options.scopeId ?? currentScopeId();
     lockEpoch += 1;
     clearAutoLockTimer();
     zeroizeBytes(get().dek);

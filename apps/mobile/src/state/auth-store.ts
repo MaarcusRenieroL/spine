@@ -1,6 +1,7 @@
 import { SpineApiClient } from "@spine/api-client";
 import type { ActiveSessionItem, AppearanceTheme, AuthTokens, AuthUser } from "@spine/types";
 import { create } from "zustand";
+import { createAccountScopeId } from "../lib/account-scope";
 import { authenticateBiometric, isBiometricAvailable } from "../lib/biometrics";
 import { configureLocalDbScope, purgeLocalDbScope } from "../lib/local-db";
 import {
@@ -33,6 +34,7 @@ interface AuthOperationContext {
   epoch: number;
   serverUrl: string;
   userId: string | null;
+  scopeId: string | null;
 }
 
 let authEpoch = 0;
@@ -42,10 +44,12 @@ export function getAuthSessionEpoch(): number {
 }
 
 function captureAuthOperationContext(state: AppState): AuthOperationContext {
+  const userId = state.user?.id ?? null;
   return {
     epoch: authEpoch,
     serverUrl: state.serverUrl,
-    userId: state.user?.id ?? null,
+    userId,
+    scopeId: userId ? createAccountScopeId({ serverUrl: state.serverUrl, userId }) : null,
   };
 }
 
@@ -879,6 +883,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
     const operation = target?.is_current
       ? beginAuthIdentityOperation(get)
       : captureAuthOperationContext(get());
+    // Capture the scope/epoch BEFORE any async operations
+    const targetScope = operation.scopeId;
+    const targetEpoch = operation.epoch;
     set({ loading: true, apiError: null });
     try {
       const client = makeClient(get, set, operation);
@@ -890,6 +897,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }
       if (target?.is_current) {
         const cleanupFailures: unknown[] = [];
+        // Perform cleanup BEFORE checking epoch again, but pass explicit scope/epoch
         try {
           await clearTokens();
           await clearAuthUser();
@@ -901,6 +909,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
             preserveBundleCache: true,
             preserveRecoveryDraft: true,
             preservePreferences: true,
+            scopeId: targetScope, // Explicit scope to prevent race
           });
         } catch (error) {
           cleanupFailures.push(error);
@@ -910,6 +919,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         } catch (error) {
           cleanupFailures.push(error);
         }
+        // Now verify the operation is still current
         if (!isAuthEpochCurrent(operation)) return false;
         configureLocalDbScope(null);
         useSyncStore.getState().resetSyncState();
@@ -920,6 +930,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
           locked: false,
           onboardingStep: null,
           ...CLEARED_ACCOUNT_SECRETS,
+          email: "",
+          displayName: "",
+          twoFactorEnabled: false,
           apiError:
             cleanupFailures.length > 0
               ? "The session was revoked, but some local device security data could not be removed."
@@ -964,6 +977,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
 
   deleteAccount: async (password) => {
     const operation = beginAuthIdentityOperation(get);
+    // Capture scope/epoch BEFORE any async operations
+    const targetScope = operation.scopeId;
+    const targetEpoch = operation.epoch;
     set({ loading: true, apiError: null });
     try {
       const client = makeClient(get, set, operation);
@@ -973,6 +989,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Failed to delete account" });
         return false;
       }
+      // Capture the account scope BEFORE clearing state
       const deletedScope = get().user
         ? { serverUrl: get().serverUrl, userId: get().user?.id ?? "" }
         : null;
@@ -984,7 +1001,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
         cleanupFailures.push(error);
       }
       try {
-        await useVaultKeyStore.getState().resetVaultState();
+        await useVaultKeyStore.getState().resetVaultState({
+          scopeId: targetScope, // Explicit scope to prevent race
+        });
       } catch (error) {
         cleanupFailures.push(error);
       }
@@ -1000,6 +1019,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
           cleanupFailures.push(error);
         }
       }
+      // Now verify the operation is still current
       if (!isAuthEpochCurrent(operation)) return false;
       configureLocalDbScope(null);
       useSyncStore.getState().resetSyncState();
@@ -1032,6 +1052,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
 
   signOut: async () => {
     const operation = beginAuthIdentityOperation(get);
+    // Capture scope/epoch BEFORE any async operations
+    const targetScope = operation.scopeId;
+    const targetEpoch = operation.epoch;
     try {
       const client = makeClient(get, set, operation);
       await client.signOut();
@@ -1051,6 +1074,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
         preserveBundleCache: true,
         preserveRecoveryDraft: true,
         preservePreferences: true,
+        scopeId: targetScope, // Explicit scope to prevent race
       });
     } catch (error) {
       cleanupFailures.push(error);
@@ -1060,6 +1084,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
     } catch (error) {
       cleanupFailures.push(error);
     }
+    // Verify the operation is still current
     if (!isAuthEpochCurrent(operation)) return;
     configureLocalDbScope(null);
     useSyncStore.getState().resetSyncState();
@@ -1068,6 +1093,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
       tokens: null,
       sessions: [],
       ...CLEARED_ACCOUNT_SECRETS,
+      email: "",
+      displayName: "",
+      twoFactorEnabled: false,
       apiError:
         cleanupFailures.length > 0
           ? "Signed out, but some local device security data could not be removed."
