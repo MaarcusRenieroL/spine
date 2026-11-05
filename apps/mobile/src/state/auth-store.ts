@@ -494,10 +494,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
   },
 
   completeTwoFactorSetup: async (code) => {
+    const operation = captureAuthOperationContext(get());
     set({ loading: true, apiError: null });
     try {
-      const client = makeClient(get, set);
+      const client = makeClient(get, set, operation);
       const res = await client.confirmTwoFactor({ code });
+      if (!isAuthOperationContextCurrent(operation, get())) return false;
       if (!res.ok) {
         set({ apiError: res.error ?? "Invalid 6-digit code" });
         return false;
@@ -509,10 +511,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }));
       return true;
     } catch {
-      set({ apiError: "Network error — check server connection" });
+      if (isAuthOperationContextCurrent(operation, get())) {
+        set({ apiError: "Network error — check server connection" });
+      }
       return false;
     } finally {
-      set({ loading: false });
+      if (isAuthEpochCurrent(operation)) set({ loading: false });
     }
   },
 
@@ -520,10 +524,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
     set({ twoFactorEnabled: false, apiError: null, onboardingStep: "recovery_key" }),
 
   startTwoFactorSetup: async () => {
+    const operation = captureAuthOperationContext(get());
     set({ loading: true, apiError: null });
     try {
-      const client = makeClient(get, set);
+      const client = makeClient(get, set, operation);
       const res = await client.setupTwoFactor();
+      if (!isAuthOperationContextCurrent(operation, get())) return false;
       if (!res.ok || !res.data) {
         set({ apiError: res.error ?? "Could not start 2FA setup" });
         return false;
@@ -535,18 +541,22 @@ export const useAuthStore = create<AppState>((set, get) => ({
       });
       return true;
     } catch {
-      set({ apiError: "Network error — check server connection" });
+      if (isAuthOperationContextCurrent(operation, get())) {
+        set({ apiError: "Network error — check server connection" });
+      }
       return false;
     } finally {
-      set({ loading: false });
+      if (isAuthEpochCurrent(operation)) set({ loading: false });
     }
   },
 
   confirmTwoFactorInSettings: async (code) => {
+    const operation = captureAuthOperationContext(get());
     set({ loading: true, apiError: null });
     try {
-      const client = makeClient(get, set);
+      const client = makeClient(get, set, operation);
       const res = await client.confirmTwoFactor({ code });
+      if (!isAuthOperationContextCurrent(operation, get())) return false;
       if (!res.ok) {
         set({ apiError: res.error ?? "Invalid 6-digit code" });
         return false;
@@ -557,18 +567,22 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }));
       return true;
     } catch {
-      set({ apiError: "Network error — check server connection" });
+      if (isAuthOperationContextCurrent(operation, get())) {
+        set({ apiError: "Network error — check server connection" });
+      }
       return false;
     } finally {
-      set({ loading: false });
+      if (isAuthEpochCurrent(operation)) set({ loading: false });
     }
   },
 
   disableTwoFactor: async (password) => {
+    const operation = captureAuthOperationContext(get());
     set({ loading: true, apiError: null });
     try {
-      const client = makeClient(get, set);
+      const client = makeClient(get, set, operation);
       const res = await client.disableTwoFactor({ password });
+      if (!isAuthOperationContextCurrent(operation, get())) return false;
       if (!res.ok) {
         set({ apiError: res.error ?? "Could not disable 2FA" });
         return false;
@@ -581,10 +595,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }));
       return true;
     } catch {
-      set({ apiError: "Network error — check server connection" });
+      if (isAuthOperationContextCurrent(operation, get())) {
+        set({ apiError: "Network error — check server connection" });
+      }
       return false;
     } finally {
-      set({ loading: false });
+      if (isAuthEpochCurrent(operation)) set({ loading: false });
     }
   },
 

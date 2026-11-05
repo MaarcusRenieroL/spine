@@ -711,13 +711,24 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
         let warning: string | null = null;
 
         if (needsVaultKdfUpgrade(bundle)) {
-          const nextBundle = await rewrapDekWithNewMasterPasswordAsync(
-            bundle,
-            dek,
-            masterPassword,
-            ARGON2ID_VAULT_PARAMS,
-            deriveVaultKeyNative,
-          );
+          let nextBundle: VaultKeyBundle;
+          try {
+            nextBundle = await rewrapDekWithNewMasterPasswordAsync(
+              bundle,
+              dek,
+              masterPassword,
+              ARGON2ID_VAULT_PARAMS,
+              deriveVaultKeyNative,
+            );
+          } catch (error) {
+            zeroizeBytes(dek);
+            if (!isCurrentContext(snapshot)) return false;
+            set({
+              loading: false,
+              error: vaultOperationError(error, "Failed to prepare KDF upgrade"),
+            });
+            return false;
+          }
           if (!isCurrentContext(snapshot)) {
             zeroizeBytes(dek);
             return false;
@@ -757,13 +768,25 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
               return false;
             }
             if (needsVaultKdfUpgrade(currentBundle)) {
-              const rebasedBundle = await rewrapDekWithNewMasterPasswordAsync(
-                currentBundle,
-                currentDek,
-                masterPassword,
-                ARGON2ID_VAULT_PARAMS,
-                deriveVaultKeyNative,
-              );
+              let rebasedBundle: VaultKeyBundle;
+              try {
+                rebasedBundle = await rewrapDekWithNewMasterPasswordAsync(
+                  currentBundle,
+                  currentDek,
+                  masterPassword,
+                  ARGON2ID_VAULT_PARAMS,
+                  deriveVaultKeyNative,
+                );
+              } catch (error) {
+                zeroizeBytes(currentDek);
+                zeroizeBytes(dek);
+                if (!isCurrentContext(snapshot)) return false;
+                set({
+                  loading: false,
+                  error: vaultOperationError(error, "Failed to prepare KDF upgrade after conflict"),
+                });
+                return false;
+              }
               zeroizeBytes(currentDek);
               if (!isCurrentContext(snapshot)) {
                 zeroizeBytes(dek);
@@ -1009,13 +1032,28 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
           });
           return false;
         }
-        nextBundle = await rewrapDekWithNewMasterPasswordAsync(
-          currentBundle,
-          currentDek,
-          newPassword,
-          ARGON2ID_VAULT_PARAMS,
-          deriveVaultKeyNative,
-        );
+        let nextBundle: VaultKeyBundle;
+        try {
+          nextBundle = await rewrapDekWithNewMasterPasswordAsync(
+            currentBundle,
+            currentDek,
+            newPassword,
+            ARGON2ID_VAULT_PARAMS,
+            deriveVaultKeyNative,
+          );
+        } catch (error) {
+          zeroizeBytes(currentDek);
+          zeroizeBytes(dek);
+          if (!isCurrentContext(snapshot)) return false;
+          set({
+            loading: false,
+            error: vaultOperationError(
+              error,
+              "Failed to prepare Master Password change after conflict",
+            ),
+          });
+          return false;
+        }
         zeroizeBytes(currentDek);
         if (!isCurrentContext(snapshot)) {
           zeroizeBytes(dek);
@@ -1154,13 +1192,27 @@ export const useVaultKeyStore = create<VaultKeyState>((set, get) => ({
           });
           return false;
         }
-        nextBundle = await rewrapDekWithNewMasterPasswordAsync(
-          currentBundle,
-          dek,
-          newMasterPassword,
-          ARGON2ID_VAULT_PARAMS,
-          deriveVaultKeyNative,
-        );
+        let nextBundle: VaultKeyBundle;
+        try {
+          nextBundle = await rewrapDekWithNewMasterPasswordAsync(
+            currentBundle,
+            dek,
+            newMasterPassword,
+            ARGON2ID_VAULT_PARAMS,
+            deriveVaultKeyNative,
+          );
+        } catch (error) {
+          zeroizeBytes(dek);
+          if (!isCurrentContext(snapshot)) return false;
+          set({
+            loading: false,
+            error: vaultOperationError(
+              error,
+              "Failed to prepare recovered Vault key after conflict",
+            ),
+          });
+          return false;
+        }
         response = await updateVaultKeysSafely(
           client,
           nextBundle,
