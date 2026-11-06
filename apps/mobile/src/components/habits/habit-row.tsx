@@ -55,7 +55,7 @@ export function HabitRow({
             e.stopPropagation();
             onIncrement(step);
           }}
-          hitSlop={6}
+          hitSlop={9}
           style={[
             styles.checkBox,
             isCompleted && styles.checkBoxDone,
@@ -76,7 +76,7 @@ export function HabitRow({
             e.stopPropagation();
             onToggle();
           }}
-          hitSlop={6}
+          hitSlop={9}
           style={[
             styles.checkBox,
             isCompleted && styles.checkBoxDone,
@@ -130,7 +130,7 @@ export function HabitRow({
                     e.stopPropagation();
                     onIncrement(-step);
                   }}
-                  hitSlop={6}
+                  hitSlop={9}
                   style={styles.stepBtn}
                 >
                   <RNText style={styles.stepBtnText}>-{step}</RNText>
@@ -140,7 +140,7 @@ export function HabitRow({
                     e.stopPropagation();
                     onIncrement(step);
                   }}
-                  hitSlop={6}
+                  hitSlop={9}
                   style={[styles.stepBtn, styles.stepBtnPrimary]}
                 >
                   <RNText style={styles.stepBtnPrimaryText}>+{step}</RNText>

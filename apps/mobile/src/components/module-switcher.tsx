@@ -253,7 +253,7 @@ export function ModuleSwitcherModal({
                             void reorderStarredModule(mod.id, "left");
                           }}
                           disabled={idx === 0}
-                          hitSlop={6}
+                          hitSlop={9}
                           accessibilityLabel={`Move ${mod.name} left`}
                           style={[
                             styles.reorderBtn,
@@ -269,7 +269,7 @@ export function ModuleSwitcherModal({
                             void reorderStarredModule(mod.id, "right");
                           }}
                           disabled={idx === pinnedEntries.length - 1}
-                          hitSlop={6}
+                          hitSlop={9}
                           accessibilityLabel={`Move ${mod.name} right`}
                           style={[
                             styles.reorderBtn,
@@ -284,7 +284,7 @@ export function ModuleSwitcherModal({
                             e.stopPropagation();
                             void toggleStarModule(mod.id);
                           }}
-                          hitSlop={8}
+                          hitSlop={9}
                           accessibilityLabel={`Unstar ${mod.name}`}
                           style={styles.starBtn}
                         >
@@ -321,7 +321,7 @@ export function ModuleSwitcherModal({
                                 e.stopPropagation();
                                 void toggleStarModule(mod.id);
                               }}
-                              hitSlop={8}
+                              hitSlop={9}
                               accessibilityLabel={
                                 isStarred ? `Unstar ${mod.name}` : `Star ${mod.name}`
                               }

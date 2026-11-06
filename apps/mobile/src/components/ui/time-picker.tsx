@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
@@ -7,8 +7,12 @@ import type { ThemePalette } from "../../theme/themes";
 import { Button } from "./button";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
-const MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
 const QUICK_TIMES = ["09:00", "12:00", "18:00", "21:30", "22:00"];
+
+/** Rendered height of one `numRow`: `paddingVertical: 9` * 2 plus the ~18px
+ *  line box of `numText` (fontSize 15). Kept in sync with `styles.numRow`. */
+const ITEM_HEIGHT = 36;
 
 export function TimePicker({
   label,
@@ -31,6 +35,8 @@ export function TimePicker({
   const [open, setOpen] = useState(false);
   const [hour, setHour] = useState("18");
   const [minute, setMinute] = useState("00");
+  const hourScrollRef = useRef<ScrollView | null>(null);
+  const minuteScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -43,6 +49,16 @@ export function TimePicker({
       setMinute("00");
     }
   }, [open, value]);
+
+  // Scroll both columns to the selected value when the sheet opens, so a time
+  // read back from storage (ICS import, time block, non-5-minute minute) is
+  // visible and highlighted instead of sitting off-screen below the fold.
+  // `ScrollView` exposes `scrollTo({ y })` (not FlatList's `scrollToOffset`).
+  useEffect(() => {
+    if (!open) return;
+    hourScrollRef.current?.scrollTo({ y: Number(hour) * ITEM_HEIGHT, animated: false });
+    minuteScrollRef.current?.scrollTo({ y: Number(minute) * ITEM_HEIGHT, animated: false });
+  }, [open, hour, minute]);
 
   function confirm(hhmm: string | null) {
     onChange(hhmm);
@@ -113,7 +129,11 @@ export function TimePicker({
             <View style={styles.columnsRow}>
               <View style={styles.colBox}>
                 <RNText style={styles.colLabel}>Hour</RNText>
-                <ScrollView style={styles.colScroll} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  ref={hourScrollRef}
+                  style={styles.colScroll}
+                  showsVerticalScrollIndicator={false}
+                >
                   {HOURS.map((h) => {
                     const active = hour === h;
                     return (
@@ -135,7 +155,11 @@ export function TimePicker({
 
               <View style={styles.colBox}>
                 <RNText style={styles.colLabel}>Minute</RNText>
-                <ScrollView style={styles.colScroll} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  ref={minuteScrollRef}
+                  style={styles.colScroll}
+                  showsVerticalScrollIndicator={false}
+                >
                   {MINUTES.map((m) => {
                     const active = minute === m;
                     return (

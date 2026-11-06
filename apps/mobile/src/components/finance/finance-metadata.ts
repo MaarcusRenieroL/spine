@@ -116,6 +116,20 @@ export function formatMsToDateInput(ms: number | null | undefined): string {
 export function parseDateInputToMs(input: string): number | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
+
+  // Parse YYYY-MM-DD as local calendar date anchored at local noon
+  // to avoid timezone drift (matching packages/core/src/habits/date-utils.ts convention)
+  const isoDateMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDateMatch) {
+    const year = Number(isoDateMatch[1]);
+    const month = Number(isoDateMatch[2]);
+    const day = Number(isoDateMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Date(year, month - 1, day, 12, 0, 0, 0).getTime();
+    }
+  }
+
+  // Graceful fallback for other valid date strings (ISO with time, etc.)
   const parsed = Date.parse(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }

@@ -217,7 +217,9 @@ export function ListRow({
     >
       {left ? <View style={styles.listRowLeft}>{left}</View> : null}
       <View style={styles.flex}>
-        <Text style={[styles.listRowLabel, { color: palette.fg }]}>{label}</Text>
+        <Text style={[styles.listRowLabel, { color: palette.fg }]} numberOfLines={1}>
+          {label}
+        </Text>
         {subtitle ? (
           <Text style={[styles.listRowSubtitle, { color: palette.fgMuted }]}>{subtitle}</Text>
         ) : null}
@@ -561,10 +563,12 @@ export function Row({
   label,
   value,
   mono = false,
+  truncateValue = true,
 }: {
   label: string;
   value: string;
   mono?: boolean;
+  truncateValue?: boolean;
 }) {
   const styles = useThemedStyles(createStyles);
   const palette = useThemePalette();
@@ -572,8 +576,13 @@ export function Row({
     <View style={styles.kvRow}>
       <Text style={[styles.kvLabel, { color: palette.fgMuted }]}>{label}</Text>
       <Text
-        style={[styles.kvValue, { color: palette.fg }, mono && styles.monoText]}
-        numberOfLines={1}
+        style={[
+          styles.kvValue,
+          { color: palette.fg },
+          mono && styles.monoText,
+          !truncateValue && { maxWidth: undefined, flexShrink: 1, flexWrap: "wrap" as const },
+        ]}
+        numberOfLines={truncateValue ? 1 : 0}
       >
         {value}
       </Text>

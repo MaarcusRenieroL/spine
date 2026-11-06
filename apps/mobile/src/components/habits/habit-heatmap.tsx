@@ -3,23 +3,18 @@ import { useRef, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
+import { heatLevelColors } from "./heat-ramp";
+import { weekdayRailLabels } from "./weekday-rail";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function cellColor(cell: HeatmapCell, palette: ThemePalette): string {
+function cellColor(
+  cell: HeatmapCell,
+  palette: ThemePalette,
+  ramp: readonly [string, string, string, string, string],
+): string {
   if (cell.status === "RELAPSED") return palette.danger;
-  switch (cell.level) {
-    case 4:
-      return palette.fg;
-    case 3:
-      return "#3F3F46";
-    case 2:
-      return "#71717A";
-    case 1:
-      return "#D4D4D8";
-    default:
-      return palette.surfaceAlt;
-  }
+  return ramp[cell.level];
 }
 
 function formatCellStatus(cell: HeatmapCell, unit?: string | null): string {
@@ -72,22 +67,20 @@ export function HabitHeatmap({
     }
   }
 
+  const railLabels = weekdayRailLabels(columns);
+  const ramp = heatLevelColors(palette);
+
   const selectedCell = selectedDate ? (cells.find((c) => c.date === selectedDate) ?? null) : null;
 
   return (
     <View style={styles.wrapper}>
       <View style={styles.bodyRow}>
         <View style={[styles.weekdayCol, { paddingTop: 18, gap }]}>
-          {[
-            { row: 0, lbl: "" },
-            { row: 1, lbl: "M" },
-            { row: 2, lbl: "" },
-            { row: 3, lbl: "W" },
-            { row: 4, lbl: "" },
-            { row: 5, lbl: "F" },
-            { row: 6, lbl: "" },
-          ].map(({ row, lbl }) => (
-            <View key={`wd-row-${row}`} style={{ height: cellSize, justifyContent: "center" }}>
+          {railLabels.map((lbl, row) => (
+            <View
+              key={`wd-row-${row}-${lbl}`}
+              style={{ height: cellSize, justifyContent: "center" }}
+            >
               <RNText style={styles.axisLabel}>{lbl}</RNText>
             </View>
           ))}
@@ -129,7 +122,7 @@ export function HabitHeatmap({
                             width: cellSize,
                             height: cellSize,
                             borderRadius: Math.max(3, Math.round(cellSize * 0.28)),
-                            backgroundColor: cellColor(cell, palette),
+                            backgroundColor: cellColor(cell, palette, ramp),
                           },
                           isSelected && styles.cellSelected,
                         ]}
@@ -153,21 +146,13 @@ export function HabitHeatmap({
           <RNText style={styles.legendText}>Tap any square for details</RNText>
           <View style={styles.legendSpacer} />
           <RNText style={styles.legendText}>Less</RNText>
-          {[0, 1, 2, 3, 4].map((lvl) => (
+          {ramp.map((color, lvl) => (
             <View
-              key={lvl}
+              key={`legend-${color}`}
               style={[
                 styles.legendBox,
                 {
-                  backgroundColor: cellColor(
-                    {
-                      date: "",
-                      level: lvl as 0 | 1 | 2 | 3 | 4,
-                      status: null,
-                      value: null,
-                    },
-                    palette,
-                  ),
+                  backgroundColor: color,
                 },
               ]}
             />

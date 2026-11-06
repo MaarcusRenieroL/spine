@@ -294,7 +294,7 @@ export function CommandTab({
           <ChatMessageView text={item.text || ""} />
           <Pressable
             onPress={() => void copyMessage(item.id, item.text || "")}
-            hitSlop={8}
+            hitSlop={11}
             style={styles.copyBtn}
           >
             <Ionicons
@@ -418,7 +418,7 @@ export function CommandTab({
               </Text>
             </View>
             {(t.status === "running" || t.status === "queued") && (
-              <Pressable onPress={() => void macPilotApi.cancelTask(t.id)} hitSlop={8}>
+              <Pressable onPress={() => void macPilotApi.cancelTask(t.id)} hitSlop={11}>
                 <Text style={styles.cancelLink}>Cancel</Text>
               </Pressable>
             )}
@@ -574,7 +574,7 @@ export function CommandTab({
 
               <Pressable
                 onPress={onOpenAgentPicker}
-                hitSlop={8}
+                hitSlop={9}
                 style={({ pressed }) => [styles.agentPillBtn, pressed && styles.pressed]}
               >
                 <Text style={styles.agentPillText}>{preferredAgent ?? "Auto"}</Text>
@@ -588,6 +588,7 @@ export function CommandTab({
                 onPressIn={() => void startVoiceRecord()}
                 onPressOut={() => void stopVoiceRecord()}
                 disabled={transcribing || busy || !daemonUrl}
+                hitSlop={5}
               >
                 <Ionicons
                   name={recording ? "stop-circle" : "mic-outline"}
@@ -603,6 +604,7 @@ export function CommandTab({
                 ]}
                 onPress={() => void submitCommand()}
                 disabled={!input.trim() || busy || !daemonUrl}
+                hitSlop={5}
               >
                 {busy ? (
                   <ActivityIndicator size="small" color={palette.invertedFg} />

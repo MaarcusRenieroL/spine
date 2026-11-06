@@ -3,6 +3,7 @@ import { type HeatmapCell, toDateString } from "@spine/core";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
+import { monthCellColors } from "./day-cell-colors";
 
 const MONTH_NAMES = [
   "January",
@@ -26,14 +27,16 @@ function pad2(n: number): string {
 function dayBgColor(cell: HeatmapCell | undefined, palette: ThemePalette): string {
   if (!cell || !cell.status) return palette.surfaceAlt;
   if (cell.status === "COMPLETED") return palette.fg;
-  if (cell.status === "PARTIAL") return "#52525B";
-  if (cell.status === "SKIPPED") return "#D4D4D8";
   if (cell.status === "RELAPSED") return palette.danger;
-  return palette.surfaceAlt;
+  // PARTIAL / SKIPPED derive from the palette (see day-cell-colors.ts) so the
+  // day number stays legible on both light and dark themes.
+  const solved = monthCellColors(palette);
+  return cell.status === "PARTIAL" ? solved.partial : solved.skipped;
 }
 
 function dayTextColor(cell: HeatmapCell | undefined, palette: ThemePalette): string {
   if (!cell || !cell.status) return palette.fg;
+  if (cell.status === "SKIPPED") return palette.invertedFg;
   if (cell.status === "COMPLETED" || cell.status === "PARTIAL" || cell.status === "RELAPSED") {
     return palette.invertedFg;
   }
@@ -44,6 +47,7 @@ export function HabitMonthCalendar({
   year,
   month,
   cells,
+  canGoPrev = true,
   onPrevMonth,
   onNextMonth,
   onToggleDate,
@@ -51,6 +55,8 @@ export function HabitMonthCalendar({
   year: number;
   month: number; // 0..11
   cells: HeatmapCell[];
+  /** When false, the back chevron is disabled (no earlier check-ins exist). */
+  canGoPrev?: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToggleDate: (dateStr: string) => void;
@@ -87,7 +93,12 @@ export function HabitMonthCalendar({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Pressable onPress={onPrevMonth} hitSlop={8} style={styles.navBtn}>
+        <Pressable
+          disabled={!canGoPrev}
+          onPress={onPrevMonth}
+          hitSlop={8}
+          style={[styles.navBtn, !canGoPrev && { opacity: 0.3 }]}
+        >
           <Ionicons name="chevron-back" size={16} color={palette.fg} />
         </Pressable>
         <RNText style={styles.monthTitle}>

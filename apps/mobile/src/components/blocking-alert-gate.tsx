@@ -3,7 +3,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { EMERGENCY_OVERRIDE_PHRASE, HabitService, toDateString } from "@spine/core";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { z } from "zod";
 import { createAccountScopeId } from "../lib/account-scope";
 import { type EnforcementStatus, getEnforcementBridge } from "../lib/enforcement";
@@ -166,129 +174,141 @@ export function BlockingAlertGate() {
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={() => {}}>
       <ModalSafeArea style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <View style={styles.shieldBox}>
-              <Ionicons name="shield-outline" size={26} color={palette.invertedFg} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.keyboardAvoiding}
+          keyboardVerticalOffset={0}
+        >
+          <ScrollView
+            contentContainerStyle={styles.container}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.header}>
+              <View style={styles.shieldBox}>
+                <Ionicons name="shield-outline" size={26} color={palette.invertedFg} />
+              </View>
+              <Badge label="HARD BLOCK" inverted />
             </View>
-            <Badge label="HARD BLOCK" inverted />
-          </View>
 
-          <View style={styles.titleBlock}>
-            <Text variant="title">{activeHardBlock.title}</Text>
-            <Text variant="muted">{activeHardBlock.message}</Text>
-          </View>
-
-          <Card>
-            <Text variant="subtitle">Required Action</Text>
-            <RNText style={styles.actionCode}>{activeHardBlock.required_action_type}</RNText>
-            <Text variant="muted">
-              {canInlineFinish
-                ? "Complete the required item directly below or use a capped snooze."
-                : "This gate cannot be dismissed until you complete the action or use a capped snooze."}
-            </Text>
-            {enforcement ? <Text variant="muted">{enforcement.notice}</Text> : null}
-          </Card>
-
-          {error ? (
-            <View style={styles.errorBanner}>
-              <RNText style={styles.errorText}>{error}</RNText>
+            <View style={styles.titleBlock}>
+              <Text variant="title">{activeHardBlock.title}</Text>
+              <Text variant="muted">{activeHardBlock.message}</Text>
             </View>
-          ) : null}
 
-          <View style={styles.actions}>
-            <Button
-              label={primaryLabel}
-              loading={activeAction === "complete"}
-              disabled={saving}
-              onPress={() => void handleComplete()}
-            />
-            <Button
-              label={
-                activeAction === "snooze"
-                  ? "Snoozing..."
-                  : snoozesRemaining > 0
-                    ? `Snooze 10m (${snoozesRemaining} left)`
-                    : "Snooze Limit Reached"
-              }
-              variant="outline"
-              loading={activeAction === "snooze"}
-              disabled={saving || snoozesRemaining <= 0}
-              onPress={() => void handleSnooze()}
-            />
-            <Button
-              label={showOverride ? "Hide Emergency Override" : "Emergency Override"}
-              variant="ghost"
-              onPress={() => {
-                clearError();
-                setShowOverride((v) => !v);
-              }}
-            />
-            {__DEV__ ? (
+            <Card>
+              <Text variant="subtitle">Required Action</Text>
+              <RNText style={styles.actionCode}>{activeHardBlock.required_action_type}</RNText>
+              <Text variant="muted">
+                {canInlineFinish
+                  ? "Complete the required item directly below or use a capped snooze."
+                  : "This gate cannot be dismissed until you complete the action or use a capped snooze."}
+              </Text>
+              {enforcement ? <Text variant="muted">{enforcement.notice}</Text> : null}
+            </Card>
+
+            {error ? (
+              <View style={styles.errorBanner}>
+                <RNText style={styles.errorText}>{error}</RNText>
+              </View>
+            ) : null}
+
+            <View style={styles.actions}>
               <Button
-                label="Dev: Dismiss Gate"
-                variant="ghost"
-                loading={activeAction === "override"}
+                label={primaryLabel}
+                loading={activeAction === "complete"}
                 disabled={saving}
+                onPress={() => void handleComplete()}
+              />
+              <Button
+                label={
+                  activeAction === "snooze"
+                    ? "Snoozing..."
+                    : snoozesRemaining > 0
+                      ? `Snooze 10m (${snoozesRemaining} left)`
+                      : "Snooze Limit Reached"
+                }
+                variant="outline"
+                loading={activeAction === "snooze"}
+                disabled={saving || snoozesRemaining <= 0}
+                onPress={() => void handleSnooze()}
+              />
+              <Button
+                label={showOverride ? "Hide Emergency Override" : "Emergency Override"}
+                variant="ghost"
                 onPress={() => {
                   clearError();
-                  setActiveAction("override");
-                  void overrideAlert(
-                    activeHardBlock.id,
-                    EMERGENCY_OVERRIDE_PHRASE,
-                    "Dev simulator testing bypass",
-                  ).finally(() => setActiveAction(null));
+                  setShowOverride((v) => !v);
                 }}
               />
-            ) : null}
-          </View>
+              {__DEV__ ? (
+                <Button
+                  label="Dev: Dismiss Gate"
+                  variant="ghost"
+                  loading={activeAction === "override"}
+                  disabled={saving}
+                  onPress={() => {
+                    clearError();
+                    setActiveAction("override");
+                    void overrideAlert(
+                      activeHardBlock.id,
+                      EMERGENCY_OVERRIDE_PHRASE,
+                      "Dev simulator testing bypass",
+                    ).finally(() => setActiveAction(null));
+                  }}
+                />
+              ) : null}
+            </View>
 
-          {showOverride ? (
-            <Card>
-              <Text variant="subtitle">High-Friction Emergency Override</Text>
-              <Text variant="muted">
-                Type "{EMERGENCY_OVERRIDE_PHRASE}" and provide a reason (10+ characters).
-              </Text>
-              <Controller
-                control={control}
-                name="phrase"
-                render={({ field }) => (
-                  <Input
-                    label="Confirmation Phrase"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder={EMERGENCY_OVERRIDE_PHRASE}
-                    autoCapitalize="characters"
-                    error={errors.phrase?.message}
-                  />
-                )}
-              />
-              <Controller
-                control={control}
-                name="reason"
-                render={({ field }) => (
-                  <Input
-                    label="Reason"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="Why must you bypass this block?"
-                    multiline
-                    error={errors.reason?.message}
-                  />
-                )}
-              />
-              <Button
-                label={activeAction === "override" ? "Overriding..." : "Confirm Emergency Override"}
-                variant="outline"
-                loading={activeAction === "override"}
-                disabled={saving}
-                onPress={() => void handleSubmit(onOverrideSubmit)()}
-              />
-            </Card>
-          ) : null}
-        </ScrollView>
+            {showOverride ? (
+              <Card>
+                <Text variant="subtitle">High-Friction Emergency Override</Text>
+                <Text variant="muted">
+                  Type "{EMERGENCY_OVERRIDE_PHRASE}" and provide a reason (10+ characters).
+                </Text>
+                <Controller
+                  control={control}
+                  name="phrase"
+                  render={({ field }) => (
+                    <Input
+                      label="Confirmation Phrase"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      placeholder={EMERGENCY_OVERRIDE_PHRASE}
+                      autoCapitalize="characters"
+                      error={errors.phrase?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="reason"
+                  render={({ field }) => (
+                    <Input
+                      label="Reason"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      placeholder="Why must you bypass this block?"
+                      multiline
+                      error={errors.reason?.message}
+                    />
+                  )}
+                />
+                <Button
+                  label={
+                    activeAction === "override" ? "Overriding..." : "Confirm Emergency Override"
+                  }
+                  variant="outline"
+                  loading={activeAction === "override"}
+                  disabled={saving}
+                  onPress={() => void handleSubmit(onOverrideSubmit)()}
+                />
+              </Card>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
       </ModalSafeArea>
     </Modal>
   );
@@ -297,6 +317,7 @@ export function BlockingAlertGate() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: palette.bg },
+    keyboardAvoiding: { flex: 1 },
     container: { padding: 24, gap: 18, flexGrow: 1, justifyContent: "center" },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     shieldBox: {

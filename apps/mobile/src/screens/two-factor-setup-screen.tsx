@@ -63,7 +63,7 @@ export function TwoFactorSetupScreen() {
 
       <Card style={styles.qrCard}>
         <QrCode value={qrValue} size={184} />
-        <Row label="Setup Key" value={totpSecret || "Loading..."} mono />
+        <Row label="Setup Key" value={totpSecret || "Loading..."} mono truncateValue={false} />
         <Button
           label={copiedSecret ? "Copied Key" : "Copy Setup Key"}
           variant="outline"

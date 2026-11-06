@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveSurfaceStore } from "../lib/live-surface";
 import { MONO_FONT, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -12,9 +13,46 @@ function formatMmSs(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
+function hardBlockAccent(palette: ThemePalette): string {
+  // On dark themes, invertedBg is light; palette.danger is often too light for 4.5:1 contrast.
+  // Darken palette.danger until it reaches WCAG AA (4.5:1) against invertedBg.
+  // On light themes, invertedBg is dark and palette.danger already contrasts well.
+  if (!palette.isDark) return palette.danger;
+  let factor = 1.0;
+  let current = palette.danger;
+  const targetLum = luminance(palette.invertedBg);
+  // Required luminance for 4.5:1: (L_light + 0.05) / (L_dark + 0.05) >= 4.5
+  // => L_dark <= (L_light + 0.05) / 4.5 - 0.05
+  const maxDarkLum = (targetLum + 0.05) / 4.5 - 0.05;
+  let currentLum = luminance(current);
+  while (currentLum > maxDarkLum && factor > 0.1) {
+    factor -= 0.02;
+    current = darkenHex(palette.danger, factor);
+    currentLum = luminance(current);
+  }
+  return current;
+}
+
+function luminance(hex: string): number {
+  const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
+  const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
+  const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function darkenHex(hex: string, factor: number): string {
+  const r = Math.round(Number.parseInt(hex.slice(1, 3), 16) * factor);
+  const g = Math.round(Number.parseInt(hex.slice(3, 5), 16) * factor);
+  const b = Math.round(Number.parseInt(hex.slice(5, 7), 16) * factor);
+  const toHex = (v: number) => v.toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
 export function LiveSurfacePill() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const current = useLiveSurfaceStore((s) => s.current);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -34,15 +72,21 @@ export function LiveSurfacePill() {
         : current.remainingSec
       : 0;
 
+  const wrapStyle = { ...styles.wrap, top: insets.top + 52 } as ViewStyle;
+
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
+    <View style={wrapStyle} pointerEvents="box-none">
       <Pressable
         onPress={() => {
           if (current.kind === "FOCUS") {
             router.push("/modules/focus");
           }
         }}
-        style={[styles.pill, isHardBlock && styles.pillHardBlock]}
+        style={({ pressed }: { pressed: boolean }) => [
+          styles.pill,
+          isHardBlock && styles.pillHardBlock,
+          pressed && styles.pillPressed,
+        ]}
       >
         <View style={[styles.dot, isHardBlock && styles.dotHardBlock]} />
         <RNText style={styles.title} numberOfLines={1}>
@@ -56,8 +100,9 @@ export function LiveSurfacePill() {
   );
 }
 
-const createStyles = (palette: ThemePalette) =>
-  StyleSheet.create({
+const createStyles = (palette: ThemePalette) => {
+  const hbAccent = hardBlockAccent(palette);
+  return StyleSheet.create({
     wrap: {
       position: "absolute",
       top: 52,
@@ -82,8 +127,11 @@ const createStyles = (palette: ThemePalette) =>
       shadowRadius: 8,
       shadowOffset: { width: 0, height: 3 },
     },
+    pillPressed: {
+      opacity: 0.8,
+    },
     pillHardBlock: {
-      borderColor: "#EF4444",
+      borderColor: hbAccent,
     },
     dot: {
       width: 7,
@@ -92,7 +140,7 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.invertedFg,
     },
     dotHardBlock: {
-      backgroundColor: "#EF4444",
+      backgroundColor: hbAccent,
     },
     title: {
       flexShrink: 1,
@@ -107,6 +155,7 @@ const createStyles = (palette: ThemePalette) =>
       fontWeight: "700",
     },
     trailingHardBlock: {
-      color: "#EF4444",
+      color: hbAccent,
     },
   });
+};

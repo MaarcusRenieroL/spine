@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateHabitInput, HeatmapCell } from "@spine/core";
+import { toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -32,7 +33,7 @@ import type { ThemePalette } from "../../theme/themes";
 type HeatmapRange = "1M" | "3M" | "6M" | "1Y";
 
 const RANGE_CONFIG: Record<HeatmapRange, { days: number; cellSize: number; gap: number }> = {
-  "1M": { days: 365, cellSize: 14, gap: 4 },
+  "1M": { days: 31, cellSize: 14, gap: 4 },
   "3M": { days: 91, cellSize: 14, gap: 4 },
   "6M": { days: 182, cellSize: 12, gap: 3 },
   "1Y": { days: 365, cellSize: 11, gap: 3 },
@@ -435,7 +436,20 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
               year={calYear}
               month={calMonth}
               cells={heatmap}
+              canGoPrev={(() => {
+                const dates = heatmap.map((c) => c.date).sort();
+                const [minYear = 0, minMonth = 1] = (dates[0] ?? "").split("-").map(Number);
+                return Number.isFinite(minYear) && minYear > 0
+                  ? calYear > minYear || (calYear === minYear && calMonth > minMonth - 1)
+                  : false;
+              })()}
               onPrevMonth={() => {
+                const dates = heatmap.map((c) => c.date).sort();
+                const [minYear = 0, minMonth = 1] = (dates[0] ?? "").split("-").map(Number);
+                const canGoPrev =
+                  minYear > 0 &&
+                  (calYear > minYear || (calYear === minYear && calMonth > minMonth - 1));
+                if (!canGoPrev) return;
                 if (calMonth === 0) {
                   setCalMonth(11);
                   setCalYear((y) => y - 1);
