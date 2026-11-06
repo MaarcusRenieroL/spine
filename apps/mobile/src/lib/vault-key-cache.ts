@@ -92,10 +92,22 @@ export async function saveRecoveryKeyDraft(
   );
 }
 
+/**
+ * Loads the recovery key draft. Returns null only if the key is absent.
+ * Throws on read or parse failures to prevent silent overwrites.
+ */
 export async function loadRecoveryKeyDraft(scopeId: string): Promise<VaultRecoveryKeyDraft | null> {
+  let raw: string | null;
   try {
-    const raw = await SecureStore.getItemAsync(scopedKey(RECOVERY_DRAFT_KEY_PREFIX, scopeId));
-    if (!raw) return null;
+    raw = await SecureStore.getItemAsync(scopedKey(RECOVERY_DRAFT_KEY_PREFIX, scopeId));
+  } catch (error) {
+    // Read failure - throw to prevent silent overwrite
+    throw new Error(
+      `Failed to read recovery key draft: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+  }
+  if (!raw) return null;
+  try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const candidate = parsed as Partial<VaultRecoveryKeyDraft>;
@@ -112,8 +124,11 @@ export async function loadRecoveryKeyDraft(scopeId: string): Promise<VaultRecove
       return null;
     }
     return candidate as VaultRecoveryKeyDraft;
-  } catch {
-    return null;
+  } catch (error) {
+    // Parse failure - throw to prevent silent overwrite
+    throw new Error(
+      `Failed to parse recovery key draft: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
   }
 }
 
