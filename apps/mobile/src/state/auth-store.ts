@@ -85,8 +85,8 @@ interface AppState {
 
   user: AuthUser | null;
   tokens: AuthTokens | null;
-  twoFactorTicket: string | null;
-  resetTicket: string | null;
+  twoFactorTicket: { ticket: string; serverUrl: string; email: string } | null;
+  resetTicket: { ticket: string; serverUrl: string; email: string } | null;
   resetEmail: string;
 
   email: string;
@@ -200,8 +200,8 @@ const CLEARED_ACCOUNT_SECRETS = {
   backupCodes: [] as BackupCodeItem[],
   totpSecret: "",
   totpUri: "",
-  twoFactorTicket: null,
-  resetTicket: null,
+  twoFactorTicket: null as { ticket: string; serverUrl: string; email: string } | null,
+  resetTicket: null as { ticket: string; serverUrl: string; email: string } | null,
 } as const;
 
 function makeClient(
@@ -476,8 +476,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
         backupCodes: data.backup_codes.map((code) => ({ code, used: false })),
         totpSecret: data.totp_setup.secret,
         totpUri: data.totp_setup.otpauth_uri,
-        twoFactorTicket: null,
-        resetTicket: null,
+        twoFactorTicket: null as { ticket: string; serverUrl: string; email: string } | null,
+        resetTicket: null as { ticket: string; serverUrl: string; email: string } | null,
         onboardingStep: "two_factor",
         apiError: vaultResetWarning,
       });
@@ -644,7 +644,11 @@ export const useAuthStore = create<AppState>((set, get) => ({
       if (res.data.two_factor_required) {
         set({
           email,
-          twoFactorTicket: res.data.two_factor_ticket,
+          twoFactorTicket: {
+            ticket: res.data.two_factor_ticket,
+            serverUrl: get().serverUrl,
+            email,
+          },
           locked: false,
         });
         return true;
@@ -687,8 +691,11 @@ export const useAuthStore = create<AppState>((set, get) => ({
   },
 
   verifyTwoFactor: async (mode, code) => {
-    const ticket = get().twoFactorTicket;
-    if (!ticket) return false;
+    const ticketObj = get().twoFactorTicket;
+    if (!ticketObj) return false;
+    // Verify the ticket belongs to the current server and email
+    if (ticketObj.serverUrl !== get().serverUrl) return false;
+    const ticket = ticketObj.ticket;
     const operation = beginAuthIdentityOperation(get);
     set({ loading: true, apiError: null });
     try {
@@ -753,7 +760,7 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }
       set({
         resetEmail: email,
-        resetTicket: res.data.reset_ticket,
+        resetTicket: { ticket: res.data.reset_ticket, serverUrl: get().serverUrl, email },
       });
       return true;
     } catch {
@@ -767,8 +774,11 @@ export const useAuthStore = create<AppState>((set, get) => ({
   },
 
   completePasswordReset: async (newPassword) => {
-    const ticket = get().resetTicket;
-    if (!ticket) return false;
+    const ticketObj = get().resetTicket;
+    if (!ticketObj) return false;
+    // Verify the ticket belongs to the current server and email
+    if (ticketObj.serverUrl !== get().serverUrl) return false;
+    const ticket = ticketObj.ticket;
     const operation = captureAuthOperationContext(get());
     set({ loading: true, apiError: null });
     try {
@@ -794,7 +804,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
-  finishPasswordReset: () => set({ resetEmail: "", resetTicket: null, apiError: null }),
+  finishPasswordReset: () =>
+    set({
+      resetEmail: "",
+      resetTicket: null as { ticket: string; serverUrl: string; email: string } | null,
+      apiError: null,
+    }),
 
   updateSettings: async (patch) => {
     const operation = captureAuthOperationContext(get());
