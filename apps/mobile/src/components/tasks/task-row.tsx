@@ -23,11 +23,18 @@ export function TaskRow({
   isLast = false,
   onToggle,
   onPress,
+  selectionMode = false,
+  selected = false,
+  onSelectToggle,
 }: {
   item: TaskViewItem;
   isLast?: boolean;
   onToggle: () => void;
   onPress: () => void;
+  /** In selection mode the leading checkbox selects instead of completing, and the row stops navigating. */
+  selectionMode?: boolean;
+  selected?: boolean;
+  onSelectToggle?: () => void;
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
@@ -46,22 +53,31 @@ export function TaskRow({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={selectionMode ? onSelectToggle : onPress}
       style={({ pressed }) => [styles.row, !isLast && styles.rowBorder, pressed && styles.pressed]}
+      accessibilityRole={selectionMode ? "checkbox" : "button"}
+      accessibilityState={selectionMode ? { checked: selected } : undefined}
+      accessibilityLabel={selectionMode ? `Select ${payload.title}` : undefined}
     >
       <Pressable
         onPress={(e) => {
           e.stopPropagation();
-          onToggle();
+          if (selectionMode) onSelectToggle?.();
+          else onToggle();
         }}
         hitSlop={8}
         style={[
           styles.checkbox,
           { borderColor: priorityBorderColor(payload.priority, palette) },
           isDone && styles.checkboxDone,
+          selected && styles.checkboxSelected,
         ]}
       >
-        {isDone ? <Ionicons name="checkmark" size={15} color={palette.invertedFg} /> : null}
+        {selected ? (
+          <Ionicons name="checkmark" size={15} color={palette.accentFg} />
+        ) : isDone ? (
+          <Ionicons name="checkmark" size={15} color={palette.invertedFg} />
+        ) : null}
       </Pressable>
 
       <View style={styles.body}>
@@ -106,7 +122,9 @@ export function TaskRow({
         ) : null}
       </View>
 
-      <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+      {selectionMode ? null : (
+        <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+      )}
     </Pressable>
   );
 }
@@ -138,6 +156,10 @@ const createStyles = (palette: ThemePalette) =>
     checkboxDone: {
       backgroundColor: palette.invertedBg,
       borderColor: palette.invertedBg,
+    },
+    checkboxSelected: {
+      backgroundColor: palette.accent,
+      borderColor: palette.accent,
     },
     body: { flex: 1, gap: 3 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },

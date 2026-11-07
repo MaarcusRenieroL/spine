@@ -24,7 +24,7 @@
 - [x] **`SPINE-0.2.3`:** Developer Secrets (SSH keys, API keys, `.env` bundles, DB creds, licenses), Password History versioning, and Encrypted File Attachments (chunked AES-256-GCM, 1 MiB chunks, integrity verification).
 - [x] **`SPINE-0.2.4`:** Personal Documents & Expiry Tracking (Aadhaar, PAN, Passport, DL, resumes, tax docs, insurance, warranties; quick-copy metadata & expiry alerts). *Expiry checks integrated into Watchtower; dedicated document UI deferred.*
 - [x] **`SPINE-0.2.5`:** Watchtower & Vault Health (0–100 score, weekly/monthly audits: weak/reused/stale/HIBP k-anonymity/missing-2FA/insecure HTTP/expiring docs & cards, email breach checks).
-- [x] **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Masked Email aliases, Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers). *Native OS autofill deferred to `SPINE-1.x` (requires native projects & device validation).*
+- [x] **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers). *Native OS autofill deferred to `SPINE-1.x` (requires native projects & device validation).* ***Not built:** Masked Email aliases — no alias provider or generation code exists in the repo. Deferred as an open item; it requires choosing an alias-email provider (an external service or a domain the user controls).*
 
 ## `SPINE-0.3.x` — INR Double-Entry Finance Tracker
 - [x] **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
@@ -57,14 +57,14 @@
 - [x] **`SPINE-0.6.4`:** Built-in Daily Journal (date-anchored `YYYY-MM-DD` notes, calendar picker, Morning/Evening/Weekly templates, mood/energy `1–5`, per-entry/journal-wide AES-256-GCM encryption, photo/voice attachments, nightly Blocking Alert).
 
 ## `SPINE-0.7.x` — Health & Fitness
-- [x] **`SPINE-0.7.0`:** Offline `free-exercise-db` (~800+ exercises) + custom exercises, workout split templates, live set/rep/weight/RPE logging, PR detection, auto-start rest timer with haptics, and overload charts.
-- [x] **`SPINE-0.7.1`:** Nutrition Tracker: daily calorie/macro targets, offline IFCT (Indian) + USDA food DB, 1-tap **My Meals** & custom foods (no barcode scanner).
+- [x] **`SPINE-0.7.0`:** Offline exercise library + custom exercises, workout split templates, live set/rep/weight/RPE logging, PR detection, auto-start rest timer with haptics, and overload charts. *(Ships **24 curated exercises** in `packages/core/src/health/seed-data.ts` plus user-defined custom exercises. The originally planned third-party `free-exercise-db` (~800 exercises) is **not integrated** — adding it is an open item.)*
+- [x] **`SPINE-0.7.1`:** Nutrition Tracker: daily calorie/macro targets, offline food lookup, 1-tap **My Meals** & custom foods (no barcode scanner). *(Ships **22 curated foods** plus custom foods. The originally planned **IFCT (Indian) and USDA food databases are not integrated** — neither dataset is present in the repo. Adding them is an open item.)*
 - [x] **`SPINE-0.7.2`:** Smart Hydration Tracker & Interval Reminders (`+250 ml`/`+500 ml` notification quick-log + 3-hour `0 ml` Blocking Alert escalation).
 - [x] **`SPINE-0.7.3`:** Sleep Log & `0–100` Sleep Quality Score (duration + consistency + 1-tap morning check-in + bedtime Blocking Alert), Body Metrics (weight 7-day moving average, measurements, encrypted progress photos), and Supplements/Medications checklist.
 
 ## `SPINE-0.8.x` — Job Tracker, Email Tracker, Personal CRM & Reviews
 - [x] **`SPINE-0.8.0`:** Lean Job Application CRM (Kanban/List pipeline, role/CTC/URL, offline JD snapshot, linked Vault resume, interview round logs, funnel analytics).
-- [x] **`SPINE-0.8.1`:** Email Tracker & Follow-Ups (shared Gmail/IMAP App-Password sync + manual outreach + optional custom-domain SMTP/pixel/click tracking, "No reply in N days" auto-nudges & templates).
+- [x] **`SPINE-0.8.1`:** Email Tracker & Follow-Ups: manual outreach logging with "No reply in N days" auto-nudges and templates. ***Not built:** shared Gmail/IMAP App-Password sync and custom-domain SMTP/pixel/click tracking — no IMAP, SMTP, or tracking code exists in the repo. Deferred as an open item; Gmail sync is already available for Finance via the server (`apps/server/src/modules/finance/gmail-service.ts`) and could be reused here once an alias/shared-mailbox design is chosen.*
 - [x] **`SPINE-0.8.2`:** Lightweight Personal CRM / Contacts (directory, interaction logs, "keep in touch" nudges, birthday calendar events, cross-module links to IOUs/Jobs/Email/Notes).
 - [x] **`SPINE-0.8.3`:** Reviews & Analytics (auto-generated Weekly/Monthly/Yearly scorecards across all modules, saved into Knowledge Base → Journal, optional Sunday evening Blocking Alert).
 

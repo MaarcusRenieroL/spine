@@ -5,8 +5,19 @@ import type { TaskPriority } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import {
+  BulkActionBar,
+  type Selection,
+  SelectionCheckbox,
+  bulkDeleteMessage,
+  clearSelection,
+  emptySelection,
+  orderedSelection,
+  pruneSelection,
+  toggleSelection,
+} from "../../components/bulk-actions";
 import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { ListGroup, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
@@ -75,6 +86,9 @@ export function TasksScreen() {
     quickAddTask,
     createTask,
     toggleTask,
+    setTaskStatus,
+    updateTask,
+    deleteTask,
     rolloverOverdue,
     createProject,
     instantiateTemplate,
@@ -88,6 +102,8 @@ export function TasksScreen() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selection, setSelection] = useState<Selection>(emptySelection());
 
   const {
     control,
@@ -146,9 +162,62 @@ export function TasksScreen() {
     };
   }, [views, matchesTaskSearch, sortField, sortDir]);
 
+  // Collect all visible task IDs for the current tab (used for pruning)
+  const visibleTaskIds = useMemo((): string[] => {
+    if (tab === "today") {
+      return [
+        ...visibleTodayLists.overdue.map((i) => i.record.id),
+        ...visibleTodayLists.today.map((i) => i.record.id),
+        ...visibleTodayLists.inbox.map((i) => i.record.id),
+      ];
+    }
+    if (tab === "upcoming") {
+      return visibleUpcoming.map((i) => i.record.id);
+    }
+    return [];
+  }, [tab, visibleTodayLists, visibleUpcoming]);
+
+  // Prune selection whenever visible IDs change (search, filter, sort, tab)
+  useEffect(() => {
+    if (selectionMode) {
+      setSelection((prev) => pruneSelection(prev, visibleTaskIds));
+    }
+  }, [selectionMode, visibleTaskIds]);
+
+  // Clear selection when exiting selection mode
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelection(clearSelection());
+  };
+
   async function onQuickAddSubmit(values: QuickAddTaskValues) {
     const created = await quickAddTask(values.quickText.trim());
     if (created) reset({ quickText: "" });
+  }
+
+  function confirmBulkDelete(ids: string[]) {
+    const message = bulkDeleteMessage(ids.length, "task");
+    Alert.alert(message.title, message.body, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          for (const id of ids) void deleteTask(id);
+          exitSelectionMode();
+        },
+      },
+    ]);
+  }
+
+  function bulkComplete(ids: string[]) {
+    for (const id of ids) void setTaskStatus(id, "DONE");
+    exitSelectionMode();
+  }
+
+  function bulkSetP1(ids: string[]) {
+    for (const id of ids) void updateTask(id, { priority: "P1" });
+    exitSelectionMode();
   }
 
   return (
@@ -169,6 +238,14 @@ export function TasksScreen() {
             ]}
           />
         </View>
+        {tab !== "projects" ? (
+          <Button
+            label={selectionMode ? "Cancel" : "Select"}
+            size="sm"
+            variant="outline"
+            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+          />
+        ) : null}
         <Button
           label={tab === "projects" ? "+ Project" : "+ Task"}
           size="sm"
@@ -290,6 +367,11 @@ export function TasksScreen() {
                     isLast={idx === visibleTodayLists.overdue.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                    selectionMode={selectionMode}
+                    selected={selection.has(item.record.id)}
+                    onSelectToggle={() =>
+                      setSelection((prev) => toggleSelection(prev, item.record.id))
+                    }
                   />
                 ))}
               </ListGroup>
@@ -311,6 +393,11 @@ export function TasksScreen() {
                     isLast={idx === visibleTodayLists.today.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                    selectionMode={selectionMode}
+                    selected={selection.has(item.record.id)}
+                    onSelectToggle={() =>
+                      setSelection((prev) => toggleSelection(prev, item.record.id))
+                    }
                   />
                 ))}
               </ListGroup>
@@ -328,6 +415,11 @@ export function TasksScreen() {
                     isLast={idx === visibleTodayLists.inbox.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                    selectionMode={selectionMode}
+                    selected={selection.has(item.record.id)}
+                    onSelectToggle={() =>
+                      setSelection((prev) => toggleSelection(prev, item.record.id))
+                    }
                   />
                 ))}
               </ListGroup>
@@ -375,6 +467,11 @@ export function TasksScreen() {
                   isLast={idx === visibleUpcoming.length - 1}
                   onToggle={() => void toggleTask(item.record.id)}
                   onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                  selectionMode={selectionMode}
+                  selected={selection.has(item.record.id)}
+                  onSelectToggle={() =>
+                    setSelection((prev) => toggleSelection(prev, item.record.id))
+                  }
                 />
               ))}
             </ListGroup>
@@ -468,6 +565,31 @@ export function TasksScreen() {
           await createProject(input);
         }}
       />
+      {selectionMode ? (
+        <BulkActionBar
+          count={selection.size}
+          noun="task"
+          onExit={exitSelectionMode}
+          actions={[
+            {
+              key: "complete",
+              label: "Complete",
+              onPress: () => bulkComplete(orderedSelection(selection, visibleTaskIds)),
+            },
+            {
+              key: "p1",
+              label: "Set P1",
+              onPress: () => bulkSetP1(orderedSelection(selection, visibleTaskIds)),
+            },
+            {
+              key: "delete",
+              label: "Delete",
+              destructive: true,
+              onPress: () => confirmBulkDelete(orderedSelection(selection, visibleTaskIds)),
+            },
+          ]}
+        />
+      ) : null}
     </Screen>
   );
 }

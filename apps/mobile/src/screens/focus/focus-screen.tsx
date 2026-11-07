@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SAFETY_WHITELIST_APPS, getBlockerRulePayload, getFocusSessionPayload } from "@spine/core";
 import type { FocusMode } from "@spine/types";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -16,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { type PickedTask, TaskPickerModal } from "../../components/focus/task-picker";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import {
   ListGroup,
@@ -62,6 +64,7 @@ function formatMmSs(totalSec: number): string {
 export function FocusScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const router = useRouter();
   const {
     error,
     loading,
@@ -94,11 +97,14 @@ export function FocusScreen() {
   const [tab, setTab] = useState<FocusTab>("timer");
   const [presetId, setPresetId] = useState("pomo25");
   const [addRuleOpen, setAddRuleOpen] = useState(false);
+  const [taskPickerOpen, setTaskPickerOpen] = useState(false);
+  const [boundTask, setBoundTask] = useState<PickedTask | null>(null);
 
   const {
     control: sessionControl,
     handleSubmit: handleStartSubmit,
     watch: watchSession,
+    setValue: setSessionValue,
     formState: { errors: sessionErrors },
   } = useForm<FocusSessionStartValues>({
     resolver: zodResolver(focusSessionStartSchema),
@@ -129,6 +135,12 @@ export function FocusScreen() {
   });
 
   const sessionLabel = watchSession("sessionLabel");
+
+  function handleTaskPicked(picked: PickedTask) {
+    setBoundTask(picked);
+    // The bound task's title becomes the session label so it survives reloads.
+    setSessionValue("sessionLabel", picked.taskTitle, { shouldValidate: true });
+  }
 
   useEffect(() => {
     if (!addRuleOpen) return;
@@ -219,6 +231,21 @@ export function FocusScreen() {
               />
             </View>
 
+            {activePayload?.linked_task_id ? (
+              <Pressable
+                onPress={() => router.push(`/modules/tasks/${activePayload.linked_task_id}`)}
+                style={styles.boundTaskChip}
+                accessibilityRole="button"
+                accessibilityLabel={`Open bound task: ${activePayload.label}`}
+              >
+                <Ionicons name="link-outline" size={13} color={palette.invertedFgMuted} />
+                <RNText style={styles.boundTaskChipText} numberOfLines={1}>
+                  TASK · {activePayload.label}
+                </RNText>
+                <Ionicons name="chevron-forward" size={14} color={palette.invertedFgMuted} />
+              </Pressable>
+            ) : null}
+
             {activePayload ? (
               <View style={styles.heroBtns}>
                 {activePayload.status === "RUNNING" ? (
@@ -240,14 +267,16 @@ export function FocusScreen() {
             ) : (
               <Pressable
                 onPress={() =>
-                  void handleStartSubmit((values) =>
-                    startSession({
+                  void handleStartSubmit(async (values) => {
+                    await startSession({
                       mode: selectedPreset.mode,
                       label: values.sessionLabel.trim() || selectedPreset.label,
                       planned_duration_sec: selectedPreset.sec,
                       strict_lock: values.strictLock,
-                    }),
-                  )()
+                      linked_task_id: boundTask?.taskId ?? null,
+                    });
+                    setBoundTask(null);
+                  })()
                 }
                 disabled={saving}
                 style={styles.heroBtnPrimary}
@@ -276,6 +305,34 @@ export function FocusScreen() {
                     </Pressable>
                   );
                 })}
+              </View>
+
+              <View style={styles.boundTaskRow}>
+                <Pressable
+                  onPress={() => setTaskPickerOpen(true)}
+                  style={styles.boundTaskTrigger}
+                  accessibilityRole="button"
+                  accessibilityLabel="Bind a task to this session"
+                >
+                  <Ionicons name="link-outline" size={14} color={palette.fgMuted} />
+                  <View style={styles.boundTaskTextWrap}>
+                    <RNText style={styles.boundTaskLabel}>BOUND TASK</RNText>
+                    <RNText style={styles.boundTaskValue} numberOfLines={1}>
+                      {boundTask ? boundTask.taskTitle : "None — tap to bind a task"}
+                    </RNText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.fgMuted} />
+                </Pressable>
+                {boundTask ? (
+                  <Pressable
+                    onPress={() => setBoundTask(null)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Unbind task"
+                  >
+                    <Ionicons name="close-circle-outline" size={20} color={palette.fgMuted} />
+                  </Pressable>
+                ) : null}
               </View>
 
               <Controller
@@ -566,6 +623,12 @@ export function FocusScreen() {
         </View>
       ) : null}
 
+      <TaskPickerModal
+        visible={taskPickerOpen}
+        onClose={() => setTaskPickerOpen(false)}
+        onPick={handleTaskPicked}
+      />
+
       <Modal
         visible={addRuleOpen}
         animationType="slide"
@@ -702,6 +765,46 @@ const createStyles = (palette: ThemePalette) =>
     },
     heroBtnSecondaryText: { color: palette.invertedFg, fontSize: 13, fontWeight: "600" },
     configCard: { gap: 12 },
+    boundTaskRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    boundTaskTrigger: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+    },
+    boundTaskTextWrap: { flex: 1, gap: 1 },
+    boundTaskLabel: {
+      fontFamily: MONO_FONT,
+      fontSize: 9,
+      fontWeight: "700",
+      letterSpacing: 0.6,
+      color: palette.fgMuted,
+    },
+    boundTaskValue: { fontSize: 14, fontWeight: "600", color: palette.fg },
+    boundTaskChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.invertedBorder,
+    },
+    boundTaskChipText: {
+      flex: 1,
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.4,
+      color: palette.invertedFg,
+    },
     presetRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     presetPill: {
       paddingHorizontal: 10,

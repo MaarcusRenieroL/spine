@@ -8,6 +8,7 @@ import {
   computeFocusElapsedSec,
   getBlockerRulePayload,
   getFocusSessionPayload,
+  getTaskPayload,
   toDateString,
 } from "@spine/core";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { registerPostSyncHook } from "./sync-store";
+import { useTasksStore } from "./tasks-store";
 
 interface FocusAccountState {
   scopeId: string | null;
@@ -72,6 +74,19 @@ function emptyFocusState(scopeId: string | null): FocusAccountState {
 }
 
 const guard = createScopeGuard<FocusAccountState>(emptyFocusState);
+
+/**
+ * Marks the focus session's bound task DONE through the tasks store's own
+ * action. Skips silently when the task was deleted or is already DONE so a
+ * normal session end never throws and never resurrects a completed task.
+ */
+export async function completeBoundTask(taskId: string | null): Promise<void> {
+  if (!taskId) return;
+  const tasks = useTasksStore.getState();
+  const record = tasks.allTasks.find((t) => t.id === taskId);
+  if (!record || getTaskPayload(record).status === "DONE") return;
+  await tasks.setTaskStatus(taskId, "DONE");
+}
 
 export const appLimitRuleSchema = z.object({
   name: z.string().trim().min(1, "Rule name is required").max(160, "Max 160 characters"),
@@ -208,9 +223,11 @@ export const useFocusStore = create<FocusState>((set, get) => {
     completeSession: async (notes = null) => {
       const { activeSession, elapsedSec } = get();
       if (!activeSession) return;
+      const taskId = getFocusSessionPayload(activeSession).linked_task_id;
       await runMutation("Failed to complete session", async (db) => {
         await new FocusService(db).completeSession(activeSession.id, elapsedSec, notes);
       });
+      await completeBoundTask(taskId);
     },
 
     cancelSession: async () => {
