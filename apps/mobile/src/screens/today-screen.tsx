@@ -2,19 +2,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { expandOccurrencesForRange, getFocusSessionPayload, toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { type ComponentProps, useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
-import { Button, Card, HeroBanner, Input, Text } from "../components/ui";
+import { Badge, Button, Card, HeroBanner, Input, Text } from "../components/ui";
+import { CAPTURE_ROUTE_LABELS, parseCapture } from "../lib/nlp-capture";
 import { useAuthStore } from "../state/auth-store";
 import { useCalendarStore } from "../state/calendar-store";
 import { useFocusStore } from "../state/focus-store";
 import { useGoalsStore } from "../state/goals-store";
 import { useHabitsStore } from "../state/habits-store";
 import { useInboxStore } from "../state/inbox-store";
-import { useSyncStore } from "../state/sync-store";
+import { type SyncConfidenceKind, computeSyncConfidence, useSyncStore } from "../state/sync-store";
 import { useTasksStore } from "../state/tasks-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -45,6 +46,23 @@ function formatClock(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
+function syncStatusIcon(kind: SyncConfidenceKind): ComponentProps<typeof Ionicons>["name"] {
+  switch (kind) {
+    case "syncing":
+      return "sync-outline";
+    case "offline":
+      return "cloud-offline-outline";
+    case "error":
+      return "alert-circle-outline";
+    case "stale":
+      return "time-outline";
+    case "never-synced":
+      return "cloud-outline";
+    default:
+      return "checkmark-circle-outline";
+  }
+}
+
 export function TodayView({
   onOpenInbox,
   onOpenConflicts,
@@ -69,7 +87,7 @@ export function TodayView({
     resumeSession,
     completeSession,
   } = useFocusStore();
-  const { views: taskViews, loadTasks, toggleTask } = useTasksStore();
+  const { views: taskViews, loadTasks, quickAddTask, toggleTask } = useTasksStore();
   const { allEvents, loadEvents } = useCalendarStore();
   const { goals, loadGoals } = useGoalsStore();
   const {
@@ -77,6 +95,7 @@ export function TodayView({
     pendingCount,
     conflictCount,
     deadLetterCount,
+    lastSyncedAtMs,
     lastError: syncError,
     syncNow,
   } = useSyncStore();
@@ -93,12 +112,20 @@ export function TodayView({
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { errors },
   } = useForm<QuickCaptureValues>({
     resolver: zodResolver(quickCaptureSchema),
     defaultValues: { rawText: "" },
     mode: "onSubmit",
   });
+
+  const captureText = watch("rawText");
+  const capturePreview = useMemo(() => {
+    const trimmed = captureText.trim();
+    if (!trimmed) return null;
+    return parseCapture(trimmed);
+  }, [captureText]);
 
   const now = new Date();
   const todayStr = toDateString();
@@ -129,20 +156,41 @@ export function TodayView({
   );
 
   async function onQuickCapture(values: QuickCaptureValues) {
-    const created = await captureItem({ raw_text: values.rawText });
+    // Only the task route has a quick-add store API that preserves the parse;
+    // every other route keeps the raw text in the Inbox for triage.
+    const created =
+      capturePreview?.route === "task"
+        ? await quickAddTask(values.rawText)
+        : await captureItem({ raw_text: values.rawText });
     if (created) {
       reset({ rawText: "" });
     }
   }
 
-  const syncLabel =
-    syncStatus === "syncing"
+  const syncConfidence = computeSyncConfidence({
+    status: syncStatus,
+    pendingCount,
+    lastError: syncError,
+    lastSyncedAtMs,
+    nowMs: Date.now(),
+  });
+  const syncPillLabel =
+    syncConfidence.kind === "syncing"
       ? "Syncing..."
-      : syncStatus === "error"
-        ? "Sync error"
-        : pendingCount > 0
-          ? `${pendingCount} pending`
-          : "Synced";
+      : syncConfidence.kind === "offline"
+        ? "Offline"
+        : syncConfidence.kind === "error"
+          ? "Sync failed"
+          : syncConfidence.unsentCount > 0
+            ? `${syncConfidence.unsentCount} pending`
+            : "Synced";
+  const syncDetailLine = [
+    syncConfidence.lastSyncLabel,
+    syncConfidence.unsentLabel,
+    syncConfidence.tone === "alert" ? syncError : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const activeFocusPayload = activeSession ? getFocusSessionPayload(activeSession) : null;
 
@@ -153,7 +201,7 @@ export function TodayView({
         title={`${greeting}, ${displayName || "Owner"}`}
         right={
           <Pressable onPress={() => void syncNow()} hitSlop={8} style={styles.heroSyncPill}>
-            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>{syncLabel}</RNText>
+            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>{syncPillLabel}</RNText>
           </Pressable>
         }
         metrics={[
@@ -163,16 +211,40 @@ export function TodayView({
         ]}
       />
 
-      {syncStatus === "error" && syncError ? (
-        <View style={styles.syncErrorBanner}>
-          <RNText style={styles.syncErrorText} numberOfLines={2}>
-            Sync failed: {syncError}
+      <View
+        style={[
+          styles.syncStatusLine,
+          syncConfidence.tone === "alert" && styles.syncStatusLineAlert,
+        ]}
+      >
+        <Ionicons
+          name={syncStatusIcon(syncConfidence.kind)}
+          size={16}
+          color={syncConfidence.tone === "alert" ? palette.danger : palette.fgMuted}
+        />
+        <View style={styles.syncStatusCopy}>
+          <RNText
+            style={[
+              styles.syncStatusHeadline,
+              syncConfidence.tone === "alert" && styles.syncStatusHeadlineAlert,
+            ]}
+          >
+            {syncConfidence.headline}
           </RNText>
-          <Pressable onPress={() => void syncNow()} hitSlop={8}>
-            <RNText style={styles.retryText}>Retry</RNText>
-          </Pressable>
+          <RNText style={styles.syncStatusDetail} numberOfLines={2}>
+            {syncDetailLine}
+          </RNText>
         </View>
-      ) : null}
+        {syncConfidence.canRetry ? (
+          <Pressable onPress={() => void syncNow()} hitSlop={8}>
+            <RNText
+              style={[styles.retryText, syncConfidence.tone === "alert" && styles.retryTextAlert]}
+            >
+              Retry
+            </RNText>
+          </Pressable>
+        ) : null}
+      </View>
 
       <Card style={styles.captureCard}>
         <View style={styles.captureHeader}>
@@ -207,6 +279,14 @@ export function TodayView({
             onPress={() => void handleSubmit(onQuickCapture)()}
           />
         </View>
+        {capturePreview ? (
+          <View style={styles.previewChips}>
+            <Badge label={`→ ${CAPTURE_ROUTE_LABELS[capturePreview.route]}`} />
+            {capturePreview.matchedTokens.map((token) => (
+              <Badge key={token} label={token} />
+            ))}
+          </View>
+        ) : null}
       </Card>
 
       {/* Inline Focus Quick-Bar */}
@@ -323,6 +403,18 @@ export function TodayView({
         </ListGroup>
       )}
 
+      <SectionLabel label="Daily Ritual" />
+      <ListGroup>
+        <ListRow
+          label="End of Day Review"
+          subtitle="Close habits, log the day, set tomorrow's top 3"
+          left={<Ionicons name="moon-outline" size={18} color={palette.fgMuted} />}
+          chevron
+          isLast
+          onPress={() => router.push("/modules/end-of-day")}
+        />
+      </ListGroup>
+
       {conflictCount + deadLetterCount > 0 ? (
         <>
           <SectionLabel label="Sync Health" />
@@ -421,24 +513,32 @@ const createStyles = (palette: ThemePalette) =>
       color: palette.fg,
       textDecorationLine: "underline",
     },
-    syncErrorBanner: {
+    syncStatusLine: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
+      gap: 10,
       borderWidth: 1,
-      borderColor: palette.danger,
-      backgroundColor: palette.dangerSurface,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
       borderRadius: 10,
       paddingHorizontal: 12,
       paddingVertical: 10,
     },
-    syncErrorText: { flex: 1, fontSize: 12.5, color: palette.danger, fontWeight: "500" },
+    syncStatusLineAlert: {
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+    },
+    syncStatusCopy: { flex: 1, gap: 1 },
+    syncStatusHeadline: { fontSize: 12.5, fontWeight: "700", color: palette.fg },
+    syncStatusHeadlineAlert: { color: palette.danger },
+    syncStatusDetail: { fontSize: 12, color: palette.fgMuted, fontWeight: "500" },
     retryText: {
       fontSize: 12.5,
       fontWeight: "700",
-      color: palette.danger,
+      color: palette.fg,
       textDecorationLine: "underline",
     },
+    retryTextAlert: { color: palette.danger },
+    previewChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     clockMono: { fontFamily: MONO_FONT, ...TABULAR_NUMS },
   });

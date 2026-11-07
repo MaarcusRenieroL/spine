@@ -4,12 +4,24 @@ import { SAFETY_WHITELIST_APPS, getBlockerRulePayload, getFocusSessionPayload } 
 import type { FocusMode } from "@spine/types";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import {
   ListGroup,
   ListRow,
+  ModalSafeArea,
+  NavHeader,
   Screen,
   SectionLabel,
   SegmentedControl,
@@ -22,7 +34,12 @@ import {
   blockerKeywordSchema,
   focusSessionStartSchema,
 } from "../../schemas/app-form-schemas";
-import { useFocusStore } from "../../state/focus-store";
+import {
+  type AppLimitRuleValues,
+  appLimitRuleSchema,
+  submitAppLimitRuleForm,
+  useFocusStore,
+} from "../../state/focus-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
@@ -68,11 +85,15 @@ export function FocusScreen() {
     enableAntiTamper,
     addKeyword,
     removeKeyword,
+    addAppLimit,
+    deleteRule,
+    setEarnToUnlock,
     clearError,
   } = useFocusStore();
 
   const [tab, setTab] = useState<FocusTab>("timer");
   const [presetId, setPresetId] = useState("pomo25");
+  const [addRuleOpen, setAddRuleOpen] = useState(false);
 
   const {
     control: sessionControl,
@@ -96,7 +117,23 @@ export function FocusScreen() {
     mode: "onSubmit",
   });
 
+  const {
+    control: appLimitControl,
+    handleSubmit: handleAppLimitSubmit,
+    reset: resetAppLimitForm,
+    formState: { errors: appLimitErrors },
+  } = useForm<AppLimitRuleValues>({
+    resolver: zodResolver(appLimitRuleSchema),
+    defaultValues: { name: "", packageOrDomain: "", dailyCapMins: "" },
+    mode: "onSubmit",
+  });
+
   const sessionLabel = watchSession("sessionLabel");
+
+  useEffect(() => {
+    if (!addRuleOpen) return;
+    resetAppLimitForm({ name: "", packageOrDomain: "", dailyCapMins: "" });
+  }, [addRuleOpen, resetAppLimitForm]);
 
   useEffect(() => {
     void loadFocus();
@@ -309,6 +346,13 @@ export function FocusScreen() {
                 onValueChange={(v) => void toggleRule(blocker.allowlistRule!.id, v)}
               />
 
+              <SwitchRow
+                label="Earn-to-Unlock"
+                description="Complete required habits before spending Weekly Grace"
+                value={blocker.earnToUnlockEnabled}
+                onValueChange={(v) => void setEarnToUnlock(v)}
+              />
+
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFill, { width: `${gracePct}%` }]} />
               </View>
@@ -438,24 +482,41 @@ export function FocusScreen() {
             </Card>
           ) : null}
 
+          <SectionLabel label="App Daily Limits" />
+          <View style={styles.btnRow}>
+            <Button
+              label="Add Rule"
+              variant="outline"
+              size="sm"
+              onPress={() => setAddRuleOpen(true)}
+            />
+          </View>
+
           {blocker && blocker.appLimits.length > 0 ? (
-            <>
-              <SectionLabel label="App Daily Limits" />
-              <ListGroup>
-                {blocker.appLimits.map((rule, idx) => {
-                  const p = getBlockerRulePayload(rule);
-                  return (
-                    <ListRow
-                      key={rule.id}
-                      label={p.name}
-                      subtitle={p.package_or_domain ?? undefined}
-                      value={`${p.daily_cap_mins ?? 0}m/day`}
-                      isLast={idx === blocker.appLimits.length - 1}
-                    />
-                  );
-                })}
-              </ListGroup>
-            </>
+            <ListGroup>
+              {blocker.appLimits.map((rule, idx) => {
+                const p = getBlockerRulePayload(rule);
+                return (
+                  <ListRow
+                    key={rule.id}
+                    label={p.name}
+                    subtitle={p.package_or_domain ?? undefined}
+                    value={`${p.daily_cap_mins ?? 0}m/day`}
+                    isLast={idx === blocker.appLimits.length - 1}
+                    right={
+                      <Pressable
+                        onPress={() => void deleteRule(rule.id)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${p.name} rule`}
+                      >
+                        <Ionicons name="trash-outline" size={18} color={palette.danger} />
+                      </Pressable>
+                    }
+                  />
+                );
+              })}
+            </ListGroup>
           ) : null}
 
           <Card>
@@ -504,6 +565,89 @@ export function FocusScreen() {
           )}
         </View>
       ) : null}
+
+      <Modal
+        visible={addRuleOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setAddRuleOpen(false)}
+      >
+        <ModalSafeArea style={styles.modalRoot}>
+          <NavHeader title="Add App Rule" onBack={() => setAddRuleOpen(false)} />
+          <KeyboardAvoidingView
+            style={styles.modalBodyFlex}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Controller
+                control={appLimitControl}
+                name="name"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Rule Name"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Instagram"
+                    error={appLimitErrors.name?.message}
+                  />
+                )}
+              />
+
+              <Controller
+                control={appLimitControl}
+                name="packageOrDomain"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Package or Domain"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="com.instagram.android"
+                    autoCapitalize="none"
+                    error={appLimitErrors.packageOrDomain?.message}
+                  />
+                )}
+              />
+
+              <Controller
+                control={appLimitControl}
+                name="dailyCapMins"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Daily Cap (minutes)"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="30"
+                    keyboardType="number-pad"
+                    error={appLimitErrors.dailyCapMins?.message}
+                  />
+                )}
+              />
+
+              <Text variant="muted">
+                Safety Whitelist apps (Dialer, Banking, Maps, Camera, Emergency SOS) can never be
+                blocked.
+              </Text>
+
+              <Button
+                label="Create Rule"
+                loading={saving}
+                onPress={() =>
+                  void handleAppLimitSubmit(async (values) => {
+                    await submitAppLimitRuleForm(values);
+                    setAddRuleOpen(false);
+                  })()
+                }
+              />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </ModalSafeArea>
+      </Modal>
     </Screen>
   );
 }
@@ -609,4 +753,7 @@ const createStyles = (palette: ThemePalette) =>
     },
     kwChipText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "600", color: palette.fg },
     kwInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    modalRoot: { flex: 1, backgroundColor: palette.bg },
+    modalBodyFlex: { flex: 1 },
+    modalBody: { padding: 16, gap: 12, paddingBottom: 40 },
   });

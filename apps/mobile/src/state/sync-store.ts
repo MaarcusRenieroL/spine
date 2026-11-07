@@ -7,6 +7,141 @@ import { getAuthSessionEpoch, useAuthStore } from "./auth-store";
 
 export type SyncStatus = "idle" | "syncing" | "error";
 
+/** A successful sync older than this counts as stale, not broken. */
+export const SYNC_STALE_AFTER_MS = 60 * 60 * 1000;
+
+export type SyncConfidenceKind =
+  | "syncing"
+  | "offline"
+  | "error"
+  | "synced"
+  | "stale"
+  | "never-synced";
+
+export type SyncConfidenceTone = "calm" | "alert";
+
+export interface SyncConfidence {
+  kind: SyncConfidenceKind;
+  /** Short state label: "Syncing...", "Offline", "Sync failed", "Up to date". */
+  headline: string;
+  /** How long ago the last successful sync was: "Synced 4 min ago" / "Never synced". */
+  lastSyncLabel: string;
+  /** Queued local mutations: "2 changes waiting" / null when nothing is queued. */
+  unsentLabel: string | null;
+  unsentCount: number;
+  tone: SyncConfidenceTone;
+  canRetry: boolean;
+}
+
+export interface SyncConfidenceInput {
+  status: SyncStatus;
+  pendingCount: number;
+  lastError: string | null;
+  lastSyncedAtMs: number | null;
+  nowMs: number;
+  staleAfterMs?: number;
+}
+
+/**
+ * Fetch-level failures ("Network request failed") mean the device is offline.
+ * Offline is the normal state for an offline-first app, so it is reported as
+ * its own calm state rather than as a sync error.
+ */
+const NETWORK_FAILURE_PATTERN =
+  /network request failed|failed to fetch|network error|networkerror|offline|unreachable|load failed|connection refused|econnrefused|getaddrinfo|enotfound/i;
+
+/** "just now" / "4 min ago" / "3 h ago" / "2 d ago" — human scale, never scary. */
+export function formatSyncAge(ageMs: number): string {
+  const mins = Math.floor(ageMs / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
+}
+
+/** "1 change waiting" / "3 changes waiting" / null when the queue is empty. */
+export function formatUnsentCount(count: number): string | null {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  return count === 1 ? "1 change waiting" : `${count} changes waiting`;
+}
+
+/**
+ * Pure view model behind the Today sync status line. It always states whether
+ * the device is offline (expected and fine) or errored (needs attention), when
+ * the last successful sync happened, and how many mutations are queued locally.
+ */
+export function computeSyncConfidence(input: SyncConfidenceInput): SyncConfidence {
+  const staleAfterMs = input.staleAfterMs ?? SYNC_STALE_AFTER_MS;
+  const unsentCount = Math.max(0, input.pendingCount);
+  const unsentLabel = formatUnsentCount(unsentCount);
+  const ageMs =
+    input.lastSyncedAtMs === null ? null : Math.max(0, input.nowMs - input.lastSyncedAtMs);
+  const lastSyncLabel =
+    ageMs === null
+      ? "Never synced"
+      : ageMs < 60_000
+        ? "Synced just now"
+        : `Synced ${formatSyncAge(ageMs)}`;
+
+  if (input.status === "syncing") {
+    return {
+      kind: "syncing",
+      headline: "Syncing...",
+      lastSyncLabel,
+      unsentLabel,
+      unsentCount,
+      tone: "calm",
+      canRetry: false,
+    };
+  }
+
+  if (input.lastError) {
+    return NETWORK_FAILURE_PATTERN.test(input.lastError)
+      ? {
+          kind: "offline",
+          headline: "Offline",
+          lastSyncLabel,
+          unsentLabel,
+          unsentCount,
+          tone: "calm",
+          canRetry: true,
+        }
+      : {
+          kind: "error",
+          headline: "Sync failed",
+          lastSyncLabel,
+          unsentLabel,
+          unsentCount,
+          tone: "alert",
+          canRetry: true,
+        };
+  }
+
+  if (input.lastSyncedAtMs === null) {
+    return {
+      kind: "never-synced",
+      headline: "Never synced",
+      lastSyncLabel,
+      unsentLabel,
+      unsentCount,
+      tone: "calm",
+      canRetry: true,
+    };
+  }
+
+  const isStale = input.nowMs - input.lastSyncedAtMs >= staleAfterMs;
+  return {
+    kind: isStale ? "stale" : "synced",
+    headline: isStale ? "Synced" : "Up to date",
+    lastSyncLabel,
+    unsentLabel,
+    unsentCount,
+    tone: "calm",
+    canRetry: true,
+  };
+}
+
 type PostSyncHook = () => Promise<void> | void;
 const postSyncHooks = new Set<PostSyncHook>();
 let syncRunSequence = 0;

@@ -19,6 +19,7 @@ import type {
 } from "@spine/types";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import { searchKnowledgeNotes } from "../lib/knowledge-links";
 import { parseMarkdownWithFrontmatter } from "../lib/knowledge-markdown-io";
 import { getLocalDb } from "../lib/local-db";
 import type { IoniconName } from "../lib/modules";
@@ -380,6 +381,52 @@ export function getTagCounts(
   return Array.from(counts.entries())
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+export interface NoteSearchHit {
+  note: KnowledgeNote;
+  matchSource: "title" | "tag" | "body" | null;
+}
+
+function noteMatchSource(note: KnowledgeNote, queryLower: string): "title" | "tag" | "body" {
+  if (note.title.toLowerCase().includes(queryLower)) return "title";
+  if (note.tags.some((tag) => tag.toLowerCase().includes(queryLower))) return "tag";
+  return "body";
+}
+
+/**
+ * Resolves the visible note rows for the Knowledge screen.
+ *
+ * Shared "no FTS available" contract: FTS5 hits win when the index returns
+ * matches, but an empty FTS result (some builds never populate the index) falls
+ * back to the in-memory filter so a populated library never renders as
+ * "0 results". The fallback is an optimisation, so it surfaces nothing to the
+ * user; a thrown FTS query is treated the same way by the caller.
+ */
+export function resolveNoteSearchResults(input: {
+  notes: readonly KnowledgeNote[];
+  query: string;
+  statusFilter: string;
+  ftsHits: readonly KnowledgeNote[] | null;
+}): NoteSearchHit[] {
+  const { notes, statusFilter, ftsHits } = input;
+  const query = input.query.trim().toLowerCase();
+
+  if (!query) {
+    return notes
+      .filter((note) => statusFilter === "ALL" || note.statusId === statusFilter)
+      .map((note) => ({ note, matchSource: null }));
+  }
+
+  if (ftsHits && ftsHits.length > 0) {
+    return ftsHits
+      .filter((note) => statusFilter === "ALL" || note.statusId === statusFilter)
+      .map((note) => ({ note, matchSource: noteMatchSource(note, query) }));
+  }
+
+  return searchKnowledgeNotes(notes, query)
+    .filter((hit) => statusFilter === "ALL" || hit.note.statusId === statusFilter)
+    .map((hit) => ({ note: hit.note, matchSource: hit.matchSource }));
 }
 
 async function saveStagesToSecureStore(scopeId: string, stages: PipelineStage[]) {

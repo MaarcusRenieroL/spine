@@ -31,6 +31,7 @@ import {
   TimePicker,
 } from "../../components/ui";
 import { JOURNAL_TEMPLATES } from "../../lib/knowledge-markdown-io";
+import { setNightlyJournalReminder } from "../../lib/notifications";
 import { useAlertStore } from "../../state/alert-store";
 import { useKnowledgeStore } from "../../state/knowledge-store";
 import { useVaultKeyStore } from "../../state/vault-key-store";
@@ -414,13 +415,21 @@ export function JournalScreen() {
               label="Nightly Journal Blocking Alert"
               description="Triggers an Action Gate if today's journal entry hasn't been logged."
               value={journalPrefs.nightlyAlertEnabled}
-              onValueChange={(v) => void updateJournalPrefs({ nightlyAlertEnabled: v })}
+              onValueChange={(v) => {
+                void updateJournalPrefs({ nightlyAlertEnabled: v });
+                void setNightlyJournalReminder(v, journalPrefs.nightlyCutoffHhmm);
+              }}
             />
             <TimePicker
               label="Nightly Cutoff Time"
               value={journalPrefs.nightlyCutoffHhmm}
               onChange={(hhmm) => {
-                if (hhmm) void updateJournalPrefs({ nightlyCutoffHhmm: hhmm });
+                if (!hhmm) return;
+                void updateJournalPrefs({ nightlyCutoffHhmm: hhmm });
+                // Keep the armed reminder on the new cutoff time.
+                if (journalPrefs.nightlyAlertEnabled) {
+                  void setNightlyJournalReminder(true, hhmm);
+                }
               }}
             />
             <Button

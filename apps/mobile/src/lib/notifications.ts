@@ -380,6 +380,129 @@ export async function sendTestNotification(): Promise<boolean> {
   }
 }
 
+/**
+ * Alert-preference reminders (hydration 3-hourly, nightly journal, bedtime).
+ *
+ * These use their own `spine-alert-*` identifiers on purpose:
+ * `resyncScheduledNotificationsFromStores()` only owns the `spine-sched-*`
+ * namespace it derives from module state, so a foreground resync can never
+ * clear or duplicate a reminder the user toggled here. Permission is checked
+ * but never requested from these paths — an unpermitted alert silently stays
+ * unscheduled instead of prompting mid-toggle.
+ */
+
+const HYDRATION_REMINDER_INTERVAL_SEC = 3 * 60 * 60;
+
+const HYDRATION_REMINDER_ID = "spine-alert-hydration-3h";
+const JOURNAL_NIGHTLY_REMINDER_ID = "spine-alert-journal-nightly";
+const BEDTIME_REMINDER_ID = "spine-alert-bedtime";
+
+type ReminderTrigger =
+  | { kind: "daily"; hour: number; minute: number }
+  | { kind: "interval"; seconds: number };
+
+function parseHhmm(hhmm: string): { hour: number; minute: number } | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+async function cancelReminder(identifier: string): Promise<boolean> {
+  const Notifications = loadExpoNotifications();
+  if (!Notifications) return false;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function scheduleReminder(
+  identifier: string,
+  title: string,
+  body: string,
+  trigger: ReminderTrigger,
+  deepLink: string,
+): Promise<boolean> {
+  const Notifications = loadExpoNotifications();
+  if (!Notifications) return false;
+  try {
+    await configureNotifications();
+    const perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted) return false;
+    // Cancel before scheduling so an existing identifier cannot stack duplicates.
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+    await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: {
+        title,
+        body,
+        ...(Platform.OS === "android" ? { channelId: "spine-reminders" } : {}),
+        data: { deepLink },
+      },
+      trigger:
+        trigger.kind === "daily"
+          ? {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: trigger.hour,
+              minute: trigger.minute,
+            }
+          : {
+              type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+              seconds: trigger.seconds,
+              repeats: true,
+            },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 3-hourly hydration escalation. `enabled: false` unschedules it. */
+export async function setHydrationReminder(enabled: boolean): Promise<boolean> {
+  if (!enabled) return cancelReminder(HYDRATION_REMINDER_ID);
+  return scheduleReminder(
+    HYDRATION_REMINDER_ID,
+    "Hydration Check",
+    "No water logged for 3 hours. Log +250 ml to clear this gate.",
+    { kind: "interval", seconds: HYDRATION_REMINDER_INTERVAL_SEC },
+    "/modules/health",
+  );
+}
+
+/** Nightly journal cutoff reminder at `hhmm`. */
+export async function setNightlyJournalReminder(enabled: boolean, hhmm: string): Promise<boolean> {
+  if (!enabled) return cancelReminder(JOURNAL_NIGHTLY_REMINDER_ID);
+  const at = parseHhmm(hhmm);
+  if (!at) return false;
+  return scheduleReminder(
+    JOURNAL_NIGHTLY_REMINDER_ID,
+    "Daily Journal Due",
+    "Log today's entry before the nightly cutoff.",
+    { kind: "daily", hour: at.hour, minute: at.minute },
+    "/modules/knowledge/journal",
+  );
+}
+
+/** Bedtime wind-down reminder at `hhmm`. */
+export async function setBedtimeReminder(enabled: boolean, hhmm: string): Promise<boolean> {
+  if (!enabled) return cancelReminder(BEDTIME_REMINDER_ID);
+  const at = parseHhmm(hhmm);
+  if (!at) return false;
+  return scheduleReminder(
+    BEDTIME_REMINDER_ID,
+    "Bedtime Reminder",
+    "Time to start winding down for sleep.",
+    { kind: "daily", hour: at.hour, minute: at.minute },
+    "/modules/health",
+  );
+}
+
 export async function resyncScheduledNotificationsFromStores(): Promise<void> {
   const Notifications = loadExpoNotifications();
   if (!Notifications) return;

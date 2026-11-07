@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isKeepInTouchDue } from "@spine/core";
-import type { ContactInteractionChannel } from "@spine/types";
+import type { ContactInteractionChannel, ContactPayload } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -15,9 +15,10 @@ import {
 } from "react-native";
 import { z } from "zod";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { ModalSafeArea, Screen, SectionLabel } from "../../components/primitives";
 import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../../components/ui";
-import { useCareerCrmStore } from "../../state/career-crm-store";
+import { type CrmItem, useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
@@ -31,6 +32,32 @@ const contactSchema = z.object({
 });
 
 type ContactValues = z.infer<typeof contactSchema>;
+type ContactsSortField = "name" | "last_contacted_date";
+
+const CONTACTS_SORT_OPTIONS: readonly SortOption<ContactsSortField>[] = [
+  { field: "name", label: "Name" },
+  { field: "last_contacted_date", label: "Last interaction" },
+];
+
+function sortContactItems(
+  list: CrmItem<ContactPayload>[],
+  field: ContactsSortField,
+  dir: "asc" | "desc",
+): CrmItem<ContactPayload>[] {
+  const sorted = [...list];
+  sorted.sort((a, b) => {
+    let cmp = 0;
+    if (field === "name") {
+      cmp = a.payload.name.localeCompare(b.payload.name);
+    } else {
+      cmp = (a.payload.last_contacted_date ?? "").localeCompare(
+        b.payload.last_contacted_date ?? "",
+      );
+    }
+    return dir === "asc" ? cmp : -cmp;
+  });
+  return sorted;
+}
 
 export function ContactsScreen() {
   const palette = useThemePalette();
@@ -48,7 +75,9 @@ export function ContactsScreen() {
     deleteContact,
   } = useCareerCrmStore();
 
-  const [query, setQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState<ContactsSortField>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [addOpen, setAddOpen] = useState(false);
   const [logTargetId, setLogTargetId] = useState<string | null>(null);
   const [logChannel, setLogChannel] = useState<ContactInteractionChannel>("CALL");
@@ -71,15 +100,18 @@ export function ContactsScreen() {
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return contacts;
-    return contacts.filter(
-      (c) =>
-        c.payload.name.toLowerCase().includes(q) ||
-        c.payload.company.toLowerCase().includes(q) ||
-        c.payload.role.toLowerCase().includes(q),
-    );
-  }, [contacts, query]);
+    const q = searchQuery.trim().toLowerCase();
+    const bySearch = q
+      ? contacts.filter(
+          (c) =>
+            c.payload.name.toLowerCase().includes(q) ||
+            c.payload.company.toLowerCase().includes(q) ||
+            c.payload.role.toLowerCase().includes(q) ||
+            c.payload.email.toLowerCase().includes(q),
+        )
+      : contacts;
+    return sortContactItems(bySearch, sortField, sortDir);
+  }, [contacts, searchQuery, sortField, sortDir]);
 
   return (
     <Screen
@@ -105,16 +137,25 @@ export function ContactsScreen() {
 
         <ErrorBanner message={error} onRetry={() => void loadCareerCrm()} onDismiss={clearError} />
 
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={16} color={palette.fgMuted} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search people, companies..."
-            placeholderTextColor={palette.fgSubtle}
-            style={styles.searchInput}
-          />
-        </View>
+        <DataToolbar<ContactsSortField>
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search people, companies..."
+          facets={[]}
+          onToggleFacet={() => {}}
+          sortField={sortField}
+          sortDir={sortDir}
+          sortOptions={CONTACTS_SORT_OPTIONS}
+          onSortChange={(field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+          }}
+          onResetAll={() => {
+            setSearchQuery("");
+            setSortField("name");
+            setSortDir("asc");
+          }}
+        />
 
         {filtered.length === 0 ? (
           <Card style={styles.emptyCard}>
@@ -317,18 +358,6 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    searchBox: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      height: 40,
-      paddingHorizontal: 12,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    searchInput: { flex: 1, fontSize: 14, color: palette.fg },
     emptyCard: { gap: 10, alignItems: "flex-start" },
     card: { gap: 6 },
     rowBetween: {

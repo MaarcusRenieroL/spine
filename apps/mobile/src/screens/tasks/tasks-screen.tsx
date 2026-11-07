@@ -1,11 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { getProjectPayload, parseTaskQuickAdd, toDateString } from "@spine/core";
+import { type TaskViewItem, getProjectPayload, parseTaskQuickAdd, toDateString } from "@spine/core";
+import type { TaskPriority } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { ListGroup, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
@@ -28,6 +30,35 @@ import type { ThemePalette } from "../../theme/themes";
 
 type TasksTab = "today" | "upcoming" | "projects";
 type UpcomingFilter = "ALL" | "INBOX" | "BLOCKED" | "BLOCKING";
+type TasksSortField = "created_at_ms" | "due_date" | "priority";
+
+const TASK_PRIORITY_RANK: Record<TaskPriority, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
+
+const TASK_SORT_OPTIONS: readonly SortOption<TasksSortField>[] = [
+  { field: "due_date", label: "Due date" },
+  { field: "priority", label: "Priority" },
+  { field: "created_at_ms", label: "Created" },
+];
+
+function sortTaskItems(
+  list: TaskViewItem[],
+  field: TasksSortField,
+  dir: "asc" | "desc",
+): TaskViewItem[] {
+  const sorted = [...list];
+  sorted.sort((a, b) => {
+    let cmp = 0;
+    if (field === "due_date") {
+      cmp = (a.payload.due_date ?? "").localeCompare(b.payload.due_date ?? "");
+    } else if (field === "priority") {
+      cmp = TASK_PRIORITY_RANK[a.payload.priority] - TASK_PRIORITY_RANK[b.payload.priority];
+    } else {
+      cmp = a.record.created_at_ms - b.record.created_at_ms;
+    }
+    return dir === "asc" ? cmp : -cmp;
+  });
+  return sorted;
+}
 
 export function TasksScreen() {
   const palette = useThemePalette();
@@ -52,6 +83,9 @@ export function TasksScreen() {
 
   const [tab, setTab] = useState<TasksTab>("today");
   const [filter, setFilter] = useState<UpcomingFilter>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState<TasksSortField>("due_date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
 
@@ -85,6 +119,32 @@ export function TasksScreen() {
     if (filter === "BLOCKING") return views.allOpen.filter((i) => i.payload.is_blocking_task);
     return views.upcoming;
   }, [filter, views]);
+
+  const matchesTaskSearch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (item: TaskViewItem) => {
+      if (!q) return true;
+      return (
+        item.payload.title.toLowerCase().includes(q) ||
+        (item.payload.description_md ?? "").toLowerCase().includes(q)
+      );
+    };
+  }, [searchQuery]);
+
+  const visibleUpcoming = useMemo(
+    () => sortTaskItems(filteredUpcoming.filter(matchesTaskSearch), sortField, sortDir),
+    [filteredUpcoming, matchesTaskSearch, sortField, sortDir],
+  );
+
+  const visibleTodayLists = useMemo(() => {
+    const apply = (list: TaskViewItem[]) =>
+      sortTaskItems(list.filter(matchesTaskSearch), sortField, sortDir);
+    return {
+      overdue: apply(views.overdue),
+      today: apply(views.today),
+      inbox: apply(views.inbox),
+    };
+  }, [views, matchesTaskSearch, sortField, sortDir]);
 
   async function onQuickAddSubmit(values: QuickAddTaskValues) {
     const created = await quickAddTask(values.quickText.trim());
@@ -171,6 +231,29 @@ export function TasksScreen() {
         </Card>
       ) : null}
 
+      {tab !== "projects" ? (
+        <DataToolbar<TasksSortField>
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search tasks..."
+          facets={[]}
+          onToggleFacet={() => {}}
+          sortField={sortField}
+          sortDir={sortDir}
+          sortOptions={TASK_SORT_OPTIONS}
+          onSortChange={(field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+          }}
+          onResetAll={() => {
+            setSearchQuery("");
+            setFilter("ALL");
+            setSortField("due_date");
+            setSortDir("asc");
+          }}
+        />
+      ) : null}
+
       {tab === "today" ? (
         <View style={styles.stack}>
           <HeroBanner
@@ -196,15 +279,15 @@ export function TasksScreen() {
             </Card>
           ) : null}
 
-          {views.overdue.length > 0 ? (
+          {visibleTodayLists.overdue.length > 0 ? (
             <View style={styles.groupBlock}>
-              <SectionLabel label={`Overdue (${views.overdue.length})`} />
+              <SectionLabel label={`Overdue (${visibleTodayLists.overdue.length})`} />
               <ListGroup>
-                {views.overdue.map((item, idx) => (
+                {visibleTodayLists.overdue.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
                     item={item}
-                    isLast={idx === views.overdue.length - 1}
+                    isLast={idx === visibleTodayLists.overdue.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
                   />
@@ -214,18 +297,18 @@ export function TasksScreen() {
           ) : null}
 
           <View style={styles.groupBlock}>
-            <SectionLabel label={`Due Today (${views.today.length})`} />
-            {views.today.length === 0 ? (
+            <SectionLabel label={`Due Today (${visibleTodayLists.today.length})`} />
+            {visibleTodayLists.today.length === 0 ? (
               <Card>
                 <Text variant="muted">Nothing due today. Use Quick Add above to plan.</Text>
               </Card>
             ) : (
               <ListGroup>
-                {views.today.map((item, idx) => (
+                {visibleTodayLists.today.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
                     item={item}
-                    isLast={idx === views.today.length - 1}
+                    isLast={idx === visibleTodayLists.today.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
                   />
@@ -234,15 +317,15 @@ export function TasksScreen() {
             )}
           </View>
 
-          {views.inbox.length > 0 ? (
+          {visibleTodayLists.inbox.length > 0 ? (
             <View style={styles.groupBlock}>
-              <SectionLabel label={`Task Inbox (${views.inbox.length})`} />
+              <SectionLabel label={`Task Inbox (${visibleTodayLists.inbox.length})`} />
               <ListGroup>
-                {views.inbox.map((item, idx) => (
+                {visibleTodayLists.inbox.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
                     item={item}
-                    isLast={idx === views.inbox.length - 1}
+                    isLast={idx === visibleTodayLists.inbox.length - 1}
                     onToggle={() => void toggleTask(item.record.id)}
                     onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
                   />
@@ -279,17 +362,17 @@ export function TasksScreen() {
             })}
           </View>
 
-          {filteredUpcoming.length === 0 ? (
+          {visibleUpcoming.length === 0 ? (
             <Card>
               <Text variant="muted">No tasks match this view.</Text>
             </Card>
           ) : (
             <ListGroup>
-              {filteredUpcoming.map((item, idx) => (
+              {visibleUpcoming.map((item, idx) => (
                 <TaskRow
                   key={item.record.id}
                   item={item}
-                  isLast={idx === filteredUpcoming.length - 1}
+                  isLast={idx === visibleUpcoming.length - 1}
                   onToggle={() => void toggleTask(item.record.id)}
                   onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
                 />

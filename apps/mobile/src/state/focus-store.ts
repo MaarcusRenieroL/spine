@@ -6,9 +6,11 @@ import {
   type LocalEntityRecord,
   type StartFocusSessionInput,
   computeFocusElapsedSec,
+  getBlockerRulePayload,
   getFocusSessionPayload,
   toDateString,
 } from "@spine/core";
+import { z } from "zod";
 import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
@@ -43,6 +45,7 @@ export interface FocusState extends FocusAccountState {
   removeKeyword: (keyword: string) => Promise<void>;
   addAppLimit: (name: string, packageOrDomain: string, dailyCapMins: number) => Promise<void>;
   deleteRule: (ruleId: string) => Promise<void>;
+  setEarnToUnlock: (enabled: boolean) => Promise<void>;
   clearError: () => void;
   resetFocusState: () => void;
 }
@@ -69,6 +72,22 @@ function emptyFocusState(scopeId: string | null): FocusAccountState {
 }
 
 const guard = createScopeGuard<FocusAccountState>(emptyFocusState);
+
+export const appLimitRuleSchema = z.object({
+  name: z.string().trim().min(1, "Rule name is required").max(160, "Max 160 characters"),
+  packageOrDomain: z
+    .string()
+    .trim()
+    .min(2, "Enter a package name or domain")
+    .max(200, "Max 200 characters"),
+  dailyCapMins: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, "Enter a whole number of minutes")
+    .refine((v) => Number(v) > 0, "Daily cap must be greater than 0"),
+});
+
+export type AppLimitRuleValues = z.infer<typeof appLimitRuleSchema>;
 
 async function computeFocusSnapshot(scopeId: string) {
   const db = await getLocalDb(scopeId);
@@ -270,7 +289,29 @@ export const useFocusStore = create<FocusState>((set, get) => {
       runMutation("Failed to delete rule", async (db) => {
         await new BlockerService(db).deleteRule(ruleId);
       }),
+
+    setEarnToUnlock: async (enabled) => {
+      const allowRule = get().blocker?.allowlistRule;
+      if (!allowRule) return;
+      await runMutation("Failed to update Earn-to-Unlock", async (db) => {
+        await new BlockerService(db).upsertRule({
+          ...getBlockerRulePayload(allowRule),
+          id: allowRule.id,
+          earn_to_unlock_enabled: enabled,
+        });
+      });
+    },
   };
 });
 
 registerPostSyncHook(() => useFocusStore.getState().loadFocus());
+
+/**
+ * Form-submit boundary for the App Daily Limit rule editor: turns validated
+ * form values into the existing `addAppLimit` store action.
+ */
+export async function submitAppLimitRuleForm(values: AppLimitRuleValues): Promise<void> {
+  await useFocusStore
+    .getState()
+    .addAppLimit(values.name.trim(), values.packageOrDomain.trim(), Number(values.dailyCapMins));
+}

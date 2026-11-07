@@ -115,7 +115,7 @@ export function DataToolbar<F extends string = string>({
             right={<Button label="Done" size="sm" onPress={() => setSheetOpen(false)} />}
           />
           <ScrollView contentContainerStyle={styles.modalBody}>
-            <SectionLabel label="Filters" />
+            {facets.length > 0 ? <SectionLabel label="Filters" /> : null}
             {facets.map((group) => (
               <MultiSelect
                 key={group.id}

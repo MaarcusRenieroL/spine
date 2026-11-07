@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { GoalFormModal } from "../../components/goals/goal-form-modal";
 import { Screen } from "../../components/primitives";
 import {
@@ -20,6 +21,30 @@ import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
 type StatusFilter = "ACTIVE" | "COMPLETED" | "PAUSED" | "ALL";
+type GoalsSortField = "target_date" | "created_at_ms";
+
+const GOALS_SORT_OPTIONS: readonly SortOption<GoalsSortField>[] = [
+  { field: "target_date", label: "Target date" },
+  { field: "created_at_ms", label: "Created" },
+];
+
+function sortGoalItems(
+  list: GoalViewItem[],
+  field: GoalsSortField,
+  dir: "asc" | "desc",
+): GoalViewItem[] {
+  const sorted = [...list];
+  sorted.sort((a, b) => {
+    let cmp = 0;
+    if (field === "target_date") {
+      cmp = a.payload.target_date.localeCompare(b.payload.target_date);
+    } else {
+      cmp = a.record.created_at_ms - b.record.created_at_ms;
+    }
+    return dir === "asc" ? cmp : -cmp;
+  });
+  return sorted;
+}
 
 function formatGoalValue(item: GoalViewItem): string {
   const { payload, progress } = item;
@@ -56,6 +81,9 @@ export function GoalsScreen() {
   const { goals, loading, saving, error, loadGoals, createGoal, clearError } = useGoalsStore();
 
   const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState<GoalsSortField>("target_date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [formOpen, setFormOpen] = useState(false);
 
   useEffect(() => {
@@ -63,9 +91,14 @@ export function GoalsScreen() {
   }, [loadGoals]);
 
   const filtered = useMemo(() => {
-    if (filter === "ALL") return goals;
-    return goals.filter((g) => g.payload.status === (filter as GoalStatus));
-  }, [goals, filter]);
+    const q = searchQuery.trim().toLowerCase();
+    const byStatus =
+      filter === "ALL" ? goals : goals.filter((g) => g.payload.status === (filter as GoalStatus));
+    const bySearch = q
+      ? byStatus.filter((g) => g.payload.title.toLowerCase().includes(q))
+      : byStatus;
+    return sortGoalItems(bySearch, sortField, sortDir);
+  }, [goals, filter, searchQuery, sortField, sortDir]);
 
   const activeGoals = goals.filter((g) => g.payload.status === "ACTIVE");
   const onTrackCount = activeGoals.filter(
@@ -124,6 +157,27 @@ export function GoalsScreen() {
 
         <ErrorBanner message={error} onRetry={() => void loadGoals()} onDismiss={clearError} />
 
+        <DataToolbar<GoalsSortField>
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search goals..."
+          facets={[]}
+          onToggleFacet={() => {}}
+          sortField={sortField}
+          sortDir={sortDir}
+          sortOptions={GOALS_SORT_OPTIONS}
+          onSortChange={(field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+          }}
+          onResetAll={() => {
+            setSearchQuery("");
+            setFilter("ACTIVE");
+            setSortField("target_date");
+            setSortDir("asc");
+          }}
+        />
+
         {loading && goals.length === 0 ? (
           <LoadingState label="Loading goals..." />
         ) : goals.length === 0 ? (
@@ -137,7 +191,7 @@ export function GoalsScreen() {
           </Card>
         ) : filtered.length === 0 ? (
           <Card>
-            <Text variant="muted">No goals match this filter.</Text>
+            <Text variant="muted">No goals match this filter or search.</Text>
           </Card>
         ) : (
           filtered.map((item) => (

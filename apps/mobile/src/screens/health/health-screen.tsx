@@ -31,6 +31,7 @@ import {
   Text,
   TimePicker,
 } from "../../components/ui";
+import { setBedtimeReminder, setHydrationReminder } from "../../lib/notifications";
 import { useAlertStore } from "../../state/alert-store";
 import { useHealthStore } from "../../state/health-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
@@ -429,7 +430,10 @@ export function HealthScreen() {
                 label="3-Hour 0 ml Escalation Alert"
                 description="Triggers a Blocking Alert if no water is logged for 3+ hours."
                 value={targets.hydrationAlertEnabled}
-                onValueChange={(v) => void updateTargets({ hydrationAlertEnabled: v })}
+                onValueChange={(v) => {
+                  void updateTargets({ hydrationAlertEnabled: v });
+                  void setHydrationReminder(v);
+                }}
               />
               <Button
                 label="Test Hydration Blocking Alert"
@@ -522,6 +526,12 @@ export function HealthScreen() {
                   ))}
                 </View>
               </View>
+              <SwitchRow
+                label="Bedtime Reminder"
+                description={`Daily nudge at ${targets.targetBedtimeHhmm} to wind down for sleep.`}
+                value={targets.bedtimeAlertEnabled}
+                onValueChange={(v) => void updateTargets({ bedtimeAlertEnabled: v })}
+              />
               <Button
                 label="Log Sleep"
                 size="sm"

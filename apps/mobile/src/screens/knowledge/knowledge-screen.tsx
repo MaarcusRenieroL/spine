@@ -22,11 +22,12 @@ import {
   LoadingState,
   Text,
 } from "../../components/ui";
-import { searchKnowledgeNotes } from "../../lib/knowledge-links";
 import {
+  type KnowledgeNote,
   getDescendantFolderIds,
   getFolderPath,
   getTagCounts,
+  resolveNoteSearchResults,
   useKnowledgeStore,
 } from "../../state/knowledge-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
@@ -59,6 +60,7 @@ export function KnowledgeScreen() {
   const renameStage = useKnowledgeStore((s) => s.renameStage);
   const moveStage = useKnowledgeStore((s) => s.moveStage);
   const deleteStage = useKnowledgeStore((s) => s.deleteStage);
+  const searchNotesFts = useKnowledgeStore((s) => s.searchNotesFts);
 
   const [tab, setTab] = useState<KnowledgeTab>("NOTES");
   const [viewMode, setViewMode] = useState<NotesViewMode>("CARD");
@@ -66,10 +68,36 @@ export function KnowledgeScreen() {
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
+  const [ftsSearch, setFtsSearch] = useState<{ query: string; notes: KnowledgeNote[] } | null>(
+    null,
+  );
 
   useEffect(() => {
     void loadKnowledge();
   }, [loadKnowledge]);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setFtsSearch(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchNotesFts(trimmed)
+        .then((hits) => {
+          if (!cancelled) setFtsSearch({ query: trimmed, notes: hits });
+        })
+        .catch((err) => {
+          console.error("Knowledge FTS search failed; falling back to in-memory search", err);
+          if (!cancelled) setFtsSearch({ query: trimmed, notes: [] });
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, searchNotesFts]);
 
   const stageMap = useMemo(() => new Map(stages.map((s) => [s.id, s.label])), [stages]);
   const tagCounts = useMemo(() => getTagCounts(notes), [notes]);
@@ -77,18 +105,9 @@ export function KnowledgeScreen() {
   const query = search.trim().toLowerCase();
 
   const searchResults = useMemo(() => {
-    if (query) {
-      return searchKnowledgeNotes(notes, query)
-        .filter((hit) => statusFilter === "ALL" || hit.note.statusId === statusFilter)
-        .map((hit) => ({
-          note: hit.note,
-          matchSource: hit.matchSource,
-        }));
-    }
-    return notes
-      .filter((n) => statusFilter === "ALL" || n.statusId === statusFilter)
-      .map((note) => ({ note, matchSource: null as "title" | "tag" | "body" | null }));
-  }, [notes, query, statusFilter]);
+    const ftsHits = ftsSearch && ftsSearch.query.toLowerCase() === query ? ftsSearch.notes : null;
+    return resolveNoteSearchResults({ notes, query, statusFilter, ftsHits });
+  }, [notes, query, statusFilter, ftsSearch]);
 
   const rootFolders = useMemo(() => {
     return folders
@@ -342,7 +361,9 @@ export function KnowledgeScreen() {
               </ScrollView>
             ) : null}
 
-            {notes.length === 0 ? (
+            {query && (!ftsSearch || ftsSearch.query.toLowerCase() !== query) ? (
+              <LoadingState label="Searching notes..." compact />
+            ) : notes.length === 0 ? (
               <Card style={styles.emptyCard}>
                 <Text variant="subtitle">Your Knowledge Base Is Empty</Text>
                 <Text variant="muted">
