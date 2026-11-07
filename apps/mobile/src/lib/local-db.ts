@@ -69,6 +69,7 @@ const SCOPE_ID_PATTERN = /^[a-f0-9]{64}$/;
 const localDbEntries = new Map<string, LocalDbEntry>();
 const purgedScopeIds = new Set<string>();
 const failedPurgeScopeIds = new Set<string>();
+const purgingScopeIds = new Set<string>();
 let activeScopeId = UNSCOPED_SCOPE_ID;
 let legacyDatabasePurge: Promise<void> | null = null;
 let quarantineLoad: Promise<void> | null = null;
@@ -76,40 +77,35 @@ let quarantineWrite: Promise<void> = Promise.resolve();
 
 /**
  * Persists failed account purges so a restart cannot reopen a database whose
- * deletion was never verified. Quarantine write failures are swallowed here:
- * the in-memory quarantine still blocks access for this process.
+ * deletion was never verified. Write failures are propagated to callers.
  */
 function persistPurgeQuarantine(): Promise<void> {
   const scopeIds = [...failedPurgeScopeIds].sort();
-  quarantineWrite = quarantineWrite
-    .catch(() => {})
-    .then(async () => {
-      if (scopeIds.length === 0) {
-        await SecureStore.deleteItemAsync(QUARANTINE_KEY);
-      } else {
-        await SecureStore.setItemAsync(QUARANTINE_KEY, JSON.stringify(scopeIds));
-      }
-    })
-    .catch(() => {});
+  quarantineWrite = quarantineWrite.then(async () => {
+    if (scopeIds.length === 0) {
+      await SecureStore.deleteItemAsync(QUARANTINE_KEY);
+    } else {
+      await SecureStore.setItemAsync(QUARANTINE_KEY, JSON.stringify(scopeIds));
+    }
+  });
   return quarantineWrite;
 }
 
 async function loadPurgeQuarantine(): Promise<void> {
   if (!quarantineLoad) {
     quarantineLoad = (async () => {
-      try {
-        const raw = await SecureStore.getItemAsync(QUARANTINE_KEY);
-        if (!raw) return;
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return;
-        for (const value of parsed) {
-          if (typeof value === "string" && SCOPE_ID_PATTERN.test(value)) {
-            failedPurgeScopeIds.add(value);
-          }
+      const raw = await SecureStore.getItemAsync(QUARANTINE_KEY);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        throw new Error("Invalid quarantine marker format");
+      }
+      for (const value of parsed) {
+        if (typeof value === "string" && SCOPE_ID_PATTERN.test(value)) {
+          failedPurgeScopeIds.add(value);
+        } else {
+          throw new Error(`Invalid scope ID in quarantine marker: ${value}`);
         }
-      } catch {
-        // If the marker cannot be read, do not guess which accounts are safe.
-        // The account-scoped database names still prevent cross-account reuse.
       }
     })();
   }
@@ -152,7 +148,9 @@ export function getLocalDbScopeId(): string {
 }
 
 export function isLocalDbScopeBlocked(scopeId: string): boolean {
-  return purgedScopeIds.has(scopeId) || failedPurgeScopeIds.has(scopeId);
+  return (
+    purgedScopeIds.has(scopeId) || failedPurgeScopeIds.has(scopeId) || purgingScopeIds.has(scopeId)
+  );
 }
 
 export async function getLocalDb(scopeId: string = activeScopeId): Promise<LocalDatabase> {
@@ -192,11 +190,26 @@ export async function getLocalDb(scopeId: string = activeScopeId): Promise<Local
  */
 export async function purgeLocalDbScope(scope: AccountScope): Promise<void> {
   const scopeId = createAccountScopeId(scope);
+
+  // Block the scope immediately to prevent concurrent getLocalDb() from
+  // reopening or recreating the database while we're purging it.
+  if (!purgedScopeIds.has(scopeId)) {
+    purgingScopeIds.add(scopeId);
+  }
+
   await loadPurgeQuarantine();
+
+  // If already purged, nothing to do
+  if (purgedScopeIds.has(scopeId)) {
+    purgingScopeIds.delete(scopeId);
+    return;
+  }
+
   const entry = localDbEntries.get(scopeId);
   const failures: unknown[] = [];
   let databaseDeleted = false;
 
+  // Close and delete scoped database
   if (entry) {
     try {
       const sqliteDb = await entry.sqlitePromise;
@@ -209,7 +222,13 @@ export async function purgeLocalDbScope(scope: AccountScope): Promise<void> {
       await SQLite.deleteDatabaseAsync(entry.databaseName);
       databaseDeleted = true;
     } catch (error) {
-      failures.push(error);
+      const message = error instanceof Error ? error.message : String(error);
+      // Treat "not found" as success - the database was already gone
+      if (!/not\s*found|does\s*not\s*exist/i.test(message)) {
+        failures.push(error);
+      } else {
+        databaseDeleted = true;
+      }
     }
     if (databaseDeleted) localDbEntries.delete(scopeId);
   } else {
@@ -217,28 +236,53 @@ export async function purgeLocalDbScope(scope: AccountScope): Promise<void> {
       await SQLite.deleteDatabaseAsync(databaseNameForScope(scopeId));
       databaseDeleted = true;
     } catch (error) {
-      failures.push(error);
+      const message = error instanceof Error ? error.message : String(error);
+      // Treat "not found" as success - the database was never created
+      if (!/not\s*found|does\s*not\s*exist/i.test(message)) {
+        failures.push(error);
+      } else {
+        databaseDeleted = true;
+      }
     }
   }
 
+  // Purge legacy database (idempotent, already handles "not found")
   try {
     await purgeLegacyLocalDatabase();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // purgeLegacyLocalDatabase already normalizes "not found" to success,
+    // so any error here is a real failure
+    failures.push(error);
+  }
+
+  // If the scoped database deletion failed but legacy purge succeeded,
+  // we still need to retry the scoped deletion. Don't mark as purged
+  // unless both succeeded.
+  if (databaseDeleted) {
+    purgedScopeIds.add(scopeId);
+    failedPurgeScopeIds.delete(scopeId);
+    purgingScopeIds.delete(scopeId);
+  } else {
+    // Keep in purging state if we haven't verified deletion
+    failedPurgeScopeIds.add(scopeId);
+    // Don't remove from purgingScopeIds yet - let retry handle it
+  }
+
+  // Persist quarantine state - propagate failures instead of swallowing them
+  try {
+    await persistPurgeQuarantine();
   } catch (error) {
     failures.push(error);
   }
 
-  if (databaseDeleted) {
-    purgedScopeIds.add(scopeId);
-    failedPurgeScopeIds.delete(scopeId);
-  } else {
-    failedPurgeScopeIds.add(scopeId);
-  }
-  await persistPurgeQuarantine();
-
   if (activeScopeId === scopeId) {
     activeScopeId = UNSCOPED_SCOPE_ID;
   }
+
   if (failures.length > 0) {
+    // Keep in failed state for retry
+    failedPurgeScopeIds.add(scopeId);
     throw new Error(`Failed to purge local data for account scope ${scopeId}`);
   }
 }
