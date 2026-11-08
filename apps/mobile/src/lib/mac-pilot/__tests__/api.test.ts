@@ -30,4 +30,28 @@ describe("normalizeDaemonUrl", () => {
     expect(normalizeDaemonUrl("javascript:alert(1)")).toBe("");
     expect(normalizeDaemonUrl("http://")).toBe("");
   });
+
+  // Regression: a bare Tailscale MagicDNS hostname has dots, so the old
+  // `isIpOrLocal` check skipped it and the daemon port was never applied —
+  // the URL silently pointed at port 80 instead of the daemon's 8787.
+  it("applies the default daemon port to bare hostnames, not just bare IPs", () => {
+    expect(normalizeDaemonUrl("macbook.tailnet-1.ts.net")).toBe(
+      "http://macbook.tailnet-1.ts.net:8787",
+    );
+    expect(normalizeDaemonUrl("mac.tailnet.ts.net/")).toBe("http://mac.tailnet.ts.net:8787");
+  });
+
+  // Regression: the old scheme guard matched `host:port` and returned "" for it,
+  // so the only manual workaround for the missing default port was un-typeable.
+  it("accepts a bare hostname carrying an explicit port", () => {
+    expect(normalizeDaemonUrl("macbook.tailnet-1.ts.net:8787")).toBe(
+      "http://macbook.tailnet-1.ts.net:8787",
+    );
+    expect(normalizeDaemonUrl("192.168.0.100:9000")).toBe("http://192.168.0.100:9000");
+  });
+
+  it("still lets an explicit scheme decide its own port", () => {
+    expect(normalizeDaemonUrl("https://mac.tailnet.ts.net")).toBe("https://mac.tailnet.ts.net");
+    expect(normalizeDaemonUrl("http://100.64.1.5:8787")).toBe("http://100.64.1.5:8787");
+  });
 });

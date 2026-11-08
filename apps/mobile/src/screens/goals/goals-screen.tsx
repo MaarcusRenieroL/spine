@@ -2,8 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import type { GoalStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import {
+  BulkActionBar,
+  type Selection,
+  SelectionCheckbox,
+  bulkDeleteMessage,
+  clearSelection,
+  emptySelection,
+  orderedSelection,
+  pruneSelection,
+  toggleSelection,
+} from "../../components/bulk-actions";
 import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { GoalFormModal } from "../../components/goals/goal-form-modal";
 import { Screen } from "../../components/primitives";
@@ -78,13 +89,32 @@ export function GoalsScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { goals, loading, saving, error, loadGoals, createGoal, clearError } = useGoalsStore();
+  const { goals, loading, saving, error, loadGoals, createGoal, clearError, deleteGoal } =
+    useGoalsStore();
 
   const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<GoalsSortField>("target_date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [formOpen, setFormOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selection, setSelection] = useState<Selection>(emptySelection());
+
+  function confirmBulkDelete(ids: string[]) {
+    if (ids.length === 0) return;
+    const message = bulkDeleteMessage(ids.length, "goal");
+    Alert.alert(message.title, message.body, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          for (const id of ids) void deleteGoal(id);
+          exitSelectionMode();
+        },
+      },
+    ]);
+  }
 
   useEffect(() => {
     void loadGoals();
@@ -99,6 +129,19 @@ export function GoalsScreen() {
       : byStatus;
     return sortGoalItems(bySearch, sortField, sortDir);
   }, [goals, filter, searchQuery, sortField, sortDir]);
+
+  const visibleGoalIds = useMemo(() => filtered.map((g) => g.record.id), [filtered]);
+
+  useEffect(() => {
+    if (selectionMode) {
+      setSelection((prev) => pruneSelection(prev, visibleGoalIds));
+    }
+  }, [selectionMode, visibleGoalIds]);
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelection(clearSelection());
+  };
 
   const activeGoals = goals.filter((g) => g.payload.status === "ACTIVE");
   const onTrackCount = activeGoals.filter(
@@ -155,6 +198,15 @@ export function GoalsScreen() {
           })}
         </View>
 
+        <View style={styles.selectRow}>
+          <Button
+            label={selectionMode ? "Cancel" : "Select"}
+            size="sm"
+            variant="outline"
+            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+          />
+        </View>
+
         <ErrorBanner message={error} onRetry={() => void loadGoals()} onDismiss={clearError} />
 
         <DataToolbar<GoalsSortField>
@@ -197,10 +249,26 @@ export function GoalsScreen() {
           filtered.map((item) => (
             <Pressable
               key={item.record.id}
-              onPress={() => router.push(`/modules/goals/${item.record.id}`)}
+              onPress={() =>
+                selectionMode
+                  ? setSelection((prev) => toggleSelection(prev, item.record.id))
+                  : router.push(`/modules/goals/${item.record.id}`)
+              }
+              accessibilityRole={selectionMode ? "checkbox" : "button"}
+              accessibilityState={
+                selectionMode ? { checked: selection.has(item.record.id) } : undefined
+              }
+              accessibilityLabel={selectionMode ? `Select ${item.payload.title}` : undefined}
             >
               <Card style={styles.goalCard}>
                 <View style={styles.goalHeader}>
+                  {selectionMode ? (
+                    <SelectionCheckbox
+                      selected={selection.has(item.record.id)}
+                      onToggle={() => setSelection((prev) => toggleSelection(prev, item.record.id))}
+                      label={item.payload.title}
+                    />
+                  ) : null}
                   <View style={styles.badgeRow}>
                     <Badge label={item.payload.category} />
                     <Badge
@@ -239,6 +307,22 @@ export function GoalsScreen() {
           await createGoal(input);
         }}
       />
+
+      {selectionMode ? (
+        <BulkActionBar
+          count={selection.size}
+          noun="goal"
+          onExit={exitSelectionMode}
+          actions={[
+            {
+              key: "delete",
+              label: "Delete",
+              destructive: true,
+              onPress: () => confirmBulkDelete(orderedSelection(selection, visibleGoalIds)),
+            },
+          ]}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -260,6 +344,7 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+    selectRow: { flexDirection: "row", justifyContent: "flex-end" },
     filterPill: {
       paddingHorizontal: 12,
       paddingVertical: 6,

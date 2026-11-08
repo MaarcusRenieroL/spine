@@ -15,15 +15,26 @@ const URL_STORAGE_KEY = "mac_pilot_daemon_url";
 const DEFAULT_PORT = 8787;
 
 export function normalizeDaemonUrl(raw: string): string {
-  let url = raw.trim();
-  if (!url) return "";
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url) && !/^https?:\/\//i.test(url)) {
+  const input = raw.trim();
+  if (!input) return "";
+
+  // An explicit non-HTTP scheme is never a daemon URL.
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(input) && !/^https?:\/\//i.test(input)) {
     return "";
   }
-  if (!/^https?:\/\//i.test(url)) {
-    url = `http://${url}`;
+  // Something like `javascript:alert(1)`: a colon with no `//`, where the tail is
+  // not a port number. A bare `host:8787` is legal and must survive this check —
+  // the old pattern rejected it outright, which made the only workaround for a
+  // missing default port impossible to type.
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/i.test(input) && !/^https?:\/\//i.test(input)) {
+    const afterColon = input.slice(input.indexOf(":") + 1);
+    if (!/^\d+$/.test(afterColon)) return "";
   }
+
+  const hadScheme = /^https?:\/\//i.test(input);
+  let url = hadScheme ? input : `http://${input}`;
   url = url.replace(/\/+$/, "");
+
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -35,13 +46,12 @@ export function normalizeDaemonUrl(raw: string): string {
   }
   if (!parsed.hostname) return "";
 
-  if (!parsed.port) {
-    const host = parsed.hostname;
-    const isIpOrLocal =
-      /^\d+\.\d+\.\d+\.\d+$/.test(host) || host === "localhost" || !host.includes(".");
-    if (isIpOrLocal) {
-      parsed.port = String(DEFAULT_PORT);
-    }
+  // Default the daemon port for any bare host, IP or hostname alike. The old
+  // `isIpOrLocal` test excluded every dotted hostname, so a Tailscale MagicDNS
+  // name silently connected to port 80 instead of the daemon's 8787. An
+  // explicit scheme is treated as a deliberate port choice and left alone.
+  if (!hadScheme && !parsed.port) {
+    parsed.port = String(DEFAULT_PORT);
   }
   return parsed.toString().replace(/\/+$/, "");
 }
