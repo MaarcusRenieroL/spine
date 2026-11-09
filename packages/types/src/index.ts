@@ -49,3 +49,42 @@ export * from "./career-crm.js";
 export * from "./goals.js";
 export * from "./health.js";
 export * from "./knowledge.js";
+// Remote Mac protocol. Exported explicitly rather than `export *` because
+// `TaskStatus`/`TaskSchema`-adjacent names collide with ./tasks.js, so the
+// Mac variants are prefixed `Mac*`.
+export {
+  AgentIdSchema,
+  AgentStatusSchema,
+  AgyConversationSummarySchema,
+  ApprovalCategorySchema,
+  ApprovalSchema,
+  ApprovalStatusSchema,
+  ChatMessageSchema,
+  CommandRequestSchema,
+  CommandResponseSchema,
+  FileEntrySchema,
+  MacTaskStatusSchema,
+  MonitorHealthSchema,
+  ProjectInfoSchema,
+  TaskRouteSchema,
+  TaskSchema,
+  TranscribeResponseSchema,
+  WsEventSchema,
+  type AgentId,
+  type AgentStatus,
+  type AgyConversationSummary,
+  type Approval,
+  type ApprovalCategory,
+  type ApprovalStatus,
+  type ChatMessage,
+  type CommandRequest,
+  type CommandResponse,
+  type FileEntry,
+  type MacTaskStatus,
+  type MonitorHealth,
+  type ProjectInfo,
+  type Task,
+  type TaskRoute,
+  type TranscribeResponse,
+  type WsEvent,
+} from "./mac-pilot.js";
