@@ -16,10 +16,10 @@ import { UpdateBanner } from "../src/components/update-banner";
 import { resolveRedirect } from "../src/lib/auth-routing";
 import { useLiveSurfaceStore } from "../src/lib/live-surface";
 import { connectDaemonWs } from "../src/lib/mac-pilot/ws";
+import { startNotificationScheduleSync } from "../src/lib/notification-bootstrap";
 import {
   attachNotificationResponseListener,
   configureNotifications,
-  resyncScheduledNotificationsFromStores,
 } from "../src/lib/notifications";
 import { setVaultScreenCaptureProtection } from "../src/lib/screen-capture";
 import { useAlertStore } from "../src/state/alert-store";
@@ -150,10 +150,23 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (hasSession && !locked && onboardingStep === null) {
-      void useAlertStore.getState().loadAlerts();
-      void configureNotifications().then(() => resyncScheduledNotificationsFromStores());
-    }
+    if (!hasSession || locked || onboardingStep !== null) return;
+    void useAlertStore.getState().loadAlerts();
+    let cancelled = false;
+    let stopScheduleSync: (() => void) | undefined;
+
+    void configureNotifications().then(() => {
+      if (cancelled) return;
+      // Not the old "session is ready, so schedule" call: that ran before
+      // TodayView's loadTasks/loadEvents/loadHabits resolved, so it read empty
+      // stores and scheduled nothing on a cold start. This subscribes instead.
+      stopScheduleSync = startNotificationScheduleSync();
+    });
+
+    return () => {
+      cancelled = true;
+      stopScheduleSync?.();
+    };
   }, [hasSession, locked, onboardingStep]);
 
   useEffect(() => {
@@ -189,7 +202,10 @@ export default function RootLayout() {
         if (auth.user && auth.tokens && !auth.locked && auth.onboardingStep === null) {
           void useAlertStore.getState().loadAlerts();
           void useFocusStore.getState().loadFocus();
-          void resyncScheduledNotificationsFromStores();
+          // No direct resync here: `startNotificationScheduleSync` already
+          // re-runs when the stores these loads touch change. Calling the
+          // resync as well made every foreground cost a full
+          // getAllScheduledNotificationsAsync pass with no gating.
         }
       }
     });

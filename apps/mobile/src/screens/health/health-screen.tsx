@@ -530,7 +530,10 @@ export function HealthScreen() {
                 label="Bedtime Reminder"
                 description={`Daily nudge at ${targets.targetBedtimeHhmm} to wind down for sleep.`}
                 value={targets.bedtimeAlertEnabled}
-                onValueChange={(v) => void updateTargets({ bedtimeAlertEnabled: v })}
+                onValueChange={(v) => {
+                  void updateTargets({ bedtimeAlertEnabled: v });
+                  void setBedtimeReminder(v, targets.targetBedtimeHhmm);
+                }}
               />
               <Button
                 label="Log Sleep"

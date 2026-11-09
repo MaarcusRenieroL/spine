@@ -503,6 +503,114 @@ export async function setBedtimeReminder(enabled: boolean, hhmm: string): Promis
   );
 }
 
+/**
+ * Reads everything the notification schedule depends on out of the local stores.
+ *
+ * Extracted from `resyncScheduledNotificationsFromStores` so that the schedule
+ * bootstrap (`lib/notification-bootstrap.ts`) can compute a change signature
+ * over the *same* data the resync consumes. Two readers that drift apart are
+ * how a schedule silently stops matching local data.
+ */
+export async function readNotificationSyncSnapshot(): Promise<NotificationSyncSnapshot> {
+  const [
+    { useTasksStore },
+    { useCalendarStore },
+    { useHabitsStore },
+    { useFinanceStore },
+    { useAlertStore },
+    { useFocusStore },
+  ] = await Promise.all([
+    import("../state/tasks-store"),
+    import("../state/calendar-store"),
+    import("../state/habits-store"),
+    import("../state/finance-store"),
+    import("../state/alert-store"),
+    import("../state/focus-store"),
+  ]);
+
+  const tasks = useTasksStore.getState().allTasks.map((r) => {
+    const p = getTaskPayload(r);
+    return {
+      id: r.id,
+      title: p.title,
+      due_date: p.due_date,
+      due_time_hhmm: p.due_time_hhmm,
+      status: p.status,
+    };
+  });
+
+  const events = useCalendarStore.getState().allEvents.map((r) => {
+    const p = getCalendarEventPayload(r);
+    return {
+      id: r.id,
+      title: p.title,
+      start_date: p.start_date,
+      start_time_hhmm: p.start_time_hhmm,
+      is_all_day: p.is_all_day,
+      reminder_mins_before: p.reminder_mins_before,
+      is_cancelled: p.is_cancelled,
+    };
+  });
+
+  const habits = useHabitsStore.getState().allHabits.map((h) => ({
+    id: h.record.id,
+    title: h.payload.title,
+    cutoff_time_hhmm: h.payload.cutoff_time_hhmm,
+    is_archived: h.payload.is_archived,
+    isCompletedToday: h.stats.todayCheckin?.payload.status === "COMPLETED",
+  }));
+
+  const finState = useFinanceStore.getState();
+  const financeDue: NotificationSyncSnapshot["financeDue"] = [
+    ...Object.entries(finState.cardStatuses)
+      .filter(([, s]) => s.is_due_soon)
+      .map(([id, s]) => ({
+        id,
+        kind: "finance_card" as const,
+        dueAtMs: s.next_due_date_ms,
+      })),
+    ...Object.entries(finState.loanStatuses)
+      .filter(([, s]) => s.is_due_soon)
+      .map(([id, s]) => ({
+        id,
+        kind: "finance_loan" as const,
+        dueAtMs: s.next_due_date.getTime(),
+      })),
+    ...Object.entries(finState.subscriptionStatuses)
+      .filter(([, s]) => s.is_due_soon)
+      .map(([id, s]) => ({
+        id,
+        kind: "finance_subscription" as const,
+        dueAtMs: s.next_billing_ms,
+      })),
+  ];
+
+  const activeFocusRec = useFocusStore.getState().activeSession;
+  const activeFocus = activeFocusRec
+    ? (() => {
+        const p = getFocusSessionPayload(activeFocusRec);
+        const remaining = Math.max(0, p.planned_duration_sec - p.actual_duration_sec);
+        const anchor = p.resumed_at_ms ?? p.started_at_ms;
+        return {
+          id: activeFocusRec.id,
+          label: p.label,
+          status: p.status,
+          endsAtMs: p.planned_duration_sec > 0 ? anchor + remaining * 1000 : null,
+        };
+      })()
+    : null;
+
+  return {
+    nowMs: Date.now(),
+    tasks,
+    events,
+    habits,
+    financeDue,
+    alerts: useAlertStore.getState().alerts,
+    activeFocus,
+  };
+}
+
 export async function resyncScheduledNotificationsFromStores(): Promise<void> {
   const Notifications = loadExpoNotifications();
   if (!Notifications) return;
@@ -513,103 +621,8 @@ export async function resyncScheduledNotificationsFromStores(): Promise<void> {
 
     await configureNotifications();
 
-    const [
-      { useTasksStore },
-      { useCalendarStore },
-      { useHabitsStore },
-      { useFinanceStore },
-      { useAlertStore },
-      { useFocusStore },
-    ] = await Promise.all([
-      import("../state/tasks-store"),
-      import("../state/calendar-store"),
-      import("../state/habits-store"),
-      import("../state/finance-store"),
-      import("../state/alert-store"),
-      import("../state/focus-store"),
-    ]);
-
-    const tasks = useTasksStore.getState().allTasks.map((r) => {
-      const p = getTaskPayload(r);
-      return {
-        id: r.id,
-        title: p.title,
-        due_date: p.due_date,
-        due_time_hhmm: p.due_time_hhmm,
-        status: p.status,
-      };
-    });
-
-    const events = useCalendarStore.getState().allEvents.map((r) => {
-      const p = getCalendarEventPayload(r);
-      return {
-        id: r.id,
-        title: p.title,
-        start_date: p.start_date,
-        start_time_hhmm: p.start_time_hhmm,
-        is_all_day: p.is_all_day,
-        reminder_mins_before: p.reminder_mins_before,
-        is_cancelled: p.is_cancelled,
-      };
-    });
-
-    const habits = useHabitsStore.getState().allHabits.map((h) => ({
-      id: h.record.id,
-      title: h.payload.title,
-      cutoff_time_hhmm: h.payload.cutoff_time_hhmm,
-      is_archived: h.payload.is_archived,
-      isCompletedToday: h.stats.todayCheckin?.payload.status === "COMPLETED",
-    }));
-
-    const finState = useFinanceStore.getState();
-    const financeDue: NotificationSyncSnapshot["financeDue"] = [
-      ...Object.entries(finState.cardStatuses)
-        .filter(([, s]) => s.is_due_soon)
-        .map(([id, s]) => ({
-          id,
-          kind: "finance_card" as const,
-          dueAtMs: s.next_due_date_ms,
-        })),
-      ...Object.entries(finState.loanStatuses)
-        .filter(([, s]) => s.is_due_soon)
-        .map(([id, s]) => ({
-          id,
-          kind: "finance_loan" as const,
-          dueAtMs: s.next_due_date.getTime(),
-        })),
-      ...Object.entries(finState.subscriptionStatuses)
-        .filter(([, s]) => s.is_due_soon)
-        .map(([id, s]) => ({
-          id,
-          kind: "finance_subscription" as const,
-          dueAtMs: s.next_billing_ms,
-        })),
-    ];
-
-    const activeFocusRec = useFocusStore.getState().activeSession;
-    const activeFocus = activeFocusRec
-      ? (() => {
-          const p = getFocusSessionPayload(activeFocusRec);
-          const remaining = Math.max(0, p.planned_duration_sec - p.actual_duration_sec);
-          const anchor = p.resumed_at_ms ?? p.started_at_ms;
-          return {
-            id: activeFocusRec.id,
-            label: p.label,
-            status: p.status,
-            endsAtMs: p.planned_duration_sec > 0 ? anchor + remaining * 1000 : null,
-          };
-        })()
-      : null;
-
-    const descriptors = buildScheduledNotificationDescriptors({
-      nowMs: Date.now(),
-      tasks,
-      events,
-      habits,
-      financeDue,
-      alerts: useAlertStore.getState().alerts,
-      activeFocus,
-    });
+    const snapshot = await readNotificationSyncSnapshot();
+    const descriptors = buildScheduledNotificationDescriptors(snapshot);
 
     const existing = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(

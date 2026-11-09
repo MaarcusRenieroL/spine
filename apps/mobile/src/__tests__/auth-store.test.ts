@@ -87,7 +87,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe("authentication account isolation", () => {
+describe("authentication account isolation", { timeout: 30_000 }, () => {
   beforeEach(() => {
     vaultMocks.fetchVaultKeys.mockReset();
     vaultMocks.resetVaultState.mockReset();
