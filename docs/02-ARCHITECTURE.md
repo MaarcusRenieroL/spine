@@ -8,9 +8,11 @@ yet, regardless of what the PRD says.
 
 ```
 apps/
-  server/   Hono API on Node 24 (SQLite or PostgreSQL)
-  mobile/   Expo SDK 52 + React Native 0.76 + Expo Router
-  web/      React 18 + Vite (early shell)
+  server/     Hono API on Node 24 (SQLite or PostgreSQL)
+  mobile/     Expo SDK 52 + React Native 0.76 + Expo Router
+  web/        React 18 + Vite (early shell)
+  landing/    Marketing / self-host landing site
+  mac-daemon/ Standalone Remote Mac companion daemon (Node 24, port 8787)
 packages/
   types/    Zod schemas, entity specs, sync + auth contracts
   crypto/   Argon2id KDF, AES-256-GCM envelope encryption, TOTP
@@ -72,8 +74,9 @@ columns and search projection. From it the packages derive:
 
 Adding a module means adding its name to `entity-types.ts` and one spec object;
 the local DB, server DB, sync registry and payload validation follow
-automatically. The four entities registered today are `universal_inbox_item`,
-`entity_link`, `automation_rule` and `blocking_alert`.
+automatically. All `SPINE-0.1.x`–`0.9.x` v1 domain entities are registered here
+(see [03-SCHEMA-AND-SYNC.md](./03-SCHEMA-AND-SYNC.md#entities) for the full
+table list).
 
 ## 5. Offline Sync Protocol
 
@@ -214,9 +217,10 @@ The mobile app is an in-app experience only.
 ## 11. Remote Mac Companion Boundary
 
 Spine mobile includes an optional **Remote Mac** module (`/modules/mac-pilot`)
-that talks directly to the owner's standalone Mac daemon (`port 8787`) over
-LAN or Tailscale via REST and WebSockets (`/api/v1/ws`). This boundary is
-strictly isolated from Spine's core sync engine and zero-knowledge Vault:
+that talks directly to the owner's standalone Mac daemon (`apps/mac-daemon/`,
+port `8787`, currently backed by an in-memory `DaemonStore`) over LAN or
+Tailscale via REST and WebSockets (`/api/v1/ws`). This boundary is strictly
+isolated from Spine's core sync engine and zero-knowledge Vault:
 
 - Spine's **DEK**, Vault items, encrypted journals, and `local_sync_outbox` are
   never transmitted to Remote Mac.
