@@ -5,7 +5,7 @@ Spine is a single-user, self-hosted, offline-first Personal Operating System. Re
 ## Context Pointers
 
 - [PRODUCT.md](./PRODUCT.md) — product purpose, target platforms (Android daily driver + iOS Simulator), and locked-in architectural constraints.
-- [DESIGN.md](./DESIGN.md) — visual design system, 6 open-source themes, layout patterns (`HeroBanner`, Bottom Dock, Hub→Chat), and UI guardrails.
+- [DESIGN.md](./DESIGN.md) — visual design system, 20 open-source themes, layout patterns (`HeroBanner`, Bottom Dock, Hub→Chat), and UI guardrails.
 - [GLOSSARY.md](./GLOSSARY.md) — canonical domain vocabulary (`_Avoid_` lists retired or ambiguous synonyms). Read before naming new types, tables, or UI labels.
 - [docs/01-PRD.md](./docs/01-PRD.md) — full 17-module target specification.
 - [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) — implemented system architecture, auth, and crypto boundaries.

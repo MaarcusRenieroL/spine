@@ -37,7 +37,7 @@ The floating capsule navigation bar on top-level Spine mobile screens displaying
 _Avoid_: Tab drawer, footer menu
 
 **Theme Studio**:
-The in-app palette switcher in Settings offering 6 curated open-source themes (`Monochrome Light`, `Monochrome Dark`, `Gruvbox Dark`, `Catppuccin Mocha`, `Tokyo Night`, `Nord`) persisted locally via `useThemeStore`.
+The in-app palette switcher in Settings offering 20 curated open-source themes (listed in [DESIGN.md](./DESIGN.md#1-theme-architecture)) persisted locally via `useThemeStore`.
 _Avoid_: Skin selector, color override
 
 **Remote Mac**:

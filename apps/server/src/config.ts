@@ -127,6 +127,7 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     gmailRedirectUri:
       overrides.gmailRedirectUri ??
       process.env.GMAIL_REDIRECT_URI ??
+      process.env.GMAIL_CALLBACK_URL ??
       `http://localhost:${port}/api/v1/finance/gmail/callback`,
     gmailPollIntervalMs:
       overrides.gmailPollIntervalMs ?? Number(process.env.GMAIL_POLL_INTERVAL_MS ?? 180_000),

@@ -1,7 +1,8 @@
 # Spine — Complete Module Feature Matrix
 
-> **Status:** this is the planned feature matrix. Only the `SPINE-0.1.x`
-> backbone is implemented; see [02-ARCHITECTURE.md](./02-ARCHITECTURE.md).
+> **Status:** this is the planned feature matrix. For implemented scope and open
+> gaps, see [04-ROADMAP-SLICES.md](./04-ROADMAP-SLICES.md) and
+> [02-ARCHITECTURE.md](./02-ARCHITECTURE.md).
 
 ## Platform Core (The OS Backbone)
 1. **Identity, Security & Offline Sync:** Dual-layer auth (account + TOTP/8 backup codes vs. Vault Master Password); biometric unlock; 24-word Vault Recovery Key; offline SQLite (`WAL`) + atomic outbox; delta push/pull with tombstones; `.spinebackup` encrypted export/import.
