@@ -141,7 +141,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Knowledge & Life",
     icon: "wallet-outline",
     route: "/modules/finance",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.3.x",
   },
   {
