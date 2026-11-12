@@ -19,8 +19,9 @@ export type SystemHookIntent =
     }
   | {
       kind: "quick_action";
-      action: "focus" | "water" | "capture" | "cash-expense";
+      action: "focus" | "water" | "capture" | "cash-expense" | "habit-checkin";
       amountMl: number;
+      habitId?: string;
     };
 
 export interface SystemHookDeps {
@@ -31,6 +32,7 @@ export interface SystemHookDeps {
     url?: string | null;
   }) => Promise<unknown>;
   logHydration: (logDate: string, amountMl: number) => Promise<void>;
+  checkInHabit?: (habitId: string, checkinDate: string) => Promise<void>;
   hasActiveFocusSession: () => boolean;
   startFocusSession: () => Promise<void>;
   navigate: (route: string) => void;
@@ -61,13 +63,16 @@ export function parseSystemHookUrl(url: string): SystemHookIntent | null {
       rawKind !== "focus" &&
       rawKind !== "water" &&
       rawKind !== "capture" &&
-      rawKind !== "cash-expense"
+      rawKind !== "cash-expense" &&
+      rawKind !== "habit-checkin"
     ) {
       return null;
     }
     const rawMl = typeof params.ml === "string" ? Number(params.ml) : 250;
     const amountMl = Number.isFinite(rawMl) && rawMl > 0 ? Math.round(rawMl) : 250;
-    return { kind: "quick_action", action: rawKind, amountMl };
+    const habitId =
+      typeof params.id === "string" && params.id.trim() ? params.id.trim() : undefined;
+    return { kind: "quick_action", action: rawKind, amountMl, habitId };
   }
 
   return null;
@@ -121,22 +126,33 @@ export async function dispatchSystemHook(
       deps.navigate("/modules/finance");
       return;
     }
+    case "habit-checkin": {
+      if (intent.habitId && deps.checkInHabit) {
+        await deps.checkInHabit(intent.habitId, deps.todayDate ?? toDateString());
+      }
+      deps.navigate("/modules/habits");
+      return;
+    }
   }
 }
 
 export async function createLiveSystemHookDeps(
   navigate: (route: string) => void,
 ): Promise<SystemHookDeps> {
-  const [{ useInboxStore }, { useHealthStore }, { useFocusStore }] = await Promise.all([
-    import("../state/inbox-store"),
-    import("../state/health-store"),
-    import("../state/focus-store"),
-  ]);
+  const [{ useInboxStore }, { useHealthStore }, { useFocusStore }, { useHabitsStore }] =
+    await Promise.all([
+      import("../state/inbox-store"),
+      import("../state/health-store"),
+      import("../state/focus-store"),
+      import("../state/habits-store"),
+    ]);
 
   return {
     consumePendingShare,
     captureInboxItem: (input) => useInboxStore.getState().captureItem(input),
     logHydration: (logDate, amountMl) => useHealthStore.getState().logHydration(logDate, amountMl),
+    checkInHabit: (habitId, checkinDate) =>
+      useHabitsStore.getState().toggleHabit(habitId, checkinDate),
     hasActiveFocusSession: () => useFocusStore.getState().activeSession !== null,
     startFocusSession: () =>
       useFocusStore.getState().startSession({

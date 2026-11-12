@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["SpineWidgetsModule"]
+  },
+  "android": {
+    "modules": ["com.spine.widgets.SpineWidgetsModule"]
+  }
+}

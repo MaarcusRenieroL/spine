@@ -27,6 +27,7 @@ import {
   dispatchSystemHook,
   parseSystemHookUrl,
 } from "../src/lib/system-hooks";
+import { syncWidgetsFromStores } from "../src/lib/widget-sync";
 import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
@@ -151,6 +152,8 @@ export default function RootLayout() {
         void useFocusStore.getState().resumeSession();
       } else if (action === "complete") {
         void useFocusStore.getState().completeSession();
+      } else if (action === "skip-rest") {
+        void useLiveSurfaceStore.getState().clearGymRestTimer();
       }
     }
 
@@ -164,6 +167,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;
     void useAlertStore.getState().loadAlerts();
+    void syncWidgetsFromStores();
     let cancelled = false;
     let stopScheduleSync: (() => void) | undefined;
 
@@ -209,11 +213,13 @@ export default function RootLayout() {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background") {
         useVaultKeyStore.getState().lockVault();
+        void syncWidgetsFromStores();
       } else if (nextState === "active") {
         const auth = useAuthStore.getState();
         if (auth.user && auth.tokens && !auth.locked && auth.onboardingStep === null) {
           void useAlertStore.getState().loadAlerts();
           void useFocusStore.getState().loadFocus();
+          void syncWidgetsFromStores();
           // No direct resync here: `startNotificationScheduleSync` already
           // re-runs when the stores these loads touch change. Calling the
           // resync as well made every foreground cost a full

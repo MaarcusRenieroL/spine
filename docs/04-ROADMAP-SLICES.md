@@ -86,10 +86,10 @@
 - [x] **`SPINE-1.1.3`:** Android Quick Settings Tiles (`SpineFocusTileService`, `SpineWaterTileService`, `SpineCaptureTileService`, `SpineExpenseTileService` → `spine://quick-action`). *(iOS Action Button / App Intents require Xcode extension signing.)*
 
 ## `SPINE-1.2.x` — Home/Lock Screen Widgets & Live Timers
-- **`SPINE-1.2.0`:** Today Command & Habits Progress Ring Widgets (with 1-tap habit check-off).
-- **`SPINE-1.2.1`:** Hydration & Macros Widget (`+250 ml` quick-log button) & Finance Daily Safe-to-Spend Widget.
-- **`SPINE-1.2.2`:** Focus & Weekly Grace Allowance Widget + Quick Capture Lock-Screen Widget.
-- **`SPINE-1.2.3`:** Live Timers — iOS Live Activities (Dynamic Island / Lock Screen) & Android Ongoing Notifications for active Focus sessions and Gym Rest timers.
+- [x] **`SPINE-1.2.0`:** Today Command & Habits Progress Ring Widgets (`TodayHabitsWidgetProvider` with 1-tap `habit-checkin` deep link + `buildWidgetSnapshot` / `SpineWidgetsModule`).
+- [x] **`SPINE-1.2.1`:** Hydration & Macros + Finance Daily Safe-to-Spend Widget (`HydrationFinanceWidgetProvider` with `+250 ml` quick-log action and non-private budget status label).
+- [x] **`SPINE-1.2.2`:** Focus & Weekly Grace Allowance Widget (`FocusGraceWidgetProvider`) + Quick Capture Home/Lock-Screen Widget (`QuickCaptureWidgetProvider`). *(iOS WidgetKit extension target signing requires Apple Developer provisioning.)*
+- [x] **`SPINE-1.2.3`:** Live Timers — Android Ongoing Notifications & Live Updates (`SpineLiveSurfaceModule` for `HARD_BLOCK`, `FOCUS`, and `GYM_REST` countdown with `"Skip Rest"` action) + iOS `ActivityKit` bridge. *(iOS Live Activity widget extension signing requires Apple Developer provisioning.)*
 
 ## `SPINE-1.3.x` — Deep OS-Level Blocking & Anti-Tamper Enforcement
 - **`SPINE-1.3.0`:** Android Accessibility + Overlay + UsageStats full Allowlist App Blocker & Blocking Alerts hard-lock.

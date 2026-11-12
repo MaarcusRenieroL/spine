@@ -85,7 +85,51 @@ describe("Notifications & Live Surface privacy + priority", () => {
     expect(focusOnly?.kind).toBe("FOCUS");
     expect(focusOnly?.accent).toBe("#000000");
 
-    // Neither active -> null
+    // Neither active, but Gym Rest active -> GYM_REST wins
+    const restOnly = selectLiveSurfaceState({
+      activeHardBlock: null,
+      activeFocusSession: null,
+      activeGymRest: {
+        id: "rest-1",
+        exerciseName: "Bench Press",
+        endsAtMs: nowMs + 60_000,
+        totalSec: 90,
+      },
+      nowMs,
+    });
+    expect(restOnly?.kind).toBe("GYM_REST");
+    expect(restOnly?.title).toBe("Bench Press");
+
+    // Focus overrides Gym Rest
+    const focusOverRest = selectLiveSurfaceState({
+      activeHardBlock: null,
+      activeFocusSession: focusRecord,
+      activeGymRest: {
+        id: "rest-1",
+        exerciseName: "Bench Press",
+        endsAtMs: nowMs + 60_000,
+        totalSec: 90,
+      },
+      nowMs,
+    });
+    expect(focusOverRest?.kind).toBe("FOCUS");
+
+    // Expired Gym Rest -> null
+    expect(
+      selectLiveSurfaceState({
+        activeHardBlock: null,
+        activeFocusSession: null,
+        activeGymRest: {
+          id: "rest-1",
+          exerciseName: "Bench Press",
+          endsAtMs: nowMs - 1000,
+          totalSec: 90,
+        },
+        nowMs,
+      }),
+    ).toBeNull();
+
+    // None active -> null
     expect(
       selectLiveSurfaceState({ activeHardBlock: null, activeFocusSession: null, nowMs }),
     ).toBeNull();

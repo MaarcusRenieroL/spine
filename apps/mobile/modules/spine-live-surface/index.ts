@@ -1,5 +1,5 @@
 export interface NativeLiveSurfacePayload {
-  kind: "HARD_BLOCK" | "FOCUS";
+  kind: "HARD_BLOCK" | "FOCUS" | "GYM_REST";
   id: string;
   title: string;
   subtitle: string;

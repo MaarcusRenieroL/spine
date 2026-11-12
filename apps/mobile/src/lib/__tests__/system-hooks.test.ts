@@ -96,5 +96,28 @@ describe("system-hooks", () => {
 
     expect(startFocusSession).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith("/modules/focus");
+
+    const checkInHabit = vi.fn().mockResolvedValue(undefined);
+    const habitIntent = parseSystemHookUrl("spine://quick-action?kind=habit-checkin&id=hab-1");
+    expect(habitIntent).toEqual({
+      kind: "quick_action",
+      action: "habit-checkin",
+      amountMl: 250,
+      habitId: "hab-1",
+    });
+    if (habitIntent) {
+      await dispatchSystemHook(habitIntent, {
+        consumePendingShare: vi.fn(),
+        captureInboxItem: vi.fn(),
+        logHydration,
+        checkInHabit,
+        hasActiveFocusSession: () => false,
+        startFocusSession,
+        navigate,
+        todayDate: "2026-12-14",
+      });
+    }
+    expect(checkInHabit).toHaveBeenCalledWith("hab-1", "2026-12-14");
+    expect(navigate).toHaveBeenCalledWith("/modules/habits");
   });
 });

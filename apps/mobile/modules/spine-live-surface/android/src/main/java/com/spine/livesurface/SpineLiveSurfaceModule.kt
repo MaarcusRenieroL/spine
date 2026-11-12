@@ -41,6 +41,7 @@ class SpineLiveSurfaceModule : Module() {
       val deepLink = (payload["deepLink"] as? String) ?: "spine://focus"
 
       val isHardBlock = kind == "HARD_BLOCK"
+      val isGymRest = kind == "GYM_REST"
       val accentColor = if (isHardBlock) Color.parseColor("#EF4444") else Color.BLACK
 
       val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
@@ -77,6 +78,11 @@ class SpineLiveSurfaceModule : Module() {
         builder.addAction(
           Notification.Action.Builder(null, "Open Gate", contentPi).build(),
         )
+      } else if (isGymRest) {
+        val skipPi = actionPendingIntent(context, 13, "skip-rest", entityId)
+        builder.addAction(
+          Notification.Action.Builder(null, "Skip Rest", skipPi).build(),
+        )
       } else {
         val toggleAction = if (isPaused) "resume" else "pause"
         val togglePi = actionPendingIntent(context, 11, toggleAction, entityId)
@@ -97,11 +103,14 @@ class SpineLiveSurfaceModule : Module() {
       if (Build.VERSION.SDK_INT >= 36) {
         try {
           val progressInt = (progress * 100).toInt().coerceIn(0, 100)
-          val style = Notification.ProgressStyle()
-            .setProgress(progressInt)
-            .setStyledByProgress(true)
-          builder.setStyle(style)
-          builder.setRequestPromotedOngoing(true)
+          val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
+          val style = styleClass.getDeclaredConstructor().newInstance()
+          styleClass.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(style, progressInt)
+          styleClass.getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType).invoke(style, true)
+          builder.setStyle(style as Notification.Style)
+          Notification.Builder::class.java
+            .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+            .invoke(builder, true)
         } catch (_: Throwable) {
           builder.setProgress(100, (progress * 100).toInt(), false)
         }
@@ -114,9 +123,10 @@ class SpineLiveSurfaceModule : Module() {
     }
 
     AsyncFunction("end") {
-      val context = appContext.reactContext ?: return@AsyncFunction
+      val context = appContext.reactContext ?: return@AsyncFunction Unit
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       manager.cancel(NOTIFICATION_ID)
+      Unit
     }
   }
 

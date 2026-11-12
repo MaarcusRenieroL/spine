@@ -32,17 +32,38 @@ export type LiveSurfaceState =
       progress: number;
       accent: "#000000";
       deepLink: string;
+    }
+  | {
+      kind: "GYM_REST";
+      id: string;
+      title: string;
+      subtitle: string;
+      endsAtMs: number;
+      remainingSec: number;
+      totalSec: number;
+      progress: number;
+      accent: "#000000";
+      deepLink: string;
     };
 
+export interface GymRestTimerState {
+  id: string;
+  exerciseName: string;
+  endsAtMs: number;
+  totalSec: number;
+}
+
 /**
- * Strict 2-tier priority selector for OS Live Surfaces (Dynamic Island / OnePlus Live Alerts):
+ * Strict 3-tier priority selector for OS Live Surfaces (Dynamic Island / OnePlus Live Alerts):
  * 1. Active HARD_BLOCK alert (#EF4444)
  * 2. Active Focus session (RUNNING or PAUSED, #000000)
- * 3. null (dismisses Live Surface)
+ * 3. Active Gym Rest countdown (#000000)
+ * 4. null (dismisses Live Surface)
  */
 export function selectLiveSurfaceState(input: {
   activeHardBlock: BlockingAlertRecord | null;
   activeFocusSession: LocalEntityRecord | null;
+  activeGymRest?: GymRestTimerState | null;
   nowMs?: number;
 }): LiveSurfaceState | null {
   const nowMs = input.nowMs ?? Date.now();
@@ -84,24 +105,69 @@ export function selectLiveSurfaceState(input: {
     }
   }
 
+  if (input.activeGymRest && input.activeGymRest.endsAtMs > nowMs) {
+    const totalSec = Math.max(1, input.activeGymRest.totalSec);
+    const remainingSec = Math.max(0, Math.ceil((input.activeGymRest.endsAtMs - nowMs) / 1000));
+    const elapsedSec = Math.max(0, totalSec - remainingSec);
+    return {
+      kind: "GYM_REST",
+      id: input.activeGymRest.id,
+      title: sanitizeForOsSurface("focus", input.activeGymRest.exerciseName, "Gym Rest"),
+      subtitle: "Rest Timer",
+      endsAtMs: input.activeGymRest.endsAtMs,
+      remainingSec,
+      totalSec,
+      progress: Math.min(1, Math.max(0, elapsedSec / totalSec)),
+      accent: "#000000",
+      deepLink: "spine://modules/health",
+    };
+  }
+
   return null;
 }
 
 interface LiveSurfaceStore {
   current: LiveSurfaceState | null;
+  gymRest: GymRestTimerState | null;
+  startGymRestTimer: (totalSec: number, exerciseName?: string) => Promise<void>;
+  clearGymRestTimer: () => Promise<void>;
   syncFromStores: (
     hardBlockOverride?: BlockingAlertRecord | null,
     focusOverride?: LocalEntityRecord | null,
   ) => Promise<void>;
 }
 
-export const useLiveSurfaceStore = create<LiveSurfaceStore>((set) => ({
+export const useLiveSurfaceStore = create<LiveSurfaceStore>((set, get) => ({
   current: null,
+  gymRest: null,
+  startGymRestTimer: async (totalSec, exerciseName = "Gym Rest") => {
+    const clampedSec = Math.max(1, Math.round(totalSec));
+    const nowMs = Date.now();
+    set({
+      gymRest: {
+        id: `gym-rest-${nowMs}`,
+        exerciseName,
+        endsAtMs: nowMs + clampedSec * 1000,
+        totalSec: clampedSec,
+      },
+    });
+    await get().syncFromStores();
+  },
+  clearGymRestTimer: async () => {
+    set({ gymRest: null });
+    await get().syncFromStores();
+  },
   syncFromStores: async (hardBlockOverride, focusOverride) => {
     const [{ useAlertStore }, { useFocusStore }] = await Promise.all([
       import("../state/alert-store"),
       import("../state/focus-store"),
     ]);
+
+    const gymRest = get().gymRest;
+    const nowMs = Date.now();
+    if (gymRest && gymRest.endsAtMs <= nowMs) {
+      set({ gymRest: null });
+    }
 
     const next = selectLiveSurfaceState({
       activeHardBlock:
@@ -110,6 +176,8 @@ export const useLiveSurfaceStore = create<LiveSurfaceStore>((set) => ({
           : useAlertStore.getState().activeHardBlock,
       activeFocusSession:
         focusOverride !== undefined ? focusOverride : useFocusStore.getState().activeSession,
+      activeGymRest: get().gymRest,
+      nowMs,
     });
 
     set({ current: next });
@@ -125,8 +193,8 @@ export const useLiveSurfaceStore = create<LiveSurfaceStore>((set) => ({
       title: next.title,
       subtitle: next.subtitle,
       isPaused: next.kind === "FOCUS" ? next.isPaused : false,
-      endsAtMs: next.kind === "FOCUS" ? next.endsAtMs : null,
-      progress: next.kind === "FOCUS" ? next.progress : 1,
+      endsAtMs: next.kind === "FOCUS" || next.kind === "GYM_REST" ? next.endsAtMs : null,
+      progress: next.kind === "FOCUS" || next.kind === "GYM_REST" ? next.progress : 1,
       accentHex: next.accent,
       deepLink: next.deepLink,
     });

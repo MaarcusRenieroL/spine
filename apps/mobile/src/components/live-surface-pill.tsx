@@ -80,6 +80,8 @@ export function LiveSurfacePill() {
         onPress={() => {
           if (current.kind === "FOCUS") {
             router.push("/modules/focus");
+          } else if (current.kind === "GYM_REST") {
+            router.push("/modules/health");
           }
         }}
         style={({ pressed }: { pressed: boolean }) => [
@@ -93,7 +95,11 @@ export function LiveSurfacePill() {
           {current.title}
         </RNText>
         <RNText style={[styles.trailing, isHardBlock && styles.trailingHardBlock]}>
-          {isHardBlock ? "GATE" : current.isPaused ? "PAUSED" : formatMmSs(remainingSec)}
+          {isHardBlock
+            ? "GATE"
+            : current.kind === "FOCUS" && current.isPaused
+              ? "PAUSED"
+              : formatMmSs(remainingSec)}
         </RNText>
       </Pressable>
     </View>
