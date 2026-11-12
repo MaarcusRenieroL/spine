@@ -1,4 +1,5 @@
 export * from "./attachments.js";
+export * from "./autofill-matcher.js";
 export * from "./breach.js";
 export * from "./generator.js";
 export * from "./importer.js";

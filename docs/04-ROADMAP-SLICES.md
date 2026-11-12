@@ -80,10 +80,10 @@
 - [x] **`SPINE-1.0.2`:** Post-launch sync edge-case polish, offline queue diagnostics screen, and low-RAM memory watchdog/telemetry.
 
 ## `SPINE-1.1.x` — Mobile System Autofill & Share/Capture Hooks
-- **`SPINE-1.1.0`:** Android Autofill Service (logins, passkeys, cards, identities, auto-copy TOTP, strict anti-phishing package/domain matching).
-- **`SPINE-1.1.1`:** iOS AutoFill Credential Provider (logins, passkeys, auto-copy TOTP, strict domain matching).
-- **`SPINE-1.1.2`:** OS Share Sheet & Text-Selection Actions (send links/text/images from any app to Universal Inbox, Knowledge Base, or Tasks).
-- **`SPINE-1.1.3`:** Android Quick Settings Tiles & iOS Action Button / Shortcuts / Siri Intents (1-tap Focus Mode, `+250 ml` water, Quick Capture, quick cash expense).
+- [x] **`SPINE-1.1.0`:** Android Autofill Service (`SpineAutofillService`, logins, cards, identities, sensitive TOTP auto-copy with 30s clear, strict anti-phishing package/domain matching via `@spine/core` & `AutofillMemoryStore`). *(Passkey credential provider UI remains deferred to native passkey work.)*
+- [x] **`SPINE-1.1.1`:** iOS AutoFill Credential Provider (`SpineSystemHooksModule.swift` domain-only `ASCredentialIdentityStore` identity registration; Xcode Credential Provider Extension target & App Group signing require Apple Developer provisioning).
+- [x] **`SPINE-1.1.2`:** OS Share Sheet & Text-Selection Actions (`SpineShareReceiverActivity` handling `ACTION_SEND` text/image & `ACTION_PROCESS_TEXT` → `spine://share-capture` into Universal Inbox, Knowledge Base, or Tasks).
+- [x] **`SPINE-1.1.3`:** Android Quick Settings Tiles (`SpineFocusTileService`, `SpineWaterTileService`, `SpineCaptureTileService`, `SpineExpenseTileService` → `spine://quick-action`). *(iOS Action Button / App Intents require Xcode extension signing.)*
 
 ## `SPINE-1.2.x` — Home/Lock Screen Widgets & Live Timers
 - **`SPINE-1.2.0`:** Today Command & Habits Progress Ring Widgets (with 1-tap habit check-off).

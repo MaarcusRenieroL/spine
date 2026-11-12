@@ -22,6 +22,11 @@ import {
   configureNotifications,
 } from "../src/lib/notifications";
 import { setVaultScreenCaptureProtection } from "../src/lib/screen-capture";
+import {
+  createLiveSystemHookDeps,
+  dispatchSystemHook,
+  parseSystemHookUrl,
+} from "../src/lib/system-hooks";
 import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
@@ -129,6 +134,13 @@ export default function RootLayout() {
 
   useEffect(() => {
     function handleDeepLink(url: string) {
+      const systemHook = parseSystemHookUrl(url);
+      if (systemHook) {
+        void createLiveSystemHookDeps((route) => router.push(route as never)).then((deps) =>
+          dispatchSystemHook(systemHook, deps),
+        );
+        return;
+      }
       if (!url.startsWith("spine://live-action")) return;
       const parsed = Linking.parse(url);
       const action =
@@ -147,7 +159,7 @@ export default function RootLayout() {
     });
     const sub = Linking.addEventListener("url", (event) => handleDeepLink(event.url));
     return () => sub.remove();
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;

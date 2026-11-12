@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["SpineSystemHooksModule"]
+  },
+  "android": {
+    "modules": ["com.spine.systemhooks.SpineSystemHooksModule"]
+  }
+}

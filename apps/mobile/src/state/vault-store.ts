@@ -14,6 +14,7 @@ import { zeroizeBytes } from "@spine/crypto";
 import type { VaultItemType } from "@spine/types";
 import { create } from "zustand";
 import { getLocalDb } from "../lib/local-db";
+import { clearVaultAutofill, syncVaultToAutofill } from "../lib/system-hooks";
 import {
   type AuditInterval,
   DEFAULT_AUDIT_SCHEDULE,
@@ -122,7 +123,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 
-  clearDecryptedMemory: () =>
+  clearDecryptedMemory: () => {
+    void clearVaultAutofill();
     set({
       items: [],
       historyByItemId: {},
@@ -138,7 +140,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       favoritesOnly: false,
       sortBy: "updated_at_ms",
       sortDir: "desc",
-    }),
+    });
+  },
 
   loadItems: async () => {
     const keyState = useVaultKeyStore.getState();
@@ -216,6 +219,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       if (!isVaultStillUnlocked(context)) return;
       const healthReport = analyzeVaultHealth(allItems, nowMs, breachCounts);
       set({ items: filtered, healthReport, loading: false });
+      void syncVaultToAutofill(allItems);
 
       // Fire blocking alerts for critical breach findings that don't already have one
       const criticalBreachFindings = healthReport.findings.filter(
