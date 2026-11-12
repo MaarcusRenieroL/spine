@@ -1,5 +1,6 @@
 export * from "./alerts/index.js";
 export * from "./automations/index.js";
+export * from "./finance/index.js";
 export * from "./inbox/index.js";
 export * from "./links/index.js";
 export * from "./sqlite/index.js";
