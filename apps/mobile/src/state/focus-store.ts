@@ -13,6 +13,7 @@ import {
 } from "@spine/core";
 import { z } from "zod";
 import { create } from "zustand";
+import { syncBlockerToNative } from "../lib/blocker-sync";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { registerPostSyncHook } from "./sync-store";
@@ -145,6 +146,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
         return;
       }
       set({ ...snapshot, saving: false });
+      void syncBlockerToNative().catch(() => {});
       triggerBackgroundSync(op.scopeId);
     } catch (err) {
       if (!guard.isCurrent(op)) {
@@ -179,6 +181,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
           return;
         }
         set({ ...snapshot, loading: false });
+        void syncBlockerToNative().catch(() => {});
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);

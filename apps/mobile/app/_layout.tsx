@@ -14,6 +14,7 @@ import { LiveSurfacePill } from "../src/components/live-surface-pill";
 import { ModuleSwitcherModal } from "../src/components/module-switcher";
 import { UpdateBanner } from "../src/components/update-banner";
 import { resolveRedirect } from "../src/lib/auth-routing";
+import { syncBlockerToNative } from "../src/lib/blocker-sync";
 import { useLiveSurfaceStore } from "../src/lib/live-surface";
 import { connectDaemonWs } from "../src/lib/mac-pilot/ws";
 import { startNotificationScheduleSync } from "../src/lib/notification-bootstrap";
@@ -131,6 +132,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;
     void useLiveSurfaceStore.getState().syncFromStores(activeHardBlock, activeFocusSession);
+    void syncBlockerToNative();
   }, [activeHardBlock, activeFocusSession, hasSession, locked, onboardingStep]);
 
   useEffect(() => {

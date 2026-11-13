@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["SpineBlockerModule"]
+  },
+  "android": {
+    "modules": ["com.spine.blocker.SpineBlockerModule"]
+  }
+}

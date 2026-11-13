@@ -43,6 +43,7 @@
       "./modules/spine-live-surface/plugin/withSpineLiveSurface",
       "./modules/spine-system-hooks/plugin/withSpineSystemHooks",
       "./modules/spine-widgets/plugin/withSpineWidgets",
+      "./modules/spine-blocker/plugin/withSpineBlocker",
       "./plugins/withCleartextTraffic"
     ]
   }

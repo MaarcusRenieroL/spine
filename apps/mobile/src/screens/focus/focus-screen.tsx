@@ -16,6 +16,16 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import {
+  type BlockerPermissionsStatus,
+  getBlockerPermissionsStatus,
+  openAccessibilitySettings,
+  openOverlaySettings,
+  openUsageAccessSettings,
+  requestDeviceAdmin,
+  startDnsVpn,
+  stopDnsVpn,
+} from "../../../modules/spine-blocker";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { type PickedTask, TaskPickerModal } from "../../components/focus/task-picker";
 import { ProgressRing } from "../../components/habits/progress-ring";
@@ -98,6 +108,11 @@ export function FocusScreen() {
   const [presetId, setPresetId] = useState("pomo25");
   const [addRuleOpen, setAddRuleOpen] = useState(false);
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
+  const [osPerms, setOsPerms] = useState<BlockerPermissionsStatus>(() =>
+    getBlockerPermissionsStatus(),
+  );
+
+  const refreshOsPerms = () => setOsPerms(getBlockerPermissionsStatus());
   const [boundTask, setBoundTask] = useState<PickedTask | null>(null);
 
   const {
@@ -384,6 +399,76 @@ export function FocusScreen() {
 
       {tab === "blocker" ? (
         <View style={styles.stack}>
+          {/* OS-Level Enforcement (SPINE-1.3.x) */}
+          <Card style={styles.blockerCard}>
+            <View style={styles.cardHeader}>
+              <Ionicons name="lock-closed-outline" size={18} color={palette.fg} />
+              <RNText style={styles.rowTitle}>OS Enforcement</RNText>
+            </View>
+            <Text variant="muted">
+              {osPerms.supported
+                ? "Grant Android system permissions so Spine enforces rules outside the app."
+                : "OS-level enforcement is inactive on this runtime."}
+            </Text>
+            <View style={styles.chipWrap}>
+              <Badge
+                label={osPerms.accessibilityEnabled ? "Accessibility: ON" : "Accessibility: OFF"}
+                inverted={osPerms.accessibilityEnabled}
+              />
+              <Badge
+                label={osPerms.overlayEnabled ? "Overlay: ON" : "Overlay: OFF"}
+                inverted={osPerms.overlayEnabled}
+              />
+              <Badge
+                label={osPerms.usageStatsEnabled ? "Usage: ON" : "Usage: OFF"}
+                inverted={osPerms.usageStatsEnabled}
+              />
+              <Badge
+                label={osPerms.deviceAdminEnabled ? "Admin: ON" : "Admin: OFF"}
+                inverted={osPerms.deviceAdminEnabled}
+              />
+              <Badge
+                label={osPerms.dnsVpnActive ? "DNS Guard: ON" : "DNS Guard: OFF"}
+                inverted={osPerms.dnsVpnActive}
+              />
+            </View>
+            <View style={styles.chipWrap}>
+              <Button
+                label="Accessibility"
+                size="sm"
+                variant="outline"
+                onPress={() => void openAccessibilitySettings().then(refreshOsPerms)}
+              />
+              <Button
+                label="Overlay"
+                size="sm"
+                variant="outline"
+                onPress={() => void openOverlaySettings().then(refreshOsPerms)}
+              />
+              <Button
+                label="Usage Access"
+                size="sm"
+                variant="outline"
+                onPress={() => void openUsageAccessSettings().then(refreshOsPerms)}
+              />
+              <Button
+                label="Device Admin"
+                size="sm"
+                variant="outline"
+                onPress={() => void requestDeviceAdmin().then(refreshOsPerms)}
+              />
+              <Button
+                label={osPerms.dnsVpnActive ? "Stop DNS Guard" : "Start DNS Guard"}
+                size="sm"
+                variant={osPerms.dnsVpnActive ? "outline" : "default"}
+                onPress={() =>
+                  void (osPerms.dnsVpnActive ? stopDnsVpn() : startDnsVpn()).then(refreshOsPerms)
+                }
+              />
+              <Button label="Refresh" size="sm" variant="outline" onPress={refreshOsPerms} />
+            </View>
+          </Card>
+
           {/* Safety Whitelist */}
           <Card style={styles.whitelistCard}>
             <View style={styles.cardHeader}>

@@ -92,10 +92,10 @@
 - [x] **`SPINE-1.2.3`:** Live Timers — Android Ongoing Notifications & Live Updates (`SpineLiveSurfaceModule` for `HARD_BLOCK`, `FOCUS`, and `GYM_REST` countdown with `"Skip Rest"` action) + iOS `ActivityKit` bridge. *(iOS Live Activity widget extension signing requires Apple Developer provisioning.)*
 
 ## `SPINE-1.3.x` — Deep OS-Level Blocking & Anti-Tamper Enforcement
-- **`SPINE-1.3.0`:** Android Accessibility + Overlay + UsageStats full Allowlist App Blocker & Blocking Alerts hard-lock.
-- **`SPINE-1.3.1`:** Android Reels/Shorts UI view-detection blocker & counter + real-time NSFW keyword/input blocker.
-- **`SPINE-1.3.2`:** On-device Local VPN/DNS adult domain filter & Android Device Admin anti-tamper cooldown lock.
-- **`SPINE-1.3.3`:** iOS Screen Time / FamilyControls shield, Safari Content Blocker, and Local DNS/VPN NSFW filter.
+- [x] **`SPINE-1.3.0`:** Android Accessibility + Overlay + UsageStats full Allowlist App Blocker & Blocking Alerts hard-lock (`SpineBlockerAccessibilityService`, `SpineBlockingOverlayActivity`, `BlockerPolicyStore` with untouchable Safety Whitelist, and `FocusScreen` OS Enforcement card).
+- [x] **`SPINE-1.3.1`:** Android Reels/Shorts UI view-detection blocker & counter (`reel_recycler` / `clips_viewer_view_pager` / `shorts_player`) + real-time NSFW keyword/input blocker (`TYPE_VIEW_TEXT_CHANGED`).
+- [x] **`SPINE-1.3.2`:** On-device Local VPN/DNS adult domain filter (`SpineDnsVpnService`) & Android Device Admin anti-tamper cooldown lock (`SpineDeviceAdminReceiver` + Settings tamper guard).
+- [x] **`SPINE-1.3.3`:** iOS Screen Time / FamilyControls bridge (`SpineBlockerModule.swift` `FamilyControls` / `AuthorizationCenter` scaffolding; Xcode FamilyControls distribution entitlement requires Apple Developer approval).
 
 ## `SPINE-2.0.x` — Responsive Web App
 - **`SPINE-2.0.0`:** Web client shell with offline-first IndexedDB / SQLite-WASM local store, delta sync, and client-side WebCrypto/WASM Argon2id + AES-256-GCM Vault unlock.

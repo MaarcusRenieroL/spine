@@ -22,8 +22,12 @@ packages/
   ui/       Design tokens and primitives
 ```
 
-There is no Rust/Tauri app, no browser extension, and no native Android/iOS
-module in this tree. Those remain roadmap items (`SPINE-1.x`/`2.x`).
+`apps/mobile/modules/` houses 4 local Expo native modules (`spine-live-surface`,
+`spine-system-hooks`, `spine-widgets`, `spine-blocker`) providing Android
+Autofill, Share Sheet, Quick Settings Tiles, App Widgets, Live Surface
+notifications, and Accessibility/UsageStats/VPN/Device Admin OS enforcement,
+with Swift bridges for iOS. There is no Rust/Tauri app or browser extension in
+this tree (`SPINE-2.x`).
 
 ## 2. Stack (as of `SPINE-0.1.x`)
 
@@ -210,9 +214,10 @@ bumped for an update to be offered — `versionName` can stay stable.
 
 ## 10. Explicitly Not Built Yet
 
-OS enforcement, desktop/Tauri, browser extensions, email/IMAP ingestion, PDF
-parsing, native autofill, widgets/Live Activities, passkeys, and AI features.
-The mobile app is an in-app experience only.
+Desktop/Tauri (`SPINE-2.1.x`), Web full parity (`SPINE-2.0.x`), browser
+extensions (`SPINE-2.2.x`), AI features (`SPINE-3.x`), and iOS signed app
+extensions (Credential Provider, WidgetKit, ActivityKit, FamilyControls —
+require Apple Developer provisioning/entitlements).
 
 ## 11. Remote Mac Companion Boundary
 
