@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -113,6 +114,23 @@ export function FocusScreen() {
   );
 
   const refreshOsPerms = () => setOsPerms(getBlockerPermissionsStatus());
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        setOsPerms(getBlockerPermissionsStatus());
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  const osActiveCount = [
+    osPerms.accessibilityEnabled,
+    osPerms.overlayEnabled,
+    osPerms.usageStatsEnabled,
+    osPerms.deviceAdminEnabled,
+    osPerms.dnsVpnActive,
+  ].filter(Boolean).length;
   const [boundTask, setBoundTask] = useState<PickedTask | null>(null);
 
   const {
@@ -400,72 +418,99 @@ export function FocusScreen() {
       {tab === "blocker" ? (
         <View style={styles.stack}>
           {/* OS-Level Enforcement (SPINE-1.3.x) */}
-          <Card style={styles.blockerCard}>
-            <View style={styles.cardHeader}>
-              <Ionicons name="lock-closed-outline" size={18} color={palette.fg} />
-              <RNText style={styles.rowTitle}>OS Enforcement</RNText>
+          <Card style={styles.osCard}>
+            <View style={styles.osHeader}>
+              <View style={styles.cardHeader}>
+                <Ionicons name="lock-closed-outline" size={18} color={palette.fg} />
+                <RNText style={styles.rowTitle}>OS Enforcement</RNText>
+              </View>
+              <Badge
+                label={osActiveCount === 5 ? "Protected" : `${osActiveCount}/5 Active`}
+                inverted={osActiveCount === 5}
+              />
             </View>
             <Text variant="muted">
               {osPerms.supported
-                ? "Grant Android system permissions so Spine enforces rules outside the app."
+                ? "System-level shields enforce rules outside Spine."
                 : "OS-level enforcement is inactive on this runtime."}
             </Text>
-            <View style={styles.chipWrap}>
-              <Badge
-                label={osPerms.accessibilityEnabled ? "Accessibility: ON" : "Accessibility: OFF"}
-                inverted={osPerms.accessibilityEnabled}
-              />
-              <Badge
-                label={osPerms.overlayEnabled ? "Overlay: ON" : "Overlay: OFF"}
-                inverted={osPerms.overlayEnabled}
-              />
-              <Badge
-                label={osPerms.usageStatsEnabled ? "Usage: ON" : "Usage: OFF"}
-                inverted={osPerms.usageStatsEnabled}
-              />
-              <Badge
-                label={osPerms.deviceAdminEnabled ? "Admin: ON" : "Admin: OFF"}
-                inverted={osPerms.deviceAdminEnabled}
-              />
-              <Badge
-                label={osPerms.dnsVpnActive ? "DNS Guard: ON" : "DNS Guard: OFF"}
-                inverted={osPerms.dnsVpnActive}
-              />
-            </View>
-            <View style={styles.chipWrap}>
-              <Button
-                label="Accessibility"
-                size="sm"
-                variant="outline"
-                onPress={() => void openAccessibilitySettings().then(refreshOsPerms)}
-              />
-              <Button
-                label="Overlay"
-                size="sm"
-                variant="outline"
-                onPress={() => void openOverlaySettings().then(refreshOsPerms)}
-              />
-              <Button
-                label="Usage Access"
-                size="sm"
-                variant="outline"
-                onPress={() => void openUsageAccessSettings().then(refreshOsPerms)}
-              />
-              <Button
-                label="Device Admin"
-                size="sm"
-                variant="outline"
-                onPress={() => void requestDeviceAdmin().then(refreshOsPerms)}
-              />
-              <Button
-                label={osPerms.dnsVpnActive ? "Stop DNS Guard" : "Start DNS Guard"}
-                size="sm"
-                variant={osPerms.dnsVpnActive ? "outline" : "default"}
-                onPress={() =>
-                  void (osPerms.dnsVpnActive ? stopDnsVpn() : startDnsVpn()).then(refreshOsPerms)
-                }
-              />
-              <Button label="Refresh" size="sm" variant="outline" onPress={refreshOsPerms} />
+
+            <View style={styles.osList}>
+              {(
+                [
+                  {
+                    key: "accessibility",
+                    label: "Accessibility Service",
+                    desc: "Enforces allowlist, Reels/Shorts & keyword blocks",
+                    enabled: osPerms.accessibilityEnabled,
+                    onPress: () => void openAccessibilitySettings().then(refreshOsPerms),
+                  },
+                  {
+                    key: "overlay",
+                    label: "Display Over Other Apps",
+                    desc: "Shows full-screen shield over blocked apps",
+                    enabled: osPerms.overlayEnabled,
+                    onPress: () => void openOverlaySettings().then(refreshOsPerms),
+                  },
+                  {
+                    key: "usage",
+                    label: "Usage Access",
+                    desc: "Tracks per-app daily screen-time caps",
+                    enabled: osPerms.usageStatsEnabled,
+                    onPress: () => void openUsageAccessSettings().then(refreshOsPerms),
+                  },
+                  {
+                    key: "admin",
+                    label: "Device Admin",
+                    desc: "Locks rules during an active anti-tamper cooldown",
+                    enabled: osPerms.deviceAdminEnabled,
+                    onPress: () => void requestDeviceAdmin().then(refreshOsPerms),
+                  },
+                ] as const
+              ).map((item) => (
+                <Pressable
+                  key={item.key}
+                  onPress={item.onPress}
+                  style={({ pressed }) => [styles.osRow, pressed && styles.osRowPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.label}, ${item.enabled ? "Active" : "Enable"}`}
+                >
+                  <View style={styles.osRowText}>
+                    <RNText style={styles.osRowTitle}>{item.label}</RNText>
+                    <RNText style={styles.osRowDesc} numberOfLines={1}>
+                      {item.desc}
+                    </RNText>
+                  </View>
+                  <View style={styles.osRowRight}>
+                    <View
+                      style={[
+                        styles.osDot,
+                        item.enabled ? styles.osDotActive : styles.osDotInactive,
+                      ]}
+                    />
+                    <RNText
+                      style={[
+                        styles.osStatusText,
+                        item.enabled ? styles.osStatusActive : styles.osStatusInactive,
+                      ]}
+                    >
+                      {item.enabled ? "Active" : "Enable"}
+                    </RNText>
+                    <Ionicons name="chevron-forward" size={14} color={palette.fgMuted} />
+                  </View>
+                </Pressable>
+              ))}
+
+              <View style={styles.osDnsRow}>
+                <SwitchRow
+                  label="NSFW DNS Guard"
+                  description="Local on-device VPN filtering adult domains"
+                  value={osPerms.dnsVpnActive}
+                  onValueChange={(next) =>
+                    void (next ? startDnsVpn() : stopDnsVpn()).then(refreshOsPerms)
+                  }
+                />
+              </View>
             </View>
           </Card>
 
@@ -475,7 +520,13 @@ export function FocusScreen() {
               <Ionicons name="shield-checkmark-outline" size={18} color={palette.fg} />
               <RNText style={styles.rowTitle}>Untouchable Safety Whitelist</RNText>
             </View>
-            <Text variant="muted">{SAFETY_WHITELIST_APPS.join(" · ")}</Text>
+            <View style={styles.chipWrap}>
+              {SAFETY_WHITELIST_APPS.map((safeApp) => (
+                <View key={safeApp} style={styles.kwChip}>
+                  <RNText style={styles.kwChipText}>{safeApp}</RNText>
+                </View>
+              ))}
+            </View>
           </Card>
 
           {/* Allowlist & Weekly Grace Allowance */}
@@ -919,8 +970,41 @@ const createStyles = (palette: ThemePalette) =>
       ...TABULAR_NUMS,
     },
     summaryLbl: { fontSize: 11, color: palette.fgMuted, fontWeight: "600" },
-    whitelistCard: { gap: 6 },
+    whitelistCard: { gap: 10 },
     cardHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    osCard: { gap: 8 },
+    osHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    osList: {
+      marginTop: 4,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: palette.border,
+    },
+    osRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingVertical: 11,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: palette.border,
+    },
+    osRowPressed: { opacity: 0.65 },
+    osRowText: { flex: 1, gap: 2 },
+    osRowTitle: { fontSize: 14, fontWeight: "600", color: palette.fg },
+    osRowDesc: { fontSize: 12, color: palette.fgMuted },
+    osRowRight: { flexDirection: "row", alignItems: "center", gap: 6 },
+    osDot: { width: 7, height: 7, borderRadius: 4 },
+    osDotActive: { backgroundColor: palette.fg },
+    osDotInactive: { backgroundColor: palette.border },
+    osStatusText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "700" },
+    osStatusActive: { color: palette.fg },
+    osStatusInactive: { color: palette.fgMuted },
+    osDnsRow: { paddingTop: 8 },
     blockerCard: { gap: 12 },
     progressTrack: {
       height: 6,
