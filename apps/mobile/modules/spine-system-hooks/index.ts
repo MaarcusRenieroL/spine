@@ -4,7 +4,7 @@ export interface NativeAutofillEntry {
   title: string;
   username?: string | null;
   password?: string | null;
-  totpCode?: string | null;
+  totpSecret?: string | null;
   cardNumber?: string | null;
   cardExpiry?: string | null;
   cardCvv?: string | null;

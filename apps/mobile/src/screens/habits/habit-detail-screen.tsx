@@ -67,6 +67,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   } = useHabitsStore();
 
   const now = new Date();
+  const [hydrated, setHydrated] = useState(() => allHabits.length > 0 || archivedHabits.length > 0);
   const [range, setRange] = useState<HeatmapRange>("6M");
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
@@ -95,9 +96,17 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   });
 
   useEffect(() => {
-    if (allHabits.length === 0 && archivedHabits.length === 0) {
-      void loadHabits();
+    if (allHabits.length > 0 || archivedHabits.length > 0) {
+      setHydrated(true);
+      return;
     }
+    let active = true;
+    void loadHabits().finally(() => {
+      if (active) setHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [allHabits.length, archivedHabits.length, loadHabits]);
 
   const habit = useMemo(() => {
@@ -126,7 +135,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   if (!habit) {
     return (
       <Screen header={<NavHeader title="Habit" onBack={() => router.back()} />}>
-        {loading ? (
+        {loading || !hydrated ? (
           <LoadingState label="Loading habit..." />
         ) : (
           <Card>

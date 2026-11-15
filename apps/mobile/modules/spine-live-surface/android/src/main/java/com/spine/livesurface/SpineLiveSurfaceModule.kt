@@ -38,7 +38,7 @@ class SpineLiveSurfaceModule : Module() {
       val isPaused = (payload["isPaused"] as? Boolean) ?: false
       val endsAtMs = (payload["endsAtMs"] as? Number)?.toLong()
       val progress = ((payload["progress"] as? Number)?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-      val deepLink = (payload["deepLink"] as? String) ?: "spine://focus"
+      val deepLink = (payload["deepLink"] as? String) ?: "spine://modules/focus"
 
       val isHardBlock = kind == "HARD_BLOCK"
       val isGymRest = kind == "GYM_REST"

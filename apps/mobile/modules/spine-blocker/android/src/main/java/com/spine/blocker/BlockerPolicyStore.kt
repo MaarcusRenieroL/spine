@@ -61,6 +61,8 @@ object BlockerPolicyStore {
     "com.google.android.apps.nexuslauncher",
     "net.oneplus.launcher",
     "com.oppo.launcher",
+    "com.android.packageinstaller",
+    "com.google.android.packageinstaller",
   )
 
   fun isSafetyWhitelisted(packageName: String?): Boolean {

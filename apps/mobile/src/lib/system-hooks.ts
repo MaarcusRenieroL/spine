@@ -1,5 +1,4 @@
 import { type DecryptedVaultItem, matchVaultItemsForAutofill, toDateString } from "@spine/core";
-import { generateTotpCode } from "@spine/crypto";
 import * as Linking from "expo-linking";
 import {
   type NativeAutofillEntry,
@@ -100,7 +99,7 @@ export async function dispatchSystemHook(
     } else if (intent.target === "note") {
       deps.navigate("/modules/knowledge");
     } else {
-      deps.navigate("/modules/inbox");
+      deps.navigate("/inbox");
     }
     return;
   }
@@ -119,7 +118,7 @@ export async function dispatchSystemHook(
       return;
     }
     case "capture": {
-      deps.navigate("/modules/inbox");
+      deps.navigate("/inbox");
       return;
     }
     case "cash-expense": {
@@ -200,14 +199,6 @@ export async function syncVaultToAutofill(items: readonly DecryptedVaultItem[]):
   for (const item of items) {
     if (item.item_type !== "LOGIN" || seen.has(item.id)) continue;
     const s = item.secret;
-    let totpCode: string | null = null;
-    if (s.totp_secret?.trim()) {
-      try {
-        totpCode = generateTotpCode(s.totp_secret.trim());
-      } catch {
-        totpCode = null;
-      }
-    }
     const perItemCandidates = matchVaultItemsForAutofill([item], {
       domain: s.urls?.[0] ?? null,
       androidPackage: s.app_ids?.[0] ?? null,
@@ -219,7 +210,7 @@ export async function syncVaultToAutofill(items: readonly DecryptedVaultItem[]):
       title: s.title,
       username: projected?.username ?? (s.username?.trim() || s.email?.trim() || null),
       password: s.password ?? null,
-      totpCode,
+      totpSecret: s.totp_secret?.trim() || null,
       domains: s.urls ?? [],
       appIds: s.app_ids ?? [],
     });

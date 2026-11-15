@@ -75,7 +75,7 @@ export function selectLiveSurfaceState(input: {
       title: sanitizeForOsSurface("blocking_alert", input.activeHardBlock.title, "Action Gate"),
       subtitle: "Action Gate Active",
       accent: "#EF4444",
-      deepLink: "spine://alert",
+      deepLink: "spine://automations",
     };
   }
 
@@ -100,7 +100,7 @@ export function selectLiveSurfaceState(input: {
         totalSec,
         progress,
         accent: "#000000",
-        deepLink: "spine://focus",
+        deepLink: "spine://modules/focus",
       };
     }
   }

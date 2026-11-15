@@ -162,6 +162,7 @@ export function startNotificationScheduleSync(): () => void {
 
       await reconcileAlertReminders();
       await resyncScheduledNotificationsFromStores();
+      void import("./widget-sync").then((m) => m.syncWidgetsFromStores()).catch(() => {});
     } finally {
       inFlight = false;
       if (dirty) {

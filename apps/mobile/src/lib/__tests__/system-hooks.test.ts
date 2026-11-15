@@ -58,7 +58,7 @@ describe("system-hooks", () => {
       raw_text: "https://example.com/article",
       url: "https://example.com/article",
     });
-    expect(navigate).toHaveBeenCalledWith("/modules/inbox");
+    expect(navigate).toHaveBeenCalledWith("/inbox");
   });
 
   it("dispatches quick_action water and focus flows", async () => {

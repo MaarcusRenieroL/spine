@@ -42,22 +42,24 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     event: AccessibilityEvent,
     policy: NativeBlockerPolicy,
   ) {
-    // Anti-tamper guard: prevent disabling Spine Accessibility/Device Admin in Settings while locked
-    val lockUntil = policy.antiTamperLockUntilMs
-    if (pkg == "com.android.settings" && lockUntil != null && System.currentTimeMillis() < lockUntil) {
-      val windowText = event.text?.joinToString(" ")?.lowercase() ?: ""
-      if (windowText.contains("spine") || windowText.contains("accessibility") || windowText.contains("device admin")) {
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        launchBlockOverlay("Anti-Tamper Lock Active", "spine://modules/focus")
-        return
+    // Allow Settings unless anti-tamper lock is active and targeting Spine/Accessibility/Admin
+    if (pkg == "com.android.settings") {
+      val lockUntil = policy.antiTamperLockUntilMs
+      if (lockUntil != null && System.currentTimeMillis() < lockUntil) {
+        val windowText = event.text.joinToString(" ").lowercase()
+        if (windowText.contains("spine") || windowText.contains("accessibility") || windowText.contains("device admin")) {
+          performGlobalAction(GLOBAL_ACTION_BACK)
+          launchBlockOverlay("Anti-Tamper Lock Active", "spine://modules/focus")
+        }
       }
+      return
     }
 
     if (BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
     val usedMins = queryTodayUsageMins(this, pkg)
     val decision = BlockerPolicyStore.evaluatePackage(policy, pkg, usedMins)
     if (decision.blocked) {
-      val link = if (policy.hardBlockActive) "spine://alert" else "spine://modules/focus"
+      val link = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus"
       launchBlockOverlay(decision.reason ?: "Blocked by Spine", link)
     }
   }

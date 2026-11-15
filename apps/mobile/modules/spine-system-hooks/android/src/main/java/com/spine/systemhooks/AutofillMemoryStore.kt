@@ -8,7 +8,7 @@ data class AutofillEntry(
   val title: String,
   val username: String?,
   val password: String?,
-  val totpCode: String?,
+  val totpSecret: String?,
   val cardNumber: String?,
   val cardExpiry: String?,
   val cardCvv: String?,

@@ -121,7 +121,7 @@ class QuickCaptureWidgetProvider : BaseSpineWidgetProvider() {
       subtitle = "${snapshot.openTasksCount} tasks • Tap to capture",
       actionLabel = "+ Capture",
       actionDeepLink = "spine://quick-action?kind=capture",
-      cardDeepLink = "spine://modules/inbox",
+      cardDeepLink = "spine://inbox",
       requestCodeBase = 1400,
     )
   }

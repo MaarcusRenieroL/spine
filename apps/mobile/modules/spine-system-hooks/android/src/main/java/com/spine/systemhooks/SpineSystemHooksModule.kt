@@ -50,7 +50,7 @@ class SpineSystemHooksModule : Module() {
           title = title,
           username = row["username"] as? String,
           password = row["password"] as? String,
-          totpCode = row["totpCode"] as? String,
+          totpSecret = row["totpSecret"] as? String,
           cardNumber = row["cardNumber"] as? String,
           cardExpiry = row["cardExpiry"] as? String,
           cardCvv = row["cardCvv"] as? String,

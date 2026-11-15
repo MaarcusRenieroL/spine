@@ -26,6 +26,9 @@ import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
+import java.nio.ByteBuffer
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 @RequiresApi(Build.VERSION_CODES.O)
 class SpineAutofillService : AutofillService() {
@@ -77,7 +80,7 @@ class SpineAutofillService : AutofillService() {
     }
 
     if (!AutofillMemoryStore.isUnlocked()) {
-      val authIntent = Intent(Intent.ACTION_VIEW, Uri.parse("spine://modules/vault?autofill=1")).apply {
+      val authIntent = Intent(Intent.ACTION_VIEW, Uri.parse("spine://vault?autofill=1")).apply {
         setPackage(packageName)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
       }
@@ -120,9 +123,9 @@ class SpineAutofillService : AutofillService() {
       return
     }
 
-    // Copy TOTP for the top matching login if present, with 30s auto-clear.
-    matches.firstOrNull { it.type == "LOGIN" && !it.totpCode.isNullOrBlank() }?.totpCode?.let { code ->
-      copySensitiveTotp(code)
+    // Generate & copy fresh TOTP for the top matching login at autofill time, with 30s auto-clear.
+    matches.firstOrNull { it.type == "LOGIN" && !it.totpSecret.isNullOrBlank() }?.totpSecret?.let { secret ->
+      generateLiveTotp(secret)?.let { code -> copySensitiveTotp(code) }
     }
 
     callback.onSuccess(responseBuilder.build())
@@ -230,6 +233,47 @@ class SpineAutofillService : AutofillService() {
     for (i in 0 until node.childCount) {
       traverseNode(node.getChildAt(i), fields)
     }
+  }
+
+  private fun generateLiveTotp(rawSecret: String): String? {
+    val clean = rawSecret.trim().uppercase().replace("=", "").replace(" ", "")
+    if (clean.isEmpty()) return null
+    val keyBytes = decodeBase32(clean) ?: return null
+    return try {
+      val counter = System.currentTimeMillis() / 1000L / 30L
+      val counterBytes = ByteBuffer.allocate(8).putLong(counter).array()
+      val mac = Mac.getInstance("HmacSHA1")
+      mac.init(SecretKeySpec(keyBytes, "HmacSHA1"))
+      val hash = mac.doFinal(counterBytes)
+      val offset = hash[hash.size - 1].toInt() and 0x0F
+      val binary =
+        ((hash[offset].toInt() and 0x7F) shl 24) or
+          ((hash[offset + 1].toInt() and 0xFF) shl 16) or
+          ((hash[offset + 2].toInt() and 0xFF) shl 8) or
+          (hash[offset + 3].toInt() and 0xFF)
+      val otp = binary % 1_000_000
+      otp.toString().padStart(6, '0')
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  private fun decodeBase32(input: String): ByteArray? {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    val out = ArrayList<Byte>(input.length * 5 / 8)
+    var buffer = 0
+    var bitsLeft = 0
+    for (ch in input) {
+      val val5 = alphabet.indexOf(ch)
+      if (val5 < 0) return null
+      buffer = (buffer shl 5) or val5
+      bitsLeft += 5
+      if (bitsLeft >= 8) {
+        out.add(((buffer ushr (bitsLeft - 8)) and 0xFF).toByte())
+        bitsLeft -= 8
+      }
+    }
+    return if (out.isEmpty()) null else out.toByteArray()
   }
 
   private fun copySensitiveTotp(code: String) {
