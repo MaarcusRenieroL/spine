@@ -1,7 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ModuleSwitcherModal } from "../../components/module-switcher";
 import { ListGroup, ListRow, NavHeader, Screen, SectionLabel } from "../../components/primitives";
@@ -11,6 +20,74 @@ import { useFinanceStore } from "../../state/finance-store";
 import { BW } from "../../theme/bw";
 
 type FinanceTab = "accounts" | "transactions" | "budgets" | "cards" | "loans" | "subscriptions";
+
+type CreateFormData = {
+  // Account
+  name: string;
+  type: "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
+  sub_type:
+    | "BANK"
+    | "UPI"
+    | "CASH_IN_HAND"
+    | "CREDIT_CARD"
+    | "LOAN"
+    | "INCOME"
+    | "EXPENSE"
+    | "EQUITY";
+  balance_paise: string;
+  institution: string;
+  // Transaction
+  entry_type: "EXPENSE" | "INCOME" | "TRANSFER";
+  account_id: string;
+  counterparty_account_id: string;
+  amount_paise: string;
+  note: string;
+  merchant: string;
+  category: string;
+  // Budget
+  period: "MONTHLY" | "QUARTERLY" | "YEARLY";
+  period_start_ms: string;
+  amount_paise_budget: string;
+  // Credit Card
+  statement_day: string;
+  payment_due_day: string;
+  credit_limit_paise: string;
+  // Loan
+  original_principal_paise: string;
+  interest_rate_annual_bps: string;
+  tenure_months: string;
+  emi_amount_paise: string;
+  next_due_at_ms: string;
+  // Subscription
+  subscription_merchant: string;
+  frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
+  billing_day: string;
+  start_at_ms: string;
+  amount_paise_sub: string;
+};
+
+const TYPE_OPTIONS = [
+  { value: "ASSET", label: "Asset" },
+  { value: "LIABILITY", label: "Liability" },
+  { value: "EQUITY", label: "Equity" },
+  { value: "INCOME", label: "Income" },
+  { value: "EXPENSE", label: "Expense" },
+] as const;
+
+const SUBTYPE_OPTIONS: Record<string, { value: string; label: string }[]> = {
+  ASSET: [
+    { value: "BANK", label: "Bank" },
+    { value: "UPI", label: "UPI" },
+    { value: "CASH_IN_HAND", label: "Cash in Hand" },
+  ],
+  LIABILITY: [
+    { value: "CREDIT_CARD", label: "Credit Card" },
+    { value: "LOAN", label: "Loan" },
+  ],
+  EQUITY: [{ value: "EQUITY", label: "Equity" }],
+  INCOME: [{ value: "INCOME", label: "Income" }],
+  EXPENSE: [{ value: "EXPENSE", label: "Expense" }],
+};
 
 export function FinanceScreen() {
   const router = useRouter();
@@ -38,10 +115,185 @@ export function FinanceScreen() {
   const [tab, setTab] = useState<FinanceTab>("accounts");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createType, setCreateType] = useState<FinanceTab | null>(null);
+  const [formData, setFormData] = useState<CreateFormData>({
+    name: "",
+    type: "ASSET",
+    sub_type: "BANK",
+    balance_paise: "0",
+    institution: "",
+    entry_type: "EXPENSE",
+    account_id: "",
+    counterparty_account_id: "",
+    amount_paise: "0",
+    note: "",
+    merchant: "",
+    category: "",
+    period: "MONTHLY",
+    period_start_ms: "",
+    amount_paise_budget: "0",
+    statement_day: "1",
+    payment_due_day: "1",
+    credit_limit_paise: "0",
+    original_principal_paise: "0",
+    interest_rate_annual_bps: "1000",
+    tenure_months: "12",
+    emi_amount_paise: "0",
+    next_due_at_ms: "",
+    subscription_merchant: "",
+    frequency: "MONTHLY",
+    billing_day: "1",
+    start_at_ms: "",
+    amount_paise_sub: "0",
+  });
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (showCreateModal) {
+      setFormData({
+        name: "",
+        type: "ASSET",
+        sub_type: "BANK",
+        balance_paise: "0",
+        institution: "",
+        entry_type: "EXPENSE",
+        account_id: "",
+        counterparty_account_id: "",
+        amount_paise: "0",
+        note: "",
+        merchant: "",
+        category: "",
+        period: "MONTHLY",
+        period_start_ms: new Date(new Date().setDate(1)).getTime().toString(),
+        amount_paise_budget: "0",
+        statement_day: "1",
+        payment_due_day: "1",
+        credit_limit_paise: "0",
+        original_principal_paise: "0",
+        interest_rate_annual_bps: "1000",
+        tenure_months: "12",
+        emi_amount_paise: "0",
+        next_due_at_ms: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).getTime().toString(),
+        subscription_merchant: "",
+        frequency: "MONTHLY",
+        billing_day: "1",
+        start_at_ms: new Date().getTime().toString(),
+        amount_paise_sub: "0",
+      });
+      setFormError(null);
+    }
+  }, [showCreateModal]);
+
+  const handleCreate = async () => {
+    setFormError(null);
+    try {
+      let result: any = null;
+      switch (createType) {
+        case "accounts":
+          result = await createAccount({
+            name: formData.name,
+            type: formData.type as any,
+            sub_type: formData.sub_type as any,
+            balance_paise: Number.parseInt(formData.balance_paise) || 0,
+            institution: formData.institution || null,
+          });
+          break;
+        case "transactions":
+          result = await createTransaction({
+            entry_type: formData.entry_type as any,
+            legs: [
+              {
+                account_id: formData.account_id,
+                amount_paise: Number.parseInt(formData.amount_paise) || 0,
+                counterparty_account_id: formData.counterparty_account_id || null,
+              },
+              {
+                account_id: formData.counterparty_account_id,
+                amount_paise: -(Number.parseInt(formData.amount_paise) || 0),
+                counterparty_account_id: formData.account_id,
+              },
+            ],
+            note: formData.note || null,
+            merchant: formData.merchant || null,
+            category: formData.category || null,
+            occurred_at_ms: Date.now(),
+          });
+          break;
+        case "budgets":
+          result = await createBudget({
+            category: formData.category,
+            period: formData.period as any,
+            period_start_ms: Number.parseInt(formData.period_start_ms) || Date.now(),
+            amount_paise: Number.parseInt(formData.amount_paise_budget) || 0,
+          });
+          break;
+        case "cards": {
+          const ccAccount = await createAccount({
+            name: formData.name,
+            type: "LIABILITY",
+            sub_type: "CREDIT_CARD",
+            balance_paise: 0,
+            credit_limit_paise: Number.parseInt(formData.credit_limit_paise) || null,
+            institution: formData.institution || null,
+          });
+          if (ccAccount) {
+            result = await createCreditCard({
+              account_id: ccAccount.id,
+              statement_day: Number.parseInt(formData.statement_day) || 1,
+              payment_due_day: Number.parseInt(formData.payment_due_day) || 1,
+            });
+          }
+          break;
+        }
+        case "loans": {
+          const loanAccount = await createAccount({
+            name: formData.name,
+            type: "LIABILITY",
+            sub_type: "LOAN",
+            balance_paise: -(Number.parseInt(formData.original_principal_paise) || 0),
+            principal_paise: Number.parseInt(formData.original_principal_paise) || null,
+            emi_amount_paise: Number.parseInt(formData.emi_amount_paise) || null,
+            remaining_tenure_months: Number.parseInt(formData.tenure_months) || null,
+            institution: formData.institution || null,
+          });
+          if (loanAccount) {
+            result = await createLoan({
+              account_id: loanAccount.id,
+              original_principal_paise: Number.parseInt(formData.original_principal_paise) || 0,
+              interest_rate_annual_bps: Number.parseInt(formData.interest_rate_annual_bps) || 1000,
+              tenure_months: Number.parseInt(formData.tenure_months) || 12,
+              emi_amount_paise: Number.parseInt(formData.emi_amount_paise) || 0,
+              next_due_at_ms:
+                Number.parseInt(formData.next_due_at_ms) || Date.now() + 30 * 24 * 60 * 60 * 1000,
+            });
+          }
+          break;
+        }
+        case "subscriptions":
+          result = await createSubscription({
+            name: formData.name,
+            merchant: formData.subscription_merchant || null,
+            amount_paise: Number.parseInt(formData.amount_paise_sub) || 0,
+            frequency: formData.frequency as any,
+            billing_day: Number.parseInt(formData.billing_day) || 1,
+            start_at_ms: Number.parseInt(formData.start_at_ms) || Date.now(),
+            category: formData.category || null,
+          });
+          break;
+      }
+      if (result) {
+        setShowCreateModal(false);
+        setCreateType(null);
+      } else if (!result && createType !== "cards" && createType !== "loans") {
+        setFormError("Failed to create. Please try again.");
+      }
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Failed to create");
+    }
+  };
 
   const tabs: { id: FinanceTab; label: string; icon: string; count: number }[] = [
     { id: "accounts", label: "Accounts", icon: "cash-outline", count: accounts.length },
@@ -61,6 +313,446 @@ export function FinanceScreen() {
       count: subscriptions.length,
     },
   ];
+
+  const renderModalContent = () => {
+    if (!createType) return null;
+
+    switch (createType) {
+      case "accounts":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Account Name
+            </Text>
+            <Input
+              value={formData.name}
+              onChangeText={(v) => setFormData({ ...formData, name: v })}
+              placeholder="e.g., HDFC Savings"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Type
+            </Text>
+            <View style={styles.selectRow}>
+              {TYPE_OPTIONS.map((opt) => (
+                <Pressable
+                  key={opt.value}
+                  onPress={() =>
+                    setFormData({
+                      ...formData,
+                      type: opt.value as any,
+                      sub_type: SUBTYPE_OPTIONS[opt.value]?.[0]?.value as any,
+                    })
+                  }
+                  style={[styles.typeChip, formData.type === opt.value && styles.typeChipActive]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.type === opt.value ? BW.invertedFg : BW.fg }}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Sub-type
+            </Text>
+            <View style={styles.selectRow}>
+              {SUBTYPE_OPTIONS[formData.type]?.map((opt) => (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => setFormData({ ...formData, sub_type: opt.value as any })}
+                  style={[
+                    styles.typeChip,
+                    formData.sub_type === opt.value && styles.typeChipActive,
+                  ]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.sub_type === opt.value ? BW.invertedFg : BW.fg }}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Opening Balance (₹)
+            </Text>
+            <Input
+              value={formData.balance_paise}
+              onChangeText={(v) => setFormData({ ...formData, balance_paise: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Institution (optional)
+            </Text>
+            <Input
+              value={formData.institution}
+              onChangeText={(v) => setFormData({ ...formData, institution: v })}
+              placeholder="e.g., HDFC Bank"
+              autoCapitalize="words"
+            />
+          </View>
+        );
+      case "transactions":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Transaction Type
+            </Text>
+            <View style={styles.selectRow}>
+              {["EXPENSE", "INCOME", "TRANSFER"].map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setFormData({ ...formData, entry_type: t as any })}
+                  style={[styles.typeChip, formData.entry_type === t && styles.typeChipActive]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.entry_type === t ? BW.invertedFg : BW.fg }}
+                  >
+                    {t}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              From Account
+            </Text>
+            <View style={styles.selectRow}>
+              {accounts.map((acc) => (
+                <Pressable
+                  key={acc.id}
+                  onPress={() => setFormData({ ...formData, account_id: acc.id })}
+                  style={[styles.typeChip, formData.account_id === acc.id && styles.typeChipActive]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.account_id === acc.id ? BW.invertedFg : BW.fg }}
+                  >
+                    {acc.payload.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              To Account
+            </Text>
+            <View style={styles.selectRow}>
+              {accounts
+                .filter((a) => a.id !== formData.account_id)
+                .map((acc) => (
+                  <Pressable
+                    key={acc.id}
+                    onPress={() => setFormData({ ...formData, counterparty_account_id: acc.id })}
+                    style={[
+                      styles.typeChip,
+                      formData.counterparty_account_id === acc.id && styles.typeChipActive,
+                    ]}
+                  >
+                    <Text
+                      variant="caption"
+                      style={{
+                        color: formData.counterparty_account_id === acc.id ? BW.invertedFg : BW.fg,
+                      }}
+                    >
+                      {acc.payload.name}
+                    </Text>
+                  </Pressable>
+                ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Amount (₹)
+            </Text>
+            <Input
+              value={formData.amount_paise}
+              onChangeText={(v) => setFormData({ ...formData, amount_paise: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Note (optional)
+            </Text>
+            <Input
+              value={formData.note}
+              onChangeText={(v) => setFormData({ ...formData, note: v })}
+              placeholder="e.g., Grocery shopping"
+              autoCapitalize="sentences"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Merchant (optional)
+            </Text>
+            <Input
+              value={formData.merchant}
+              onChangeText={(v) => setFormData({ ...formData, merchant: v })}
+              placeholder="e.g., Big Bazaar"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Category (optional)
+            </Text>
+            <Input
+              value={formData.category}
+              onChangeText={(v) => setFormData({ ...formData, category: v })}
+              placeholder="e.g., Food, Transport"
+              autoCapitalize="words"
+            />
+          </View>
+        );
+      case "budgets":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Category
+            </Text>
+            <Input
+              value={formData.category}
+              onChangeText={(v) => setFormData({ ...formData, category: v })}
+              placeholder="e.g., Food, Transport, Shopping"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Period
+            </Text>
+            <View style={styles.selectRow}>
+              {["MONTHLY", "QUARTERLY", "YEARLY"].map((p) => (
+                <Pressable
+                  key={p}
+                  onPress={() => setFormData({ ...formData, period: p as any })}
+                  style={[styles.typeChip, formData.period === p && styles.typeChipActive]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.period === p ? BW.invertedFg : BW.fg }}
+                  >
+                    {p}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Period Start
+            </Text>
+            <Input
+              value={formData.period_start_ms}
+              onChangeText={(v) => setFormData({ ...formData, period_start_ms: v })}
+              placeholder={new Date(new Date().setDate(1)).getTime().toString()}
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Budget Amount (₹)
+            </Text>
+            <Input
+              value={formData.amount_paise_budget}
+              onChangeText={(v) => setFormData({ ...formData, amount_paise_budget: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+          </View>
+        );
+      case "cards":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Card Name
+            </Text>
+            <Input
+              value={formData.name}
+              onChangeText={(v) => setFormData({ ...formData, name: v })}
+              placeholder="e.g., HDFC Regalia"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Credit Limit (₹)
+            </Text>
+            <Input
+              value={formData.credit_limit_paise}
+              onChangeText={(v) => setFormData({ ...formData, credit_limit_paise: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Statement Day (1-28)
+            </Text>
+            <Input
+              value={formData.statement_day}
+              onChangeText={(v) => setFormData({ ...formData, statement_day: v })}
+              placeholder="1"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Payment Due Day (1-28)
+            </Text>
+            <Input
+              value={formData.payment_due_day}
+              onChangeText={(v) => setFormData({ ...formData, payment_due_day: v })}
+              placeholder="1"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Institution (optional)
+            </Text>
+            <Input
+              value={formData.institution}
+              onChangeText={(v) => setFormData({ ...formData, institution: v })}
+              placeholder="e.g., HDFC Bank"
+              autoCapitalize="words"
+            />
+          </View>
+        );
+      case "loans":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Loan Name
+            </Text>
+            <Input
+              value={formData.name}
+              onChangeText={(v) => setFormData({ ...formData, name: v })}
+              placeholder="e.g., Home Loan"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Principal Amount (₹)
+            </Text>
+            <Input
+              value={formData.original_principal_paise}
+              onChangeText={(v) => setFormData({ ...formData, original_principal_paise: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Interest Rate (% per year)
+            </Text>
+            <Input
+              value={formData.interest_rate_annual_bps}
+              onChangeText={(v) => setFormData({ ...formData, interest_rate_annual_bps: v })}
+              placeholder="10.00"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Tenure (months)
+            </Text>
+            <Input
+              value={formData.tenure_months}
+              onChangeText={(v) => setFormData({ ...formData, tenure_months: v })}
+              placeholder="12"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              EMI Amount (₹)
+            </Text>
+            <Input
+              value={formData.emi_amount_paise}
+              onChangeText={(v) => setFormData({ ...formData, emi_amount_paise: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              First Due Date (timestamp)
+            </Text>
+            <Input
+              value={formData.next_due_at_ms}
+              onChangeText={(v) => setFormData({ ...formData, next_due_at_ms: v })}
+              placeholder={new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).getTime().toString()}
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Institution (optional)
+            </Text>
+            <Input
+              value={formData.institution}
+              onChangeText={(v) => setFormData({ ...formData, institution: v })}
+              placeholder="e.g., SBI"
+              autoCapitalize="words"
+            />
+          </View>
+        );
+      case "subscriptions":
+        return (
+          <View style={styles.modalSection}>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Name
+            </Text>
+            <Input
+              value={formData.name}
+              onChangeText={(v) => setFormData({ ...formData, name: v })}
+              placeholder="e.g., Netflix"
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Merchant (optional)
+            </Text>
+            <Input
+              value={formData.subscription_merchant}
+              onChangeText={(v) => setFormData({ ...formData, subscription_merchant: v })}
+              placeholder="e.g., Netflix Inc."
+              autoCapitalize="words"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Amount (₹)
+            </Text>
+            <Input
+              value={formData.amount_paise_sub}
+              onChangeText={(v) => setFormData({ ...formData, amount_paise_sub: v })}
+              placeholder="0"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Frequency
+            </Text>
+            <View style={styles.selectRow}>
+              {["DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"].map((f) => (
+                <Pressable
+                  key={f}
+                  onPress={() => setFormData({ ...formData, frequency: f as any })}
+                  style={[styles.typeChip, formData.frequency === f && styles.typeChipActive]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{ color: formData.frequency === f ? BW.invertedFg : BW.fg }}
+                  >
+                    {f}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Billing Day (1-28)
+            </Text>
+            <Input
+              value={formData.billing_day}
+              onChangeText={(v) => setFormData({ ...formData, billing_day: v })}
+              placeholder="1"
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Start Date (timestamp)
+            </Text>
+            <Input
+              value={formData.start_at_ms}
+              onChangeText={(v) => setFormData({ ...formData, start_at_ms: v })}
+              placeholder={new Date().getTime().toString()}
+              keyboardType="numeric"
+            />
+            <Text variant="subtitle" style={styles.modalLabel}>
+              Category (optional)
+            </Text>
+            <Input
+              value={formData.category}
+              onChangeText={(v) => setFormData({ ...formData, category: v })}
+              placeholder="e.g., Entertainment, Utilities"
+              autoCapitalize="words"
+            />
+          </View>
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <Screen
@@ -128,6 +820,68 @@ export function FinanceScreen() {
           <SubscriptionsTab subscriptions={subscriptions} loading={loading} />
         )}
       </ScrollView>
+
+      {/* Create Modal */}
+      <Modal
+        visible={showCreateModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => {
+          setShowCreateModal(false);
+          setCreateType(null);
+        }}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => {
+            setShowCreateModal(false);
+            setCreateType(null);
+          }}
+        >
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text variant="title">
+                Create{" "}
+                {createType
+                  ? createType.charAt(0).toUpperCase() + createType.slice(1).replace("s", "")
+                  : ""}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setShowCreateModal(false);
+                  setCreateType(null);
+                }}
+              >
+                <Ionicons name="close-outline" size={24} color={BW.fg} />
+              </Pressable>
+            </View>
+            {formError && (
+              <View style={styles.errorBanner}>
+                <Text variant="caption" style={{ color: BW.danger }}>
+                  {formError}
+                </Text>
+              </View>
+            )}
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+            >
+              {renderModalContent()}
+            </ScrollView>
+            <View style={styles.modalActions}>
+              <Button
+                label="Cancel"
+                variant="outline"
+                onPress={() => {
+                  setShowCreateModal(false);
+                  setCreateType(null);
+                }}
+              />
+              <Button label="Create" onPress={handleCreate} loading={loading} />
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
 
       <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
@@ -422,5 +1176,68 @@ const styles = StyleSheet.create({
     backgroundColor: BW.surface,
     alignItems: "center",
     justifyContent: "center",
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  modalContainer: {
+    backgroundColor: BW.surface,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 16,
+    maxHeight: "85%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  errorBanner: {
+    backgroundColor: BW.dangerSurface,
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  modalScroll: {
+    maxHeight: 400,
+  },
+  modalScrollContent: {
+    paddingBottom: 16,
+  },
+  modalSection: {
+    gap: 16,
+  },
+  modalLabel: {
+    marginBottom: 4,
+  },
+  selectRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  typeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: BW.border,
+    backgroundColor: BW.surface,
+  },
+  typeChipActive: {
+    backgroundColor: BW.danger,
+    borderColor: BW.danger,
+  },
+  modalActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 12,
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: BW.border,
   },
 });
