@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.spine.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0a0d14"
