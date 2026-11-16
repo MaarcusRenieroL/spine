@@ -1,5 +1,12 @@
 import { useEffect } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  InteractionManager,
+  Platform,
+  Text as RNText,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Screen } from "../components/primitives";
 import { Button, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
@@ -11,8 +18,22 @@ export function BiometricLockScreen() {
   const { displayName, email, loading, apiError, unlockBiometric, signOut } = useAuthStore();
 
   useEffect(() => {
-    void unlockBiometric();
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const interaction = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => {
+        if (!active || AppState.currentState !== "active") return;
+        void unlockBiometric();
+      }, 350);
+    });
+    return () => {
+      active = false;
+      interaction.cancel();
+      if (timer) clearTimeout(timer);
+    };
   }, [unlockBiometric]);
+
+  const unlockLabel = Platform.OS === "ios" ? "Unlock with Face ID" : "Unlock with Biometrics";
 
   return (
     <Screen
@@ -21,7 +42,7 @@ export function BiometricLockScreen() {
       footer={
         <View style={styles.footerStack}>
           <Button
-            label={loading ? "Unlocking..." : "Unlock with Face ID"}
+            label={loading ? "Unlocking..." : unlockLabel}
             loading={loading}
             onPress={() => void unlockBiometric()}
           />

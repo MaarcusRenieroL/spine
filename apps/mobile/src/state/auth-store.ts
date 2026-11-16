@@ -899,7 +899,9 @@ export const useAuthStore = create<AppState>((set, get) => ({
       }
       const res = await authenticateBiometric("Unlock Spine");
       if (!res.ok) {
-        set({ apiError: res.error ?? "Biometric authentication failed" });
+        if (!res.cancelled) {
+          set({ apiError: res.error ?? "Biometric authentication failed" });
+        }
         return false;
       }
       set({ locked: false });
