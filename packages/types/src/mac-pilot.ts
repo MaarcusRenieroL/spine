@@ -139,6 +139,17 @@ export const AgyConversationSummarySchema = z.object({
 });
 export type AgyConversationSummary = z.infer<typeof AgyConversationSummarySchema>;
 
+export const SessionSummarySchema = z.object({
+  id: z.string(),
+  projectId: z.string().nullable(),
+  title: z.string(),
+  messageCount: z.number(),
+  taskCount: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type SessionSummary = z.infer<typeof SessionSummarySchema>;
+
 export const TranscribeResponseSchema = z.object({
   text: z.string(),
   provider: z.string(),

@@ -67,11 +67,25 @@ export class CommandExecutor {
 
     // --- Approval gate, before any agent is chosen. ---
     const decision = classifyCommand(input.prompt, config);
+    const session =
+      (input.sessionId ? store.getSession(input.sessionId) : null) ??
+      (input.projectId
+        ? (store.sessionForProject(input.projectId) ??
+          store.createSession({ projectId: input.projectId }))
+        : store.createSession({ projectId: null, conversationId: input.sessionId ?? null }));
+
     const task = store.createTask({
       prompt: input.prompt,
       projectId: input.projectId,
       route: route.route,
       assignedAgents: [],
+    });
+
+    store.attachTaskToSession(session.id, task.id);
+    store.appendMessage(session.id, {
+      role: "user",
+      content: input.prompt,
+      createdAt: new Date().toISOString(),
     });
 
     if (decision.needsApproval) {
@@ -82,6 +96,11 @@ export class CommandExecutor {
         detail: decision.detail,
       });
       store.updateTask(task.id, { status: "awaiting_approval" });
+      store.appendMessage(session.id, {
+        role: "system",
+        content: `Awaiting approval: ${decision.summary}`,
+        createdAt: new Date().toISOString(),
+      });
       const held = store.getTask(task.id);
       if (held) this.publishTask(held);
       hub.publish({ type: "approval.requested", approval });
@@ -93,9 +112,15 @@ export class CommandExecutor {
 
     const adapter = await getAvailableAgent(this.deps.agents, route.preferredAgent);
     if (!adapter) {
+      const summary = "No agent is available on this host";
       store.updateTask(task.id, {
         status: "failed",
-        summary: "No agent is available on this host",
+        summary,
+      });
+      store.appendMessage(session.id, {
+        role: "system",
+        content: `Failed: ${summary}`,
+        createdAt: new Date().toISOString(),
       });
       const failed = store.getTask(task.id);
       if (failed) this.publishTask(failed);
@@ -115,10 +140,23 @@ export class CommandExecutor {
         hub.publish({ type: "task.log", taskId: task.id, chunk, agentId });
       }
       store.updateTask(task.id, { status: "completed", output, summary: output.slice(0, 400) });
+      store.appendMessage(session.id, {
+        role: "assistant",
+        content: output || "(completed with no output)",
+        agentId,
+        createdAt: new Date().toISOString(),
+      });
     } catch (err) {
+      const summary = err instanceof Error ? err.message : "agent failed";
       store.updateTask(task.id, {
         status: "failed",
-        summary: err instanceof Error ? err.message : "agent failed",
+        summary,
+      });
+      store.appendMessage(session.id, {
+        role: "system",
+        content: `Failed: ${summary}`,
+        agentId,
+        createdAt: new Date().toISOString(),
       });
     }
 

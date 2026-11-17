@@ -223,7 +223,9 @@ require Apple Developer provisioning/entitlements).
 
 Spine mobile includes an optional **Remote Mac** module (`/modules/mac-pilot`)
 that talks directly to the owner's standalone Mac daemon (`apps/mac-daemon/`,
-port `8787`, currently backed by an in-memory `DaemonStore`) over LAN or
+port `8787`, backed by `DaemonStore` with optional `node:sqlite` WAL persistence
+via `MAC_DAEMON_DB_PATH` defaulting to `~/.spine-mac-daemon/state.db` in
+production) over LAN or
 Tailscale via REST and WebSockets (`/api/v1/ws`). This boundary is strictly
 isolated from Spine's core sync engine and zero-knowledge Vault:
 

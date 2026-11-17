@@ -10,11 +10,14 @@
  *   MAC_DAEMON_BIND=100.64.1.5 pnpm --filter @spine/mac-daemon start
  */
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { startDaemon } from "./bootstrap.js";
 import { loadDaemonConfig } from "./core/config.js";
 
 async function main(): Promise<void> {
-  const config = loadDaemonConfig();
+  const defaultDbPath = join(homedir(), ".spine-mac-daemon", "state.db");
+  const config = loadDaemonConfig(process.env.MAC_DAEMON_DB_PATH ? {} : { dbPath: defaultDbPath });
   const daemon = await startDaemon(config);
 
   const addr = daemon.server.address();

@@ -27,6 +27,8 @@ export interface DaemonConfig {
   ollamaBaseUrl: string;
   agentTimeoutMs: number;
   unlockTtlSeconds: number;
+  /** Optional SQLite path for persisting sessions, messages, tasks, and approvals. */
+  dbPath?: string;
 }
 
 function envInt(name: string, fallback: number): number {
@@ -69,6 +71,7 @@ export function loadDaemonConfig(overrides: Partial<DaemonConfig> = {}): DaemonC
     ollamaBaseUrl: process.env.MAC_DAEMON_OLLAMA ?? "http://127.0.0.1:11434",
     agentTimeoutMs: envInt("MAC_DAEMON_AGENT_TIMEOUT_MS", 120_000),
     unlockTtlSeconds: envInt("MAC_DAEMON_UNLOCK_TTL_SECONDS", 300),
+    dbPath: overrides.dbPath ?? process.env.MAC_DAEMON_DB_PATH ?? "",
     ...overrides,
   };
 }

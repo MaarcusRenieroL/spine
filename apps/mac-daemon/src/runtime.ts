@@ -24,7 +24,7 @@ export interface Runtime {
 
 export function createRuntime(overrides: Partial<DaemonConfig> = {}): Runtime {
   const config = loadDaemonConfig(overrides);
-  const store = new DaemonStore();
+  const store = new DaemonStore({ dbPath: config.dbPath });
   const hub = new WsHub();
   const agents = createAgentRegistry({ config });
   const executor = new CommandExecutor({ config, store, hub, agents });
@@ -34,8 +34,8 @@ export function createRuntime(overrides: Partial<DaemonConfig> = {}): Runtime {
     store,
     hub,
     agentStatuses: async (): Promise<AgentStatus[]> => getAllAgentStatuses(agents),
-    executeCommand: async ({ prompt, projectId, preferredAgent }) =>
-      (await executor.execute({ prompt, projectId, preferredAgent })).response,
+    executeCommand: async ({ prompt, projectId, preferredAgent, sessionId }) =>
+      (await executor.execute({ prompt, projectId, preferredAgent, sessionId })).response,
     handoffTask: (taskId: string, agentId: AgentId): Task | null =>
       executor.handoff(taskId, agentId),
     resolveApproval: async (approvalId: string, approve: boolean): Promise<Task | null> =>

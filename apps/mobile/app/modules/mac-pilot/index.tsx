@@ -74,7 +74,7 @@ export default function RemoteMacHubScreen() {
       try {
         const [projRes, agyRes] = await Promise.all([
           macPilotApi.getProjects(),
-          macPilotApi.listAgyConversations(),
+          macPilotApi.listAgyConversations().catch(() => ({ conversations: [] })),
         ]);
         setProjects(projRes.projects);
         setChats(agyRes.conversations);

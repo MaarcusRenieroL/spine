@@ -45,6 +45,7 @@ export async function startDaemon(overrides = {}): Promise<StartedDaemon> {
         }
         wss.close();
         runtime.hub.closeAll();
+        runtime.store.close();
         server.close(() => resolve());
       }),
   };

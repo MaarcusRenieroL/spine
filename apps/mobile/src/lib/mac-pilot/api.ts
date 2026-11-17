@@ -7,6 +7,7 @@ import type {
   FileEntry,
   MonitorHealth,
   ProjectInfo,
+  SessionSummary,
   Task,
   TranscribeResponse,
 } from "./types";
@@ -139,6 +140,15 @@ export const macPilotApi = {
     requestJson<{ projectId: string; messages: ChatMessage[]; tasks: Task[] }>(
       `/api/v1/sessions/${encodeURIComponent(projectId)}/history`,
     ),
+  listSessions: () => requestJson<{ sessions: SessionSummary[] }>("/api/v1/sessions"),
+  getSessionMessages: (sessionId: string) =>
+    requestJson<{ id: string; messages: ChatMessage[] }>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages`,
+    ),
+  deleteSession: (sessionId: string) =>
+    requestJson<{ ok: boolean }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    }),
   listAgyConversations: () =>
     requestJson<{ conversations: AgyConversationSummary[] }>("/api/v1/agy/conversations"),
   getAgyConversation: (id: string) =>
@@ -150,12 +160,12 @@ export const macPilotApi = {
   decideApproval: (approvalId: string, approved: boolean) =>
     requestJson<{ approval: Approval }>(`/api/v1/approvals/${approvalId}/decision`, {
       method: "POST",
-      body: JSON.stringify({ approved }),
+      body: JSON.stringify({ approve: approved, approved }),
     }),
   handoffTask: (taskId: string, targetAgent: AgentId) =>
     requestJson<{ task: Task }>(`/api/v1/tasks/${taskId}/handoff`, {
       method: "POST",
-      body: JSON.stringify({ targetAgent }),
+      body: JSON.stringify({ agentId: targetAgent, targetAgent }),
     }),
   registerPushToken: (token: string, platform: "android" | "ios" = "android") =>
     requestJson<{ ok: boolean }>("/api/v1/notifications/register", {

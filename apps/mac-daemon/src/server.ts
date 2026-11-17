@@ -62,6 +62,7 @@ export interface DaemonDeps {
     prompt: string;
     projectId: string | null;
     preferredAgent: AgentId | null;
+    sessionId?: string | null;
   }) => Promise<CommandResponse>;
   handoffTask: (taskId: string, agentId: AgentId) => import("@spine/types").Task | null;
   resolveApproval: (
@@ -87,6 +88,39 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
   });
 
   app.get("/api/v1/tasks", (c) => c.json({ tasks: store.listTasks() }));
+
+  app.get("/api/v1/sessions", (c) => c.json({ sessions: store.listSessions() }));
+
+  app.get("/api/v1/sessions/:sessionId/messages", (c) => {
+    const id = c.req.param("sessionId");
+    const messages = store.getSessionMessages(id);
+    if (!messages) return c.json({ error: "session not found" }, 404);
+    return c.json({ id, messages });
+  });
+
+  app.delete("/api/v1/sessions/:sessionId", (c) => {
+    const deleted = store.deleteSession(c.req.param("sessionId"));
+    if (!deleted) return c.json({ error: "session not found" }, 404);
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/v1/agy/conversations", (c) =>
+    c.json({
+      conversations: store.listSessions().map((s) => ({
+        id: s.id,
+        title: s.title,
+        updatedAt: s.updatedAt,
+        messageCount: s.messageCount,
+      })),
+    }),
+  );
+
+  app.get("/api/v1/agy/conversations/:id", (c) => {
+    const id = c.req.param("id");
+    const messages = store.getSessionMessages(id);
+    if (!messages) return c.json({ error: "conversation not found" }, 404);
+    return c.json({ id, messages });
+  });
 
   app.get("/api/v1/sessions/:projectId/history", (c) => {
     const raw = c.req.param("projectId");
@@ -131,12 +165,19 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
       typeof (record as { preferredAgent?: unknown }).preferredAgent === "string"
         ? ((record as { preferredAgent: string }).preferredAgent as AgentId)
         : null;
+    const sessionId =
+      typeof (record as { sessionId?: unknown }).sessionId === "string"
+        ? (record as { sessionId: string }).sessionId
+        : typeof (record as { agyConversationId?: unknown }).agyConversationId === "string"
+          ? (record as { agyConversationId: string }).agyConversationId
+          : null;
 
     const decision = routeCommand(prompt, preferredAgent);
     const result = await deps.executeCommand({
       prompt,
       projectId,
       preferredAgent: decision.preferredAgent,
+      sessionId,
     });
     return c.json(result);
   });
@@ -155,7 +196,9 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
     } catch {
       return c.json({ error: "invalid JSON body" }, 400);
     }
-    const raw = (body as { agentId?: unknown }).agentId;
+    const raw =
+      (body as { agentId?: unknown; targetAgent?: unknown }).agentId ??
+      (body as { targetAgent?: unknown }).targetAgent;
     if (typeof raw !== "string") return c.json({ error: "agentId is required" }, 400);
     const task = deps.handoffTask(c.req.param("taskId"), raw as AgentId);
     if (!task) return c.json({ error: "task not found" }, 404);
@@ -179,7 +222,10 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
     } catch {
       return c.json({ error: "invalid JSON body" }, 400);
     }
-    const approve = Boolean((body as { approve?: unknown }).approve);
+    const rawApprove =
+      (body as { approve?: unknown; approved?: unknown }).approve ??
+      (body as { approved?: unknown }).approved;
+    const approve = Boolean(rawApprove);
     const task = await deps.resolveApproval(c.req.param("approvalId"), approve);
     if (!task) return c.json({ error: "approval not found" }, 404);
     return c.json({
