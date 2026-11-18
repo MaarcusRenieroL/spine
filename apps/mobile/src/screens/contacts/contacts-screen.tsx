@@ -5,6 +5,7 @@ import type { ContactInteractionChannel, ContactPayload } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Alert,
   Modal,
   Pressable,
   Text as RNText,
@@ -15,6 +16,17 @@ import {
 } from "react-native";
 import { z } from "zod";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import {
+  BulkActionBar,
+  type Selection,
+  SelectionCheckbox,
+  bulkDeleteMessage,
+  clearSelection,
+  emptySelection,
+  orderedSelection,
+  pruneSelection,
+  toggleSelection,
+} from "../../components/bulk-actions";
 import { DataToolbar, type SortOption } from "../../components/data-toolbar";
 import { ModalSafeArea, Screen, SectionLabel } from "../../components/primitives";
 import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../../components/ui";
@@ -82,6 +94,8 @@ export function ContactsScreen() {
   const [logTargetId, setLogTargetId] = useState<string | null>(null);
   const [logChannel, setLogChannel] = useState<ContactInteractionChannel>("CALL");
   const [logSummary, setLogSummary] = useState("");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selection, setSelection] = useState<Selection>(emptySelection());
 
   useEffect(() => {
     void loadCareerCrm();
@@ -113,6 +127,35 @@ export function ContactsScreen() {
     return sortContactItems(bySearch, sortField, sortDir);
   }, [contacts, searchQuery, sortField, sortDir]);
 
+  const visibleContactIds = useMemo(() => filtered.map((c) => c.id), [filtered]);
+
+  useEffect(() => {
+    if (selectionMode) {
+      setSelection((prev) => pruneSelection(prev, visibleContactIds));
+    }
+  }, [selectionMode, visibleContactIds]);
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelection(clearSelection());
+  };
+
+  function confirmBulkDelete(ids: string[]) {
+    if (ids.length === 0) return;
+    const message = bulkDeleteMessage(ids.length, "contact");
+    Alert.alert(message.title, message.body, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          for (const id of ids) void deleteContact(id);
+          exitSelectionMode();
+        },
+      },
+    ]);
+  }
+
   return (
     <Screen
       contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
@@ -134,6 +177,15 @@ export function ContactsScreen() {
             { label: "Logs", value: `${interactions.length}` },
           ]}
         />
+
+        <View style={styles.selectRow}>
+          <Button
+            label={selectionMode ? "Cancel" : "Select"}
+            size="sm"
+            variant="outline"
+            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+          />
+        </View>
 
         <ErrorBanner message={error} onRetry={() => void loadCareerCrm()} onDismiss={clearError} />
 
@@ -170,32 +222,54 @@ export function ContactsScreen() {
             const due = isKeepInTouchDue(c.payload, todayIso);
             const count = interactions.filter((i) => i.payload.contact_id === c.id).length;
             return (
-              <Card key={c.id} style={styles.card}>
-                <View style={styles.rowBetween}>
-                  <View style={styles.flex}>
-                    <RNText style={styles.name}>{c.payload.name}</RNText>
-                    {c.payload.company || c.payload.role ? (
-                      <RNText style={styles.meta}>
-                        {[c.payload.role, c.payload.company].filter(Boolean).join(" · ")}
-                      </RNText>
+              <Pressable
+                key={c.id}
+                onPress={
+                  selectionMode
+                    ? () => setSelection((prev) => toggleSelection(prev, c.id))
+                    : undefined
+                }
+                onLongPress={() => {
+                  if (!selectionMode) setSelectionMode(true);
+                  setSelection((prev) => toggleSelection(prev, c.id));
+                }}
+              >
+                <Card style={styles.card}>
+                  <View style={styles.rowBetween}>
+                    {selectionMode ? (
+                      <SelectionCheckbox
+                        selected={selection.has(c.id)}
+                        onToggle={() => setSelection((prev) => toggleSelection(prev, c.id))}
+                        label={c.payload.name}
+                      />
                     ) : null}
+                    <View style={styles.flex}>
+                      <RNText style={styles.name}>{c.payload.name}</RNText>
+                      {c.payload.company || c.payload.role ? (
+                        <RNText style={styles.meta}>
+                          {[c.payload.role, c.payload.company].filter(Boolean).join(" · ")}
+                        </RNText>
+                      ) : null}
+                    </View>
+                    {due ? <Badge label="Reach Out" inverted /> : <Badge label={`${count} logs`} />}
                   </View>
-                  {due ? <Badge label="Reach Out" inverted /> : <Badge label={`${count} logs`} />}
-                </View>
-                <RNText style={styles.meta}>
-                  Last contact: {c.payload.last_contacted_date ?? "Never"}
-                </RNText>
-                <View style={styles.actions}>
-                  <Button
-                    label="+ Log Interaction"
-                    size="sm"
-                    onPress={() => setLogTargetId(c.id)}
-                  />
-                  <Pressable onPress={() => void deleteContact(c.id)} hitSlop={8}>
-                    <Ionicons name="trash-outline" size={18} color={palette.danger} />
-                  </Pressable>
-                </View>
-              </Card>
+                  <RNText style={styles.meta}>
+                    Last contact: {c.payload.last_contacted_date ?? "Never"}
+                  </RNText>
+                  {!selectionMode ? (
+                    <View style={styles.actions}>
+                      <Button
+                        label="+ Log Interaction"
+                        size="sm"
+                        onPress={() => setLogTargetId(c.id)}
+                      />
+                      <Pressable onPress={() => void deleteContact(c.id)} hitSlop={8}>
+                        <Ionicons name="trash-outline" size={18} color={palette.danger} />
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </Card>
+              </Pressable>
             );
           })
         )}
@@ -342,6 +416,22 @@ export function ContactsScreen() {
           </View>
         </ModalSafeArea>
       </Modal>
+
+      {selectionMode ? (
+        <BulkActionBar
+          count={selection.size}
+          noun="contact"
+          onExit={exitSelectionMode}
+          actions={[
+            {
+              key: "delete",
+              label: "Delete",
+              destructive: true,
+              onPress: () => confirmBulkDelete(orderedSelection(selection, visibleContactIds)),
+            },
+          ]}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -350,6 +440,7 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
     container: { gap: 14 },
+    selectRow: { flexDirection: "row", justifyContent: "flex-end" },
     heroAddBtn: {
       width: 34,
       height: 34,

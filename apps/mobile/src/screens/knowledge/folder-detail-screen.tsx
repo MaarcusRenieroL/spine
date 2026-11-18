@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { FolderFormModal } from "../../components/knowledge/folder-form-modal";
 import { NoteCard } from "../../components/knowledge/note-card";
 import { ListGroup, ListRow, NavHeader, Screen, SectionLabel } from "../../components/primitives";
-import { Button, Card, Text } from "../../components/ui";
+import { Button, Card, LoadingState, Text } from "../../components/ui";
 import {
   getDescendantFolderIds,
   getFolderPath,
@@ -23,6 +23,8 @@ export function FolderDetailScreen({ folderId }: { folderId: string }) {
   const folders = useKnowledgeStore((s) => s.folders);
   const notes = useKnowledgeStore((s) => s.notes);
   const stages = useKnowledgeStore((s) => s.stages);
+  const loading = useKnowledgeStore((s) => s.loading);
+  const loadKnowledge = useKnowledgeStore((s) => s.loadKnowledge);
   const createNote = useKnowledgeStore((s) => s.createNote);
   const togglePinHub = useKnowledgeStore((s) => s.togglePinHub);
   const createFolder = useKnowledgeStore((s) => s.createFolder);
@@ -36,6 +38,12 @@ export function FolderDetailScreen({ folderId }: { folderId: string }) {
     () => (isUnfiled ? null : (folders.find((f) => f.id === folderId) ?? null)),
     [isUnfiled, folders, folderId],
   );
+
+  useEffect(() => {
+    if (!isUnfiled && !folder && !loading) {
+      void loadKnowledge();
+    }
+  }, [isUnfiled, folder, loading, loadKnowledge]);
 
   const stageMap = useMemo(() => new Map(stages.map((s) => [s.id, s.label])), [stages]);
 
@@ -55,9 +63,13 @@ export function FolderDetailScreen({ folderId }: { folderId: string }) {
   if (!isUnfiled && !folder) {
     return (
       <Screen header={<NavHeader title="Folder" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Folder not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading folder..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Folder not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }

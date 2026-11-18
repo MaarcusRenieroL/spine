@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { ModalSafeArea, NavHeader, Screen, SectionLabel } from "../../components/primitives";
-import { Badge, Button, Card, Text } from "../../components/ui";
+import { Badge, Button, Card, LoadingState, Text } from "../../components/ui";
 import { useHealthStore } from "../../state/health-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -30,10 +30,18 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
   const router = useRouter();
 
   const workouts = useKnowledgeSafeWorkouts();
+  const loading = useHealthStore((s) => s.loading);
+  const loadHealth = useHealthStore((s) => s.loadHealth);
   const workout = useMemo(
     () => workouts.find((w) => w.id === workoutId) ?? null,
     [workouts, workoutId],
   );
+
+  useEffect(() => {
+    if (!workout && !loading) {
+      void loadHealth();
+    }
+  }, [workout, loading, loadHealth]);
   const workoutSets = useHealthStore((s) => s.workoutSets);
   const customExercises = useHealthStore((s) => s.customExercises);
   const logWorkoutSet = useHealthStore((s) => s.logWorkoutSet);
@@ -88,9 +96,13 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
   if (!workout) {
     return (
       <Screen header={<NavHeader title="Workout" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Workout not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading workout..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Workout not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }

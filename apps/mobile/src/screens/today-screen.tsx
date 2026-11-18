@@ -8,6 +8,7 @@ import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, HeroBanner, Input, Text } from "../components/ui";
+import { buildDayTimeline } from "../lib/day-timeline";
 import { CAPTURE_ROUTE_LABELS, parseCapture } from "../lib/nlp-capture";
 import { useAuthStore } from "../state/auth-store";
 import { useCalendarStore } from "../state/calendar-store";
@@ -131,10 +132,39 @@ export function TodayView({
   const todayStr = toDateString();
   const greeting = getGreeting(now.getHours());
 
-  const todayEventCount = useMemo(
-    () => expandOccurrencesForRange(allEvents, todayStr, todayStr).length,
+  const todayOccurrences = useMemo(
+    () => expandOccurrencesForRange(allEvents, todayStr, todayStr),
     [allEvents, todayStr],
   );
+  const todayEventCount = todayOccurrences.length;
+  const timelineItems = useMemo(() => {
+    const scheduledHabits = routineView.groups
+      .flatMap((g) => g.items)
+      .filter((item) => item.isScheduledToday)
+      .map((item) => ({
+        id: item.record.id,
+        title: item.payload.title,
+        cutoffTimeHHMM: item.payload.cutoff_time_hhmm,
+        completed: item.stats.todayCheckin?.payload.status === "COMPLETED",
+      }));
+
+    return buildDayTimeline({
+      now: new Date(),
+      occurrences: todayOccurrences.map((o) => ({
+        id: o.occurrenceId,
+        title: o.payload.title,
+        isAllDay: !o.payload.start_time_hhmm,
+        startTimeHHMM: o.payload.start_time_hhmm,
+      })),
+      tasks: taskViews.today.map((t) => ({
+        id: t.record.id,
+        title: t.payload.title,
+        dueTimeHHMM: t.payload.due_time_hhmm,
+        completed: t.payload.status === "DONE",
+      })),
+      habits: scheduledHabits,
+    }).slice(0, 8);
+  }, [todayOccurrences, taskViews.today, routineView.groups]);
   const activeGoalCount = useMemo(
     () => goals.filter((g) => g.payload.status === "ACTIVE").length,
     [goals],
@@ -330,6 +360,45 @@ export function TodayView({
           )}
         </View>
       </Card>
+
+      {timelineItems.length > 0 ? (
+        <>
+          <SectionLabel label="Day Plan" />
+          <ListGroup>
+            {timelineItems.map((item, idx) => {
+              const kindLabel =
+                item.kind === "event" ? "Event" : item.kind === "habit" ? "Habit" : "Task";
+              return (
+                <ListRow
+                  key={item.id}
+                  label={item.title}
+                  subtitle={`${kindLabel}${item.isPast ? " · Earlier" : ""}${item.completed ? " · Done" : ""}`}
+                  left={
+                    <RNText
+                      style={[
+                        styles.timelineTime,
+                        item.isNext && styles.timelineTimeNext,
+                        item.completed && styles.timelineTimeDone,
+                      ]}
+                    >
+                      {item.timeLabel}
+                    </RNText>
+                  }
+                  right={
+                    item.isNext ? (
+                      <Badge label="Next" inverted />
+                    ) : (
+                      <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                    )
+                  }
+                  isLast={idx === timelineItems.length - 1}
+                  onPress={() => router.push(item.route as never)}
+                />
+              );
+            })}
+          </ListGroup>
+        </>
+      ) : null}
 
       {/* 1-Tap Today Tasks */}
       <SectionLabel label="Due Today & Overdue" />
@@ -541,4 +610,14 @@ const createStyles = (palette: ThemePalette) =>
     retryTextAlert: { color: palette.danger },
     previewChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     clockMono: { fontFamily: MONO_FONT, ...TABULAR_NUMS },
+    timelineTime: {
+      width: 54,
+      fontSize: 12,
+      fontWeight: "700",
+      fontFamily: MONO_FONT,
+      color: palette.fgMuted,
+      ...TABULAR_NUMS,
+    },
+    timelineTimeNext: { color: palette.fg },
+    timelineTimeDone: { textDecorationLine: "line-through", color: palette.fgSubtle },
   });

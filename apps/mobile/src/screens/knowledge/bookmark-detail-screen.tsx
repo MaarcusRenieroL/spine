@@ -2,11 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { uuidv7 } from "@spine/core";
 import type { BookmarkFlashcard, BookmarkHighlight, BookmarkStatus } from "@spine/types";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { NavHeader, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
-import { Badge, Button, Card, Text } from "../../components/ui";
+import { Badge, Button, Card, LoadingState, Text } from "../../components/ui";
 import { useKnowledgeStore } from "../../state/knowledge-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -23,6 +23,8 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
   const router = useRouter();
 
   const bookmarks = useKnowledgeStore((s) => s.bookmarks);
+  const loading = useKnowledgeStore((s) => s.loading);
+  const loadKnowledge = useKnowledgeStore((s) => s.loadKnowledge);
   const updateBookmark = useKnowledgeStore((s) => s.updateBookmark);
   const deleteBookmark = useKnowledgeStore((s) => s.deleteBookmark);
 
@@ -30,6 +32,12 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
     () => bookmarks.find((b) => b.id === bookmarkId) ?? null,
     [bookmarks, bookmarkId],
   );
+
+  useEffect(() => {
+    if (!bookmark && !loading) {
+      void loadKnowledge();
+    }
+  }, [bookmark, loading, loadKnowledge]);
 
   const [editingSnapshot, setEditingSnapshot] = useState(false);
   const [highlightQuote, setHighlightQuote] = useState("");
@@ -41,9 +49,13 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
   if (!bookmark) {
     return (
       <Screen header={<NavHeader title="Bookmark" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Bookmark not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading bookmark..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Bookmark not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }
