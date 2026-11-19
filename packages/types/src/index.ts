@@ -32,6 +32,7 @@ export interface ApiResponse<T> {
   status?: number;
 }
 
+export * from "./ai.js";
 export * from "./alert-verification.js";
 export * from "./auth.js";
 export * from "./entity-specs.js";

@@ -117,7 +117,7 @@
 - **`SPINE-2.2.3`:** Standalone Hardened Browser Shell with built-in NSFW/keyword input blocking and native Vault autofill.
 
 ## `SPINE-3.0.x` — Opt-In AI Copilot & Intelligence Layer (BYOK / Local Ollama)
-- **`SPINE-3.0.0`:** Provider-agnostic AI Gateway (BYOK: Gemini / OpenAI / Anthropic / OpenRouter + local Ollama/llama.cpp), per-module permission toggles, and hard Zero-Knowledge Firewall (Vault & encrypted notes strictly off-limits).
+- **`SPINE-3.0.0`:** Provider-agnostic AI Gateway (BYOK: Gemini / OpenAI / Anthropic / OpenRouter + local Ollama/llama.cpp), per-module permission toggles, and hard Zero-Knowledge Firewall (Vault & encrypted notes strictly off-limits). *(Partial: `SpineAiGateway`, Zod schemas, per-module allow-list, and fail-closed `assertZeroKnowledgeSafe` implemented in `@spine/core` & `@spine/types`; mobile/web Settings UI pending.)*
 - **`SPINE-3.0.1`:** Natural-Language Multi-Action Capture, Voice-to-Structured-Data, and Universal Inbox Auto-Triage.
 - **`SPINE-3.0.2`:** Second Brain RAG Chat (citations to Knowledge Base notes), semantic search, auto-summarize/TL;DR, auto-tagging/`[[wiki-link]]` suggestions, and flashcard generation.
 - **`SPINE-3.0.3`:** Smart Fallback Parsers — Natural-language/photo meal calorie & macro logging (Health) + unmatched bank email parser that auto-generates offline regex rules (Finance).

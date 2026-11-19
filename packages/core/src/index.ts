@@ -1,3 +1,4 @@
+export * from "./ai/index.js";
 export * from "./alerts/index.js";
 export * from "./automations/index.js";
 export * from "./backup/index.js";
