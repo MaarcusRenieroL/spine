@@ -98,10 +98,10 @@
 - [x] **`SPINE-1.3.3`:** iOS Screen Time / FamilyControls bridge (`SpineBlockerModule.swift` `FamilyControls` / `AuthorizationCenter` scaffolding; Xcode FamilyControls distribution entitlement requires Apple Developer approval).
 
 ## `SPINE-2.0.x` — Responsive Web App
-- **`SPINE-2.0.0`:** Web client shell with offline-first IndexedDB / SQLite-WASM local store, delta sync, and client-side WebCrypto/WASM Argon2id + AES-256-GCM Vault unlock.
-- **`SPINE-2.0.1`:** Web UI for Platform Core (Today Dashboard, Universal Inbox, Automation Builder), Vault, and INR Finance Tracker.
-- **`SPINE-2.0.2`:** Web UI for Tasks/Projects (full Kanban), Standalone Calendar (drag-and-drop time-blocking), Goals, Habits & Reset Arcs.
-- **`SPINE-2.0.3`:** Web UI for Knowledge Base & Daily Journal, Health & Fitness, Job CRM, Email Tracker, Personal CRM, and Reviews & Analytics.
+- **`SPINE-2.0.0`:** Web client shell with offline-first IndexedDB / SQLite-WASM local store, delta sync, and client-side WebCrypto/WASM Argon2id + AES-256-GCM Vault unlock. *(Partial: IndexedDB `SpineWebStore` + outbox delta sync + Editorial Monochrome shell implemented in `apps/web/`; WebCrypto/WASM Vault unlock pending.)*
+- **`SPINE-2.0.1`:** Web UI for Platform Core (Today Dashboard, Universal Inbox, Automation Builder), Vault, and INR Finance Tracker. *(Partial: Today, Quick Capture, Integer-Paise INR Finance, and Settings implemented; Automation Builder & Vault UI pending.)*
+- **`SPINE-2.0.2`:** Web UI for Tasks/Projects (full Kanban), Standalone Calendar (drag-and-drop time-blocking), Goals, Habits & Reset Arcs. *(Partial: Tasks, Habits, and Focus timer implemented; Kanban, Calendar, and Goals pending.)*
+- **`SPINE-2.0.3`:** Web UI for Knowledge Base & Daily Journal, Health & Fitness, Job CRM, Email Tracker, Personal CRM, and Reviews & Analytics. *(Partial: Split-pane Knowledge Notes editor implemented; remaining modules pending.)*
 
 ## `SPINE-2.1.x` — Desktop App (Tauri) & Desktop Power Tools
 - **`SPINE-2.1.0`:** Tauri desktop wrapper (macOS / Windows / Linux) with native SQLite, system tray icon, and OS keychain biometric unlock.
