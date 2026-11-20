@@ -29,7 +29,7 @@ Spine is an open-source, self-hosted, offline-first, **extensible Personal Opera
 
 ### Module 2: Unified Dashboard ("Today") & Universal Inbox
 
-- **"Today" Command Center:** Single daily home screen aggregating today's time-blocked calendar, due tasks, active Reset Arc & habit quests, upcoming bills/EMIs/credit card due dates, due email follow-ups, and active blocking alerts.
+- **"Today" Command Center:** Single daily home screen aggregating today's time-blocked calendar, due tasks, active habits, upcoming bills/EMIs/credit card due dates, due email follow-ups, and active blocking alerts.
 - **Universal Inbox:** 2-second quick capture (text, link, photo, voice memo, OS share-sheet) with 1-tap triage to convert into a Task, Knowledge Base note/bookmark, Finance transaction, Journal entry, or Job lead.
 
 ### Module 3: Cross-Module Links & Internal Automation Engine
@@ -39,7 +39,7 @@ Spine is an open-source, self-hosted, offline-first, **extensible Personal Opera
   - _Finance:_ Bank/email alert parsed → create Ledger entry → if category budget > 80%/100%, fire a **Blocking Alert**.
   - _Career:_ Job stage moves to `Interview` → auto-create Calendar event + Knowledge Base prep note + Task checklist + Follow-up reminder.
   - _Comms:_ Email has no reply in N days → fire a **Blocking Alert** and/or create a follow-up Task.
-  - _Discipline:_ Daily Reset Arc quest missed by cutoff time (e.g., 9:30 PM) → trigger **Blocking Alert** until completed.
+  - _Discipline:_ Daily habit missed by cutoff time (e.g., 9:30 PM) → trigger **Blocking Alert** until completed.
   - _(External webhooks/connectors deferred for future releases.)_
 
 ### Module 4: Blocking Alerts & Enforced Action Gate
@@ -48,7 +48,7 @@ Spine is an open-source, self-hosted, offline-first, **extensible Personal Opera
 - **OS-Level Mobile Enforcement (deferred to `SPINE-1.3.x`; today the gate is in-app only):**
   - _Android:_ Full-screen overlay + Accessibility & UsageStats app-blocker that locks other apps until the Spine alert is cleared.
   - _iOS:_ Screen Time / FamilyControls shield blocking distracting apps + persistent critical/time-sensitive prompts until cleared in Spine.
-- **Severity & Safety Controls:** Configurable severity tiers (_Soft Nudge_ vs. _Hard Block_), strict snooze limits (e.g., max 1 snooze or zero snooze), and a high-friction emergency override (e.g., typing a confirmation phrase + 60s cooldown).
+- **Severity & Safety Controls:** Configurable severity tiers (_Soft Nudge_ vs. _Hard Block_), strict snooze limits (e.g., max 1 snooze or zero snooze), a high-friction emergency override (e.g., typing a confirmation phrase + 60s cooldown), and an untouchable **Safety Whitelist** (Dialer, UPI/Banking, Maps, Camera, Emergency SOS).
 
 ---
 
@@ -91,8 +91,8 @@ _Lean, practical double-entry INR personal finance engine._
   - Core CRUD for Transactions (transfers, multi-splits), Accounts (including Cash in Hand), Category Budgets, Subscriptions/Recurring Bills, **EMIs & Loans**, and **Credit Cards**.
   - **IOUs / Split Expenses:** Track money lent to or owed by friends/contacts (linked to Personal CRM) with partial settlements and follow-up nudges.
 - **Automated Ingestion & Categorization:**
-  - **Primary Finance Email Parser:** Polls Gmail/IMAP App-Password or receives custom-domain inbound webhooks to auto-populate transactions.
-  - **Optional On-Device Ingestion:** Android SMS & Notification listener (Canara Bank, HDFC Bank, Google Pay / UPI) with SHA-256 cross-channel deduplication, iOS Shortcuts hook, and PDF/CSV statement importer.
+  - **Primary Finance Email Parser:** Polls Gmail via Google OAuth2 (or optional IMAP App-Password / custom-domain inbound webhooks) to auto-populate transactions with SHA-256 deduplication.
+  - **CSV & Manual Ingestion:** CSV statement importer, `/api/v1/finance/ingest` hook, and fast manual quick-add *(no SMS/notification listening)*.
   - **Rule-Based Auto-Categorization:** Normalizes messy merchant strings into clean merchants/categories automatically + fast triage inbox for unknown entries.
 - **Budgets, Credit Cards, EMIs & Analytics:**
   - Monthly category budget envelopes + live **Daily Safe-to-Spend** rate.
@@ -111,7 +111,7 @@ _Lean, practical double-entry INR personal finance engine._
 
 ### Module 8: Calendar & Time-Blocking
 
-- **Standalone Primary Calendar:** Built to replace external calendar apps (no Google Calendar dependency).
+- **Offline-First Primary Calendar + Two-Way Google Calendar Sync:** Offline SQLite calendar with two-way Google Calendar API sync (each self-hoster connects their own Google OAuth credentials) so updates in Spine sync to Google Calendar and vice-versa.
 - **Views & Events:** Day, 3-Day, Week, Month, and Agenda views; recurring events, meeting links, location, notes, and **Blocking Alert** reminders.
 - **Native Time-Blocking:** Drag/schedule Tasks onto calendar slots; visual distinction between Fixed Events and Time-Blocked Tasks; toggleable overlays (Task deadlines, EMI/CC due dates, Habits, Job interviews); reusable Day/Routine templates.
 - **Event Sharing:** Export/share any Spine event as a standard `.ics` invite or clean text summary; import incoming `.ics` invites.
@@ -122,13 +122,10 @@ _Lean, practical double-entry INR personal finance engine._
 - **Auto-Updated Progress:** Pulls live metrics automatically from Finance, Tasks/Projects, Job CRM, and Health & Fitness.
 - **Accountability:** On-Track / Behind / At-Risk pace indicator, weekly check-in prompt (feeds Reviews), and "Why" & Anti-Goals fields.
 
-### Module 10: Habits & Reset Arcs
+### Module 10: Habits
 
-_UI inspired by Life Reset._
-
-- **Habit Engine:** Daily, X-times-per-week, specific-weekdays, and Quit/Avoid (negative habits with relapse/trigger log); binary or measurable targets; streaks with configurable grace days; GitHub-style annual heatmaps; Morning/Afternoon/Evening routines.
-- **Reset Arcs:** 30-day, 66-day, and 90-day discipline sprints with daily non-negotiable quests, completion progress rings, daily discipline score (`0–100%`), and hard-mode vs. limited skip tokens.
-- **Enforcement & Auto-Completion:** Cutoff **Blocking Alerts** for missed daily quests; auto-checks habits from Health workouts, Focus/Screen Time limits, and Daily Journal entries.
+- **Habit Engine:** Daily, X-times-per-week, specific-weekdays, and Quit/Avoid (negative habits with relapse/trigger log); binary or measurable targets; streaks with configurable grace days; 52-week GitHub-style annual heatmaps; Morning/Afternoon/Evening routines; 7-day backfill strip; check-in history & Insights tab.
+- **Enforcement & Auto-Completion:** Cutoff **Blocking Alerts** for missed habits; auto-checks habits from Health workouts, Focus/Screen Time limits, and Daily Journal entries.
 
 ### Module 11: Focus, Time Tracker & Digital Wellbeing
 
@@ -137,7 +134,7 @@ _UI inspired by Regain + strict hard-mode blocking._
 - **Allowlist (Default-Deny) App Blocker & Weekly Grace Allowance:**
   - Blocks **all apps by default** except an explicit **Always-Allowed Whitelist** (e.g., Spine, Dialer, UPI/Banking, Maps, Camera).
   - Configurable **Weekly / Daily Grace Time Bank** for non-whitelisted apps; hard-locks non-whitelisted apps when exhausted.
-  - Optional **Earn-to-Unlock** requiring daily Reset Arc/habit completion before spending grace time.
+  - Optional **Earn-to-Unlock** requiring daily habit completion before spending grace time.
 - **Screen Time & Reels/Shorts Limiter:** Per-app daily caps, scheduled lockouts, and Reels/Shorts counter + feed blocker (Android Accessibility view detection; iOS Screen Time limits).
 - **NSFW Content & Input Blocker (Strict Discipline Mode):**
   - On-device local VPN/DNS adult domain filter blocking NSFW sites system-wide.
@@ -210,9 +207,9 @@ See [04-ROADMAP-SLICES.md](./04-ROADMAP-SLICES.md) for the full patch-level (`MA
 
 - **`SPINE-0.1.x` — Core Foundation, Auth, Sync & OS Backbone (`0.1.0`–`0.1.6`):** Repo skeleton, low-RAM Docker Compose, local SQLite (`WAL` + `FTS5`) + `local_sync_outbox`, delta sync, dual-layer auth + biometrics + recovery key/backup codes, Universal Inbox, Today Dashboard, `entity_links`, Internal Automation Engine, and Blocking Alerts core.
 - **`SPINE-0.2.x` — Vault (`0.2.0`–`0.2.6`):** Full 1Password/Dashlane-grade Vault (rich templates, TOTP authenticator, passkeys, developer secrets, Personal Documents & Expiry Tracking, Watchtower weekly/monthly audits, Password History, Guided Rotation, Travel Mode, Emergency Kit PDF, 1-click import).
-- **`SPINE-0.3.x` — INR Double-Entry Finance Tracker (`0.3.0`–`0.3.6`):** Integer paise ledger, Cash in Hand, primary Email ingestion, optional SMS/Shortcuts/PDF ingestion, auto-categorization, category budgets + Daily Safe-to-Spend, Credit Card & EMI/Loan trackers, subscriptions, and IOUs.
-- **`SPINE-0.4.x` — Tasks, Projects, Calendar & Goals (`0.4.0`–`0.4.4`):** Tasks CRUD + NLP quick-add, Projects (List/Kanban, dependencies), Standalone Primary Calendar & Time-Blocking (`.ics` share/import), and Goals & Milestones (auto-updated cross-module metrics).
-- **`SPINE-0.5.x` — Habits, Reset Arcs, Focus & Digital Wellbeing (`0.5.0`–`0.5.4`):** Habit Engine + heatmaps, 30/66/90-day Reset Arcs (Life Reset–inspired UI), Deep-Work Focus Timer, Allowlist (Default-Deny) App Blocker + Weekly Grace Allowance, and Reels/Shorts + NSFW DNS/Keyword Blocker (Regain-inspired UI).
+- **`SPINE-0.3.x` — INR Double-Entry Finance Tracker (`0.3.0`–`0.3.6`):** Integer paise ledger, Cash in Hand, Gmail/email & CSV ingestion, auto-categorization, category budgets + Daily Safe-to-Spend, Credit Card & EMI/Loan trackers, subscriptions, and IOUs.
+- **`SPINE-0.4.x` — Habits, Focus & Digital Wellbeing (`0.4.0`–`0.4.4`):** Habit Engine + 52-week heatmaps + Insights/Backfill, Deep-Work Focus Timer, Allowlist (Default-Deny) App Blocker + Weekly Grace Allowance, and Reels/Shorts + NSFW DNS/Keyword Blocker (Regain-inspired UI).
+- **`SPINE-0.5.x` — Tasks, Projects, Calendar & Goals (`0.5.0`–`0.5.4`):** Tasks CRUD + NLP quick-add, Projects (List/Kanban, dependencies), Standalone Primary Calendar & Time-Blocking (`.ics` share/import), and Goals & Milestones (auto-updated cross-module metrics).
 - **`SPINE-0.6.x` — Knowledge Base & Daily Journal (`0.6.0`–`0.6.4`):** Nested folders, rich Markdown, `[[wiki-links]]`, FTS5 search, filtered views, Bookmarks & Reading Queue, and encrypted Daily Journal templates.
 - **`SPINE-0.7.x` — Health & Fitness (`0.7.0`–`0.7.3`):** Offline `free-exercise-db` Workout Logger + PR/rest timer, IFCT+USDA Nutrition + 1-tap My Meals, Smart Hydration reminders, Sleep Quality Score, Body Metrics, and Supplements/Meds.
 - **`SPINE-0.8.x` — Job CRM, Email Tracker, Personal CRM & Reviews (`0.8.0`–`0.8.3`):** Lean Job Application CRM, Email Tracker & Follow-Ups, lightweight Personal CRM / Contacts, and automated Weekly/Monthly/Yearly Reviews & Analytics.

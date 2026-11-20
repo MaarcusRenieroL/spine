@@ -84,7 +84,7 @@ export class LedgerRuleService {
       ...input,
     };
 
-    return this.db.upsertEntity("ledger_rule", merged);
+    return this.db.upsertEntity("ledger_rule", merged, { id: ruleId });
   }
 
   async deleteRule(ruleId: string): Promise<boolean> {
@@ -159,14 +159,20 @@ export class LedgerRuleService {
     const baseRule = { ...rule, id: "" } as LedgerRulePayload & { id: string };
 
     // Check merchant contains
-    if (rule.match_merchant_contains && entry.merchant) {
-      if (!entry.merchant.toLowerCase().includes(rule.match_merchant_contains.toLowerCase())) {
+    if (rule.match_merchant_contains) {
+      if (
+        !entry.merchant ||
+        !entry.merchant.toLowerCase().includes(rule.match_merchant_contains.toLowerCase())
+      ) {
         return { rule: baseRule, matched: false };
       }
     }
 
     // Check merchant regex
-    if (rule.match_merchant_regex && entry.merchant) {
+    if (rule.match_merchant_regex) {
+      if (!entry.merchant) {
+        return { rule: baseRule, matched: false };
+      }
       try {
         const regex = new RegExp(rule.match_merchant_regex, "i");
         if (!regex.test(entry.merchant)) {
@@ -179,8 +185,11 @@ export class LedgerRuleService {
     }
 
     // Check note contains
-    if (rule.match_note_contains && entry.note) {
-      if (!entry.note.toLowerCase().includes(rule.match_note_contains.toLowerCase())) {
+    if (rule.match_note_contains) {
+      if (
+        !entry.note ||
+        !entry.note.toLowerCase().includes(rule.match_note_contains.toLowerCase())
+      ) {
         return { rule: baseRule, matched: false };
       }
     }

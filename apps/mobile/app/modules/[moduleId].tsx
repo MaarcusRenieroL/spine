@@ -1,6 +1,8 @@
 import { useLocalSearchParams } from "expo-router";
 import { MODULE_CATALOG } from "../../src/lib/modules";
 import { FinanceScreen } from "../../src/screens/finance/finance-screen";
+import { FocusScreen } from "../../src/screens/focus/focus-screen";
+import { HabitsScreen } from "../../src/screens/habits/habits-screen";
 import { UpcomingModuleScreen } from "../../src/screens/upcoming-module-screen";
 
 export default function ModuleRoute() {
@@ -19,6 +21,10 @@ export default function ModuleRoute() {
   switch (moduleId) {
     case "finance":
       return <FinanceScreen />;
+    case "habits":
+      return <HabitsScreen />;
+    case "focus":
+      return <FocusScreen />;
     default:
       return <UpcomingModuleScreen />;
   }

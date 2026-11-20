@@ -96,7 +96,7 @@ export class BudgetService {
       ...input,
     };
 
-    return this.db.upsertEntity("budget", merged);
+    return this.db.upsertEntity("budget", merged, { id: budgetId });
   }
 
   async deleteBudget(budgetId: string): Promise<boolean> {
@@ -151,10 +151,13 @@ export class BudgetService {
     });
 
     let spent = 0;
+    const seenGroups = new Set<string>();
     for (const entry of entries) {
       const payload = getEntryPayload(entry);
-      // Only count EXPENSE type entries against budget
-      if (payload.entry_type === "EXPENSE") {
+      // Skip voided entries and count each double-entry group once
+      if (payload.status === "VOIDED") continue;
+      if (payload.entry_type === "EXPENSE" && !seenGroups.has(payload.entry_group_id)) {
+        seenGroups.add(payload.entry_group_id);
         spent += Math.abs(payload.amount_paise);
       }
     }

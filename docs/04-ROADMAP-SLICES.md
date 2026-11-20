@@ -27,27 +27,27 @@
 - [x] **`SPINE-0.2.6`:** Smart Password/Passphrase Generator, Scheduled Password Rotation (guided flow + history archive), Masked Email aliases, Travel Mode, Emergency Kit PDF, and 1-click Import (1Password/Dashlane/Bitwarden/Browsers). *Native OS autofill deferred to `SPINE-1.x` (requires native projects & device validation).*
 
 ## `SPINE-0.3.x` — INR Double-Entry Finance Tracker
-- **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
-- **`SPINE-0.3.1`:** Primary Finance Email Ingestion (shared Gmail/IMAP App-Password worker + custom-domain webhook) & SHA-256 deduplication.
-- **`SPINE-0.3.2`:** Optional On-Device Ingestion: Android SMS/Notification parser (Canara, HDFC, GPay/UPI), iOS Shortcuts hook, and PDF/CSV statement importer.
-- **`SPINE-0.3.3`:** Rule-Based Auto-Categorization, merchant normalization, and fast untriaged transaction inbox.
-- **`SPINE-0.3.4`:** Monthly Category Budgets, rollover toggle, and live **Daily Safe-to-Spend** engine.
-- **`SPINE-0.3.5`:** Credit Card Tracker (statement cycle, due date, billed/unbilled, utilization %, due-date Blocking Alerts) & EMIs/Loans Tracker (principal, EMI, remaining tenure, payment calendar).
-- **`SPINE-0.3.6`:** Subscriptions/Recurring Bills calendar, IOUs/Split Expenses (linked to Contacts), cashflow/burn-rate charts, and Finance → Goal/Blocking Alert automations.
+- [x] **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
+- [x] **`SPINE-0.3.1`:** Primary Finance Email Ingestion (inbound webhook `/api/v1/finance/inbound-email` + parser) & SHA-256 deduplication. Background Google OAuth2 Gmail polling worker (`gmail_connections` + `GmailFinanceWorker`) implemented; optional IMAP fallback deferred to `SPINE-1.x`.
+- [x] **`SPINE-0.3.2`:** On-Device & CSV Ingestion: Bank/UPI alert parser (HDFC, Canara, SBI, ICICI, GPay/UPI), `/api/v1/finance/ingest` hook, and CSV statement importer *(no SMS/notification listening; server PDF statement extraction deferred to `SPINE-1.x`)*.
+- [x] **`SPINE-0.3.3`:** Rule-Based Auto-Categorization, merchant normalization, and fast untriaged (`PENDING`) transaction inbox.
+- [x] **`SPINE-0.3.4`:** Monthly Category Budgets, rollover toggle, and live **Daily Safe-to-Spend** engine.
+- [x] **`SPINE-0.3.5`:** Credit Card Tracker (statement cycle, due date, billed/unbilled, utilization %, due-date Blocking Alerts) & EMIs/Loans Tracker (principal, EMI, remaining tenure, payment calendar).
+- [x] **`SPINE-0.3.6`:** Subscriptions/Recurring Bills, IOUs/Split Expenses (`finance_iou`), cashflow/category breakdown charts, and Finance → Blocking Alert / Automation triggers. *Contact linking & Goal progress sync activate when Contacts (`SPINE-0.8.x`) and Goals (`SPINE-0.5.4`) are built.*
 
-## `SPINE-0.4.x` — Tasks, Projects, Calendar & Goals
-- **`SPINE-0.4.0`:** Tasks CRUD (Markdown, P1–P4, subtasks, flexible recurrence, Blocking Task flag) & Todoist-style NLP quick-add.
-- **`SPINE-0.4.1`:** Projects (List & Kanban Board views, `% complete` rollup, dependencies), Smart Filters (Today/Upcoming/Inbox), reusable templates, and overdue rollover/triage.
-- **`SPINE-0.4.2`:** Standalone Primary Calendar (Day/3-Day/Week/Month/Agenda views, recurring events, Blocking Alert reminders, no Google Calendar dependency).
-- **`SPINE-0.4.3`:** Native Time-Blocking (drag Tasks onto Calendar), toggleable module overlays (deadlines, EMI/CC due dates, Habits, Interviews), Day/Routine templates, and `.ics` Event Sharing & Import.
-- **`SPINE-0.4.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
+## `SPINE-0.4.x` — Habits, Focus & Digital Wellbeing
+- [x] **`SPINE-0.4.0`:** Habit Engine (Daily, X/week, Weekdays, Quit/Avoid with relapse/trigger logs, binary & measurable targets, grace days, GitHub heatmaps, Morning/Afternoon/Evening routines).
+- [x] **`SPINE-0.4.1`:** Habit Insights, 52-Week Heatmaps, Backfill & Check-In History (7-day backfill date strip, 365-day heatmap with month/weekday axes, explicit Skip/Grace day with notes, check-in history removal, weekly Mon–Sun dots, and Insights tab).
+- [x] **`SPINE-0.4.2`:** Deep-Work Focus Timer & Time Tracking (Pomodoro/custom/stopwatch, habit auto-complete hook, strict focus lock).
+- [x] **`SPINE-0.4.3`:** Allowlist (Default-Deny) App Blocker + Weekly/Daily Grace Allowance + optional Earn-to-Unlock tied to Habits. *(OS-level enforcement is `SPINE-1.3.x`.)*
+- [x] **`SPINE-0.4.4`:** Screen Time & Reels/Shorts Counter/Blocker + System-Wide NSFW DNS & Keyword/Input Blocker + Anti-Tamper Lock (Regain-inspired UI). *(OS-level enforcement is `SPINE-1.3.x`.)*
 
-## `SPINE-0.5.x` — Habits, Reset Arcs, Focus & Digital Wellbeing
-- **`SPINE-0.5.0`:** Habit Engine (Daily, X/week, Weekdays, Quit/Avoid with relapse/trigger logs, binary & measurable targets, grace days, GitHub heatmaps, Morning/Afternoon/Evening routines).
-- **`SPINE-0.5.1`:** Reset Arcs (30/66/90-day sprints, Life Reset–inspired UI, daily quests, progress rings, daily discipline score 0–100%, hard-mode vs. skip tokens, cutoff Blocking Alerts, auto-check hooks).
-- **`SPINE-0.5.2`:** Deep-Work Focus Timer & Time Tracking (Pomodoro/custom/stopwatch, task/project time logging, strict focus lock).
-- **`SPINE-0.5.3`:** Allowlist (Default-Deny) App Blocker + Weekly/Daily Grace Allowance + optional Earn-to-Unlock tied to Reset Arcs/Habits.
-- **`SPINE-0.5.4`:** Screen Time & Reels/Shorts Counter/Blocker + System-Wide NSFW DNS & Keyword/Input Blocker + Anti-Tamper Lock (Regain-inspired UI).
+## `SPINE-0.5.x` — Tasks, Projects, Calendar & Goals
+- **`SPINE-0.5.0`:** Tasks CRUD (Markdown, P1–P4, subtasks, flexible recurrence, Blocking Task flag) & Todoist-style NLP quick-add.
+- **`SPINE-0.5.1`:** Projects (List & Kanban Board views, `% complete` rollup, dependencies), Smart Filters (Today/Upcoming/Inbox), reusable templates, and overdue rollover/triage.
+- **`SPINE-0.5.2`:** Offline-First Calendar & Two-Way Google Calendar Sync (Day/3-Day/Week/Month/Agenda views, recurring events, Blocking Alert reminders, incremental `syncToken` two-way sync via self-hosted Google OAuth2).
+- **`SPINE-0.5.3`:** Native Time-Blocking (drag Tasks onto Calendar), toggleable module overlays (deadlines, EMI/CC due dates, Habits, Interviews), Day/Routine templates, and `.ics` Event Sharing & Import.
+- **`SPINE-0.5.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
 
 ## `SPINE-0.6.x` — Knowledge Base & Daily Journal
 - **`SPINE-0.6.0`:** Nested Folders tree, `#tags`, pinned hubs/MOCs, customizable status pipeline, and Rich Markdown Editor (toggles, callouts, code, tables, LaTeX, Mermaid).
@@ -74,7 +74,7 @@
 - **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.
 
 ## `SPINE-1.0.x` — Self-Hostable v1 Mobile Release & Deployment Hardening
-- **`SPINE-1.0.0`:** Production mobile app (iOS + Android) + hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS) & self-hosting setup guide.
+- **`SPINE-1.0.0`:** Production mobile app (Android APK + iOS Simulator/build), hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS), one-command macOS (`brew`) / Linux (`apt`) bootstrap CLI with terminal QR server pairing (`{ serverUrl, setupToken }`), and 60-second Local-Only + `TourProvider` onboarding.
 - **`SPINE-1.0.1`:** Automated nightly server DB snapshots, scheduled `.spinebackup` exports, and one-command VPS restore verification.
 - **`SPINE-1.0.2`:** Post-launch sync edge-case polish, offline queue diagnostics screen, and low-RAM memory watchdog/telemetry.
 
@@ -85,7 +85,7 @@
 - **`SPINE-1.1.3`:** Android Quick Settings Tiles & iOS Action Button / Shortcuts / Siri Intents (1-tap Focus Mode, `+250 ml` water, Quick Capture, quick cash expense).
 
 ## `SPINE-1.2.x` — Home/Lock Screen Widgets & Live Timers
-- **`SPINE-1.2.0`:** Today Command & Reset Arc Progress Ring Widgets (with 1-tap quest/habit check-off).
+- **`SPINE-1.2.0`:** Today Command & Habits Progress Ring Widgets (with 1-tap habit check-off).
 - **`SPINE-1.2.1`:** Hydration & Macros Widget (`+250 ml` quick-log button) & Finance Daily Safe-to-Spend Widget.
 - **`SPINE-1.2.2`:** Focus & Weekly Grace Allowance Widget + Quick Capture Lock-Screen Widget.
 - **`SPINE-1.2.3`:** Live Timers — iOS Live Activities (Dynamic Island / Lock Screen) & Android Ongoing Notifications for active Focus sessions and Gym Rest timers.

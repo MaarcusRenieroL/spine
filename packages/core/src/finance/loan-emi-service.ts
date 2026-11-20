@@ -97,7 +97,7 @@ export class LoanEmiService {
       ...input,
     };
 
-    return this.db.upsertEntity("loan_emi", merged);
+    return this.db.upsertEntity("loan_emi", merged, { id: loanId });
   }
 
   async deleteLoanEmi(loanId: string): Promise<boolean> {
@@ -151,6 +151,7 @@ export class LoanEmiService {
 
     for (const entry of entries) {
       const payload = getEntryPayload(entry);
+      if (payload.status === "VOIDED") continue;
       if (payload.amount_paise > 0) {
         // This is a payment (debit to liability account)
         const paymentAmount = payload.amount_paise;
@@ -172,20 +173,20 @@ export class LoanEmiService {
       monthlyRate,
     );
 
-    // Calculate next due date
-    const lastDue = getLoanEmiPayload(loan).next_due_at_ms;
-    const nextDue = this.calculateNextDueDate(lastDue, remainingTenure > 0);
-
-    const updated = await this.db.upsertEntity("loan_emi", {
-      ...getLoanEmiPayload(loan),
-      remaining_principal_paise: remainingPrincipal,
-      remaining_tenure_months: remainingTenure,
-      total_paid_paise: totalPaid,
-      total_interest_paid_paise: totalInterestPaid,
-      last_payment_paise: lastPaymentAmount,
-      last_payment_at_ms: lastPaymentAt,
-      next_due_at_ms: nextDue,
-    });
+    const updated = await this.db.upsertEntity(
+      "loan_emi",
+      {
+        ...getLoanEmiPayload(loan),
+        remaining_principal_paise: remainingPrincipal,
+        remaining_tenure_months: remainingTenure,
+        total_paid_paise: totalPaid,
+        total_interest_paid_paise: totalInterestPaid,
+        last_payment_paise: lastPaymentAmount,
+        last_payment_at_ms: lastPaymentAt,
+        next_due_at_ms: getLoanEmiPayload(loan).next_due_at_ms,
+      },
+      { id: loanId },
+    );
 
     return updated;
   }
@@ -232,11 +233,15 @@ export class LoanEmiService {
     const loan = await this.getLoanEmi(loanId);
     if (!loan) return null;
 
-    const updated = await this.db.upsertEntity("loan_emi", {
-      ...getLoanEmiPayload(loan),
-      last_payment_paise: amountPaise,
-      last_payment_at_ms: occurredAtMs,
-    });
+    const updated = await this.db.upsertEntity(
+      "loan_emi",
+      {
+        ...getLoanEmiPayload(loan),
+        last_payment_paise: amountPaise,
+        last_payment_at_ms: occurredAtMs,
+      },
+      { id: loanId },
+    );
 
     // The ledger entry creation is handled by the caller via LedgerService
     return updated;

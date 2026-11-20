@@ -8,51 +8,75 @@ import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { type AccountScope, createAccountScopeId } from "./account-scope";
 
-class ExpoSqliteExecutor implements LocalSqliteExecutor {
-  private activeDb: SQLite.SQLiteDatabase | null = null;
+export class ExpoSqliteExecutor implements LocalSqliteExecutor {
+  private txQueue: Promise<void> = Promise.resolve();
+  private opQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly db: SQLite.SQLiteDatabase) {}
 
-  private target(): SQLite.SQLiteDatabase {
-    return this.activeDb ?? this.db;
+  private enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.opQueue.then(fn, fn);
+    this.opQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
   async exec(sql: string): Promise<void> {
-    await this.target().execAsync(sql);
+    await this.enqueueOp(() => this.db.execAsync(sql));
   }
 
   async run(sql: string, params: readonly SqliteParam[] = []): Promise<{ changes: number }> {
-    const res = await this.target().runAsync(sql, ...params);
-    return { changes: res.changes };
+    return this.enqueueOp(async () => {
+      const res = await this.db.runAsync(sql, ...params);
+      return { changes: res.changes };
+    });
   }
 
   async get<T = Record<string, unknown>>(
     sql: string,
     params: readonly SqliteParam[] = [],
   ): Promise<T | null> {
-    const row = await this.target().getFirstAsync<T>(sql, ...params);
-    return row ?? null;
+    return this.enqueueOp(async () => {
+      const row = await this.db.getFirstAsync<T>(sql, ...params);
+      return row ?? null;
+    });
   }
 
   async all<T = Record<string, unknown>>(
     sql: string,
     params: readonly SqliteParam[] = [],
   ): Promise<T[]> {
-    return this.target().getAllAsync<T>(sql, ...params);
+    return this.enqueueOp(() => this.db.getAllAsync<T>(sql, ...params));
+  }
+
+  private async runTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    await this.exec("BEGIN IMMEDIATE;");
+    try {
+      const result = await fn();
+      await this.exec("COMMIT;");
+      return result;
+    } catch (err) {
+      try {
+        await this.exec("ROLLBACK;");
+      } catch {
+        // Ignore rollback failure so the original error surfaces
+      }
+      throw err;
+    }
   }
 
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
-    let result!: T;
-    await this.db.withExclusiveTransactionAsync(async (txn) => {
-      const prev = this.activeDb;
-      this.activeDb = txn;
-      try {
-        result = await fn();
-      } finally {
-        this.activeDb = prev;
-      }
-    });
-    return result;
+    const run = this.txQueue.then(
+      () => this.runTransaction(fn),
+      () => this.runTransaction(fn),
+    );
+    this.txQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 }
 

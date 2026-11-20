@@ -96,7 +96,7 @@ export class CreditCardService {
       ...input,
     };
 
-    return this.db.upsertEntity("credit_card", merged);
+    return this.db.upsertEntity("credit_card", merged, { id: cardId });
   }
 
   async deleteCreditCard(cardId: string): Promise<boolean> {
@@ -129,9 +129,6 @@ export class CreditCardService {
 
     const account = await this.ledgerService.getAccount(getCreditCardPayload(card).account_id);
     if (!account) return null;
-
-    const creditLimit = getAccountPayload(account).credit_limit_paise ?? 0;
-    if (creditLimit <= 0) return card;
 
     // Get all entries for this credit card account
     const entries = await this.ledgerService.listEntries({
@@ -170,6 +167,7 @@ export class CreditCardService {
 
     for (const entry of entries) {
       const payload = getEntryPayload(entry);
+      if (payload.status === "VOIDED") continue;
       // For credit card, negative amount = charge (credit to liability account)
       // Positive amount = payment (debit to liability account)
       if (payload.amount_paise < 0) {
@@ -190,13 +188,17 @@ export class CreditCardService {
     }
 
     // Update card with calculated values
-    const updated = await this.db.upsertEntity("credit_card", {
-      ...getCreditCardPayload(card),
-      current_statement_start_ms: currentStatementStart.getTime(),
-      current_statement_end_ms: statementEndMs,
-      current_billed_paise: billed,
-      current_unbilled_paise: unbilled,
-    });
+    const updated = await this.db.upsertEntity(
+      "credit_card",
+      {
+        ...getCreditCardPayload(card),
+        current_statement_start_ms: currentStatementStart.getTime(),
+        current_statement_end_ms: statementEndMs,
+        current_billed_paise: billed,
+        current_unbilled_paise: unbilled,
+      },
+      { id: cardId },
+    );
 
     return updated;
   }
@@ -237,11 +239,15 @@ export class CreditCardService {
     const card = await this.getCreditCard(cardId);
     if (!card) return null;
 
-    const updated = await this.db.upsertEntity("credit_card", {
-      ...getCreditCardPayload(card),
-      last_payment_paise: amountPaise,
-      last_payment_at_ms: occurredAtMs,
-    });
+    const updated = await this.db.upsertEntity(
+      "credit_card",
+      {
+        ...getCreditCardPayload(card),
+        last_payment_paise: amountPaise,
+        last_payment_at_ms: occurredAtMs,
+      },
+      { id: cardId },
+    );
 
     // The ledger entry creation is handled by the caller via LedgerService
     // This just updates the credit card tracker

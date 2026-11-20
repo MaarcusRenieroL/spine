@@ -4,3 +4,7 @@ export * from "./credit-card-service.js";
 export * from "./loan-emi-service.js";
 export * from "./subscription-service.js";
 export * from "./ledger-rule-service.js";
+export * from "./iou-service.js";
+export * from "./parsers.js";
+export * from "./alert-evaluator.js";
+export * from "./splitwise.js";

@@ -14,7 +14,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BW, MONO_FONT } from "../theme/bw";
 
 export function NavHeader({
@@ -84,6 +84,28 @@ export function Screen({
         {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Full-screen React Native `<Modal>` creates a separate UIWindow on iOS where
+ * `<SafeAreaView>` may ignore Dynamic Island / status-bar insets. Applying
+ * `useSafeAreaInsets()` explicitly keeps modal headers below the status bar.
+ */
+export function ModalSafeArea({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: ViewStyle;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[styles.safeArea, { paddingTop: insets.top, paddingBottom: insets.bottom }, style]}
+    >
+      {children}
+    </View>
   );
 }
 
@@ -265,10 +287,12 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  scrollable = false,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (val: T) => void;
+  scrollable?: boolean;
 }) {
   const [trackWidth, setTrackWidth] = useState(0);
   const translateX = useRef(new Animated.Value(0)).current;
@@ -280,14 +304,44 @@ export function SegmentedControl<T extends string>({
   const itemWidth = options.length > 0 ? innerWidth / options.length : 0;
 
   useEffect(() => {
-    if (itemWidth <= 0) return;
+    if (scrollable || itemWidth <= 0) return;
     Animated.spring(translateX, {
       toValue: activeIndex * itemWidth,
       tension: 150,
       friction: 18,
       useNativeDriver: true,
     }).start();
-  }, [activeIndex, itemWidth, translateX]);
+  }, [activeIndex, itemWidth, scrollable, translateX]);
+
+  if (scrollable) {
+    return (
+      <View style={styles.segmentScrollWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.segmentScrollContent}
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <Pressable
+                key={opt.value}
+                onPress={() => onChange(opt.value)}
+                style={[styles.segmentScrollItem, active && styles.segmentScrollItemActive]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[styles.segmentText, active && styles.segmentTextActive]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.segmentTrack} onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
@@ -300,7 +354,10 @@ export function SegmentedControl<T extends string>({
         const active = opt.value === value;
         return (
           <Pressable key={opt.value} onPress={() => onChange(opt.value)} style={styles.segmentItem}>
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.segmentText, active && styles.segmentTextActive]}
+            >
               {opt.label}
             </Text>
           </Pressable>
@@ -580,6 +637,30 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     zIndex: 1,
+  },
+  segmentScrollWrap: {
+    backgroundColor: BW.surfaceAlt,
+    borderRadius: 10,
+  },
+  segmentScrollContent: {
+    padding: 3,
+    gap: 4,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  segmentScrollItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentScrollItemActive: {
+    backgroundColor: BW.surface,
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
   },
   segmentText: { color: BW.fgMuted, fontSize: 13, fontWeight: "600" },
   segmentTextActive: { color: BW.fg },
