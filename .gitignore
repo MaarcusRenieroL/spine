@@ -27,6 +27,9 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 
+# Local notes
+remarks.md
+
 # Mobile / Native / Rust
 apps/mobile/.expo/
 apps/mobile/ios/build/
