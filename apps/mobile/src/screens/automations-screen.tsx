@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import type { AlertSortField, AutomationSortField } from "@spine/core";
 import type {
   AutomationConditionOp,
@@ -6,7 +5,6 @@ import type {
   BlockingAlertSeverity,
   BlockingAlertStatus,
 } from "@spine/types";
-import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -19,7 +17,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../components/data-toolbar";
-import { ModuleSwitcherModal } from "../components/module-switcher";
 import {
   ListGroup,
   ListRow,
@@ -62,7 +59,6 @@ const ACTION_TYPE_OPTIONS: readonly SelectOption<
 ];
 
 export function AutomationsScreen() {
-  const router = useRouter();
   const {
     rules,
     runs,
@@ -105,7 +101,6 @@ export function AutomationsScreen() {
   } = useAlertStore();
 
   const [tab, setTab] = useState<"rules" | "alerts">("rules");
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [triggerEvent, setTriggerEvent] = useState<AutomationTriggerEvent>("inbox.item_captured");
@@ -225,24 +220,15 @@ export function AutomationsScreen() {
   }
 
   return (
-    <Screen>
+    <Screen contentStyle={{ paddingBottom: 108 }}>
       <NavHeader
         title="Automations & Alerts"
-        onBack={() => router.back()}
         right={
-          <View style={styles.headerRight}>
-            {tab === "rules" ? (
+          tab === "rules" ? (
+            <View style={styles.headerRight}>
               <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />
-            ) : null}
-            <Pressable
-              onPress={() => setSwitcherOpen(true)}
-              accessibilityLabel="Switch module"
-              hitSlop={8}
-              style={styles.switcherBtn}
-            >
-              <Ionicons name="grid-outline" size={18} color={BW.fg} />
-            </Pressable>
-          </View>
+            </View>
+          ) : undefined
         }
       />
 
@@ -525,7 +511,6 @@ export function AutomationsScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
-      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }

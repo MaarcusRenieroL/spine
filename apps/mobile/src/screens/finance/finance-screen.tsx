@@ -1,17 +1,7 @@
-import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
-import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Linking,
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Linking, Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../../components/data-toolbar";
 import {
@@ -29,7 +19,6 @@ import {
   groupTransactions,
 } from "../../components/finance/finance-metadata";
 import { FinanceSplitwiseModal } from "../../components/finance/finance-splitwise-modal";
-import { ModuleSwitcherModal } from "../../components/module-switcher";
 import {
   ListGroup,
   ListRow,
@@ -63,9 +52,6 @@ const ALERT_SOURCE_OPTIONS: readonly SelectOption<"SMS" | "EMAIL" | "SHORTCUTS">
 ];
 
 export function FinanceScreen() {
-  const router = useRouter();
-  const [switcherOpen, setSwitcherOpen] = useState(false);
-
   const {
     accounts,
     transactions,
@@ -94,7 +80,6 @@ export function FinanceScreen() {
     budgetSortDir,
     saving,
     error,
-    clearError,
     loadData,
     setTxSearchQuery,
     toggleTxTypeFilter,
@@ -370,29 +355,7 @@ export function FinanceScreen() {
   };
 
   return (
-    <Screen
-      header={
-        <NavHeader
-          title="Finance"
-          onBack={() => {
-            clearError();
-            router.back();
-          }}
-          right={
-            <View style={styles.headerRight}>
-              <Pressable
-                onPress={() => setSwitcherOpen(true)}
-                accessibilityLabel="Switch module"
-                hitSlop={8}
-                style={styles.iconBtn}
-              >
-                <Ionicons name="grid-outline" size={18} color={BW.fg} />
-              </Pressable>
-            </View>
-          }
-        />
-      }
-    >
+    <Screen contentStyle={{ paddingBottom: 108 }} header={<NavHeader title="Finance" />}>
       <View style={styles.container}>
         <SegmentedControl<FinanceTab>
           scrollable
@@ -1297,8 +1260,6 @@ export function FinanceScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
-
-      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }

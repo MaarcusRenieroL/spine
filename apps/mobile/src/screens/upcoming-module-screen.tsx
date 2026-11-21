@@ -1,19 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ModuleSwitcherModal } from "../components/module-switcher";
 import { NavHeader, Screen } from "../components/primitives";
 import { Badge, Button, Card, Text } from "../components/ui";
 import { getModuleById } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
+import { useDockStore } from "../state/dock-store";
 import { BW } from "../theme/bw";
 
 export function UpcomingModuleScreen() {
   const router = useRouter();
   const { moduleId } = useLocalSearchParams<{ moduleId: string }>();
   const setReturnRouteAfterModules = useAuthStore((s) => s.setReturnRouteAfterModules);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
 
   const id = Array.isArray(moduleId) ? (moduleId[0] ?? "") : (moduleId ?? "");
   const mod = getModuleById(id);
@@ -23,7 +22,7 @@ export function UpcomingModuleScreen() {
       header={
         <NavHeader
           title={mod?.shortName ?? "Module"}
-          onBack={() => router.back()}
+          onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           right={
             <Pressable
               onPress={() => setSwitcherOpen(true)}
@@ -70,8 +69,6 @@ export function UpcomingModuleScreen() {
           />
         </View>
       </Card>
-
-      <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </Screen>
   );
 }
