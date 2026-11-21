@@ -119,7 +119,7 @@ export function HabitRow({
               <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
             </View>
             <View style={styles.numericMeta}>
-              <RNText style={styles.metaText}>
+              <RNText style={[styles.metaText, styles.metaTextFlex]} numberOfLines={1}>
                 {isSkipped
                   ? "Skipped (grace day)"
                   : `${currentValue} / ${targetValue} ${payload.unit ?? ""}`}
@@ -312,6 +312,11 @@ const createStyles = (palette: ThemePalette) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: 8,
+    },
+    metaTextFlex: {
+      flex: 1,
+      flexShrink: 1,
     },
     stepperRow: {
       flexDirection: "row",

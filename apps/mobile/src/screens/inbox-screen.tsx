@@ -7,7 +7,7 @@ import type {
 } from "@spine/types";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DataToolbar } from "../components/data-toolbar";
 import { ListGroup, ListRow, NavHeader, SectionLabel } from "../components/primitives";
@@ -238,7 +238,12 @@ export function InboxView() {
         </View>
       )}
 
-      <Modal visible={Boolean(triagingItem)} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={Boolean(triagingItem)}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setTriagingItem(null)}
+      >
         <SafeAreaView style={styles.modalSafe}>
           <NavHeader
             title="1-Tap Triage"
@@ -251,7 +256,7 @@ export function InboxView() {
               />
             }
           />
-          <View style={styles.modalBody}>
+          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
             {triagingItem ? (
               <Card>
                 <Badge label={triagingItem.content_type} />
@@ -271,7 +276,7 @@ export function InboxView() {
                 />
               ))}
             </ListGroup>
-          </View>
+          </ScrollView>
         </SafeAreaView>
       </Modal>
     </View>

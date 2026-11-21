@@ -181,12 +181,13 @@ export function VaultScreen() {
     }
   };
 
+  const vaultLoading = useVaultStore((s) => s.loading);
   const nowMs = Date.now();
 
   return (
     <Screen
       contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
-      refreshing={useVaultStore.getState().loading}
+      refreshing={vaultLoading}
       onRefresh={() => (unlocked ? loadItems() : fetchVaultKeys())}
     >
       {pendingRecoveryWords.length > 0 ? (

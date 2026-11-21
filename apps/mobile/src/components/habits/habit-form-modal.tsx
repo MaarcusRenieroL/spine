@@ -14,7 +14,9 @@ import {
 import { type ComponentProps, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   Text as RNText,
   ScrollView,
@@ -367,219 +369,135 @@ export function HabitFormModal({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <ModalSafeArea style={styles.safeArea}>
         <NavHeader title={editingHabit ? "Edit Habit" : "New Habit"} onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {!editingHabit ? (
-            <>
-              <SectionLabel label="Quick Templates" />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.templateRow}
-              >
-                {TEMPLATES.map((tpl) => (
-                  <Pressable
-                    key={tpl.label}
-                    onPress={() => applyTemplate(tpl)}
-                    style={styles.templateChip}
-                  >
-                    <Ionicons name={tpl.icon} size={13} color={palette.fg} />
-                    <RNText style={styles.templateText}>{tpl.label}</RNText>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          ) : null}
-
-          <Controller
-            control={control}
-            name="title"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <Input
-                label="Title"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="e.g. Morning Sunlight & Walk"
-                error={errors.title?.message}
-              />
-            )}
-          />
-
-          <Controller
-            control={control}
-            name="description"
-            render={({ field: { value, onChange } }) => (
-              <MarkdownEditor
-                label="Description (Markdown, optional)"
-                value={value}
-                onChangeText={onChange}
-                placeholder="Why or how you do it..."
-                error={errors.description?.message}
-              />
-            )}
-          />
-
-          <SectionLabel label="Icon" />
-          <Controller
-            control={control}
-            name="icon"
-            render={({ field: { value, onChange } }) => (
-              <View style={styles.iconGrid}>
-                {ICON_CHOICES.map((ic) => {
-                  const active = value === ic;
-                  return (
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {!editingHabit ? (
+              <>
+                <SectionLabel label="Quick Templates" />
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.templateRow}
+                >
+                  {TEMPLATES.map((tpl) => (
                     <Pressable
-                      key={ic}
-                      onPress={() => onChange(ic)}
-                      style={[styles.iconCell, active && styles.iconCellActive]}
+                      key={tpl.label}
+                      onPress={() => applyTemplate(tpl)}
+                      style={styles.templateChip}
                     >
-                      <Ionicons
-                        name={ic}
-                        size={18}
-                        color={active ? palette.invertedFg : palette.fg}
-                      />
+                      <Ionicons name={tpl.icon} size={13} color={palette.fg} />
+                      <RNText style={styles.templateText}>{tpl.label}</RNText>
                     </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          />
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
 
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="habit_type"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Type"
-                    value={value}
-                    options={HABIT_TYPE_OPTIONS}
-                    onChange={onChange}
-                    error={errors.habit_type?.message}
-                  />
-                )}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="routine_slot"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Routine Slot"
-                    value={value}
-                    options={ROUTINE_SLOT_OPTIONS}
-                    onChange={onChange}
-                    error={errors.routine_slot?.message}
-                  />
-                )}
-              />
-            </View>
-          </View>
-
-          {habitType === "BUILD" ? (
-            <>
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Controller
-                    control={control}
-                    name="frequency_type"
-                    render={({ field: { value, onChange } }) => (
-                      <Select
-                        label="Schedule"
-                        value={value}
-                        options={SCHEDULE_OPTIONS}
-                        onChange={onChange}
-                        error={errors.frequency_type?.message}
-                      />
-                    )}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Controller
-                    control={control}
-                    name="measurement_type"
-                    render={({ field: { value, onChange } }) => (
-                      <Select
-                        label="Measurement"
-                        value={value}
-                        options={MEASUREMENT_OPTIONS}
-                        onChange={onChange}
-                        error={errors.measurement_type?.message}
-                      />
-                    )}
-                  />
-                </View>
-              </View>
-
-              {frequencyType === "WEEKDAYS" ? (
-                <Controller
-                  control={control}
-                  name="weekdays"
-                  render={({ field: { value, onChange } }) => (
-                    <View style={{ gap: 4 }}>
-                      <View style={styles.weekdayRow}>
-                        {WEEKDAY_OPTIONS.map(({ day, label }) => {
-                          const active = value.includes(day);
-                          return (
-                            <Pressable
-                              key={`wd-${day}`}
-                              onPress={() =>
-                                onChange(
-                                  active ? value.filter((d) => d !== day) : [...value, day].sort(),
-                                )
-                              }
-                              style={[styles.dayPill, active && styles.dayPillActive]}
-                            >
-                              <RNText
-                                style={[styles.dayPillText, active && styles.dayPillTextActive]}
-                              >
-                                {label}
-                              </RNText>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                      {errors.weekdays?.message ? (
-                        <RNText style={styles.errorText}>{errors.weekdays.message}</RNText>
-                      ) : null}
-                    </View>
-                  )}
+            <Controller
+              control={control}
+              name="title"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Input
+                  label="Title"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="e.g. Morning Sunlight & Walk"
+                  error={errors.title?.message}
                 />
-              ) : null}
+              )}
+            />
 
-              {frequencyType === "X_PER_WEEK" ? (
+            <Controller
+              control={control}
+              name="description"
+              render={({ field: { value, onChange } }) => (
+                <MarkdownEditor
+                  label="Description (Markdown, optional)"
+                  value={value}
+                  onChangeText={onChange}
+                  placeholder="Why or how you do it..."
+                  error={errors.description?.message}
+                />
+              )}
+            />
+
+            <SectionLabel label="Icon" />
+            <Controller
+              control={control}
+              name="icon"
+              render={({ field: { value, onChange } }) => (
+                <View style={styles.iconGrid}>
+                  {ICON_CHOICES.map((ic) => {
+                    const active = value === ic;
+                    return (
+                      <Pressable
+                        key={ic}
+                        onPress={() => onChange(ic)}
+                        style={[styles.iconCell, active && styles.iconCellActive]}
+                      >
+                        <Ionicons
+                          name={ic}
+                          size={18}
+                          color={active ? palette.invertedFg : palette.fg}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            />
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
                 <Controller
                   control={control}
-                  name="target_per_week"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <Input
-                      label="Times per week (1–7)"
+                  name="habit_type"
+                  render={({ field: { value, onChange } }) => (
+                    <Select
+                      label="Type"
                       value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      keyboardType="number-pad"
-                      error={errors.target_per_week?.message}
+                      options={HABIT_TYPE_OPTIONS}
+                      onChange={onChange}
+                      error={errors.habit_type?.message}
                     />
                   )}
                 />
-              ) : null}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="routine_slot"
+                  render={({ field: { value, onChange } }) => (
+                    <Select
+                      label="Routine Slot"
+                      value={value}
+                      options={ROUTINE_SLOT_OPTIONS}
+                      onChange={onChange}
+                      error={errors.routine_slot?.message}
+                    />
+                  )}
+                />
+              </View>
+            </View>
 
-              {measurementType === "NUMERIC" ? (
+            {habitType === "BUILD" ? (
+              <>
                 <View style={styles.twoCol}>
                   <View style={{ flex: 1 }}>
                     <Controller
                       control={control}
-                      name="target_value"
-                      render={({ field: { value, onChange, onBlur } }) => (
-                        <Input
-                          label="Daily Target"
+                      name="frequency_type"
+                      render={({ field: { value, onChange } }) => (
+                        <Select
+                          label="Schedule"
                           value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          keyboardType="number-pad"
-                          error={errors.target_value?.message}
+                          options={SCHEDULE_OPTIONS}
+                          onChange={onChange}
+                          error={errors.frequency_type?.message}
                         />
                       )}
                     />
@@ -587,78 +505,169 @@ export function HabitFormModal({
                   <View style={{ flex: 1 }}>
                     <Controller
                       control={control}
-                      name="unit"
-                      render={({ field: { value, onChange, onBlur } }) => (
-                        <Input
-                          label="Unit"
+                      name="measurement_type"
+                      render={({ field: { value, onChange } }) => (
+                        <Select
+                          label="Measurement"
                           value={value}
-                          onChangeText={onChange}
-                          onBlur={onBlur}
-                          placeholder="mins"
-                          error={errors.unit?.message}
+                          options={MEASUREMENT_OPTIONS}
+                          onChange={onChange}
+                          error={errors.measurement_type?.message}
                         />
                       )}
                     />
                   </View>
                 </View>
-              ) : null}
 
-              <Controller
-                control={control}
-                name="grace_days_per_week"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Input
-                    label="Grace Days / Week (0–3)"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="number-pad"
-                    error={errors.grace_days_per_week?.message}
+                {frequencyType === "WEEKDAYS" ? (
+                  <Controller
+                    control={control}
+                    name="weekdays"
+                    render={({ field: { value, onChange } }) => (
+                      <View style={{ gap: 4 }}>
+                        <View style={styles.weekdayRow}>
+                          {WEEKDAY_OPTIONS.map(({ day, label }) => {
+                            const active = value.includes(day);
+                            return (
+                              <Pressable
+                                key={`wd-${day}`}
+                                onPress={() =>
+                                  onChange(
+                                    active
+                                      ? value.filter((d) => d !== day)
+                                      : [...value, day].sort(),
+                                  )
+                                }
+                                style={[styles.dayPill, active && styles.dayPillActive]}
+                              >
+                                <RNText
+                                  style={[styles.dayPillText, active && styles.dayPillTextActive]}
+                                >
+                                  {label}
+                                </RNText>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        {errors.weekdays?.message ? (
+                          <RNText style={styles.errorText}>{errors.weekdays.message}</RNText>
+                        ) : null}
+                      </View>
+                    )}
                   />
-                )}
-              />
-            </>
-          ) : null}
+                ) : null}
 
-          <Card style={styles.switchCard}>
-            <Controller
-              control={control}
-              name="blocking_alert_enabled"
-              render={({ field: { value, onChange } }) => (
-                <SwitchRow
-                  label="Cutoff Blocking Alert"
-                  description="Enforce Action Gate if missed by cutoff time"
-                  value={value}
-                  onValueChange={onChange}
+                {frequencyType === "X_PER_WEEK" ? (
+                  <Controller
+                    control={control}
+                    name="target_per_week"
+                    render={({ field: { value, onChange, onBlur } }) => (
+                      <Input
+                        label="Times per week (1–7)"
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        keyboardType="number-pad"
+                        error={errors.target_per_week?.message}
+                      />
+                    )}
+                  />
+                ) : null}
+
+                {measurementType === "NUMERIC" ? (
+                  <View style={styles.twoCol}>
+                    <View style={{ flex: 1 }}>
+                      <Controller
+                        control={control}
+                        name="target_value"
+                        render={({ field: { value, onChange, onBlur } }) => (
+                          <Input
+                            label="Daily Target"
+                            value={value}
+                            onChangeText={onChange}
+                            onBlur={onBlur}
+                            keyboardType="number-pad"
+                            error={errors.target_value?.message}
+                          />
+                        )}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Controller
+                        control={control}
+                        name="unit"
+                        render={({ field: { value, onChange, onBlur } }) => (
+                          <Input
+                            label="Unit"
+                            value={value}
+                            onChangeText={onChange}
+                            onBlur={onBlur}
+                            placeholder="mins"
+                            error={errors.unit?.message}
+                          />
+                        )}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+
+                <Controller
+                  control={control}
+                  name="grace_days_per_week"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <Input
+                      label="Grace Days / Week (0–3)"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      keyboardType="number-pad"
+                      error={errors.grace_days_per_week?.message}
+                    />
+                  )}
                 />
-              )}
-            />
-            {blockingAlert ? (
+              </>
+            ) : null}
+
+            <Card style={styles.switchCard}>
               <Controller
                 control={control}
-                name="cutoff_time_hhmm"
+                name="blocking_alert_enabled"
                 render={({ field: { value, onChange } }) => (
-                  <TimePicker
-                    label="Cutoff Time"
+                  <SwitchRow
+                    label="Cutoff Blocking Alert"
+                    description="Enforce Action Gate if missed by cutoff time"
                     value={value}
-                    onChange={onChange}
-                    clearable={false}
-                    error={errors.cutoff_time_hhmm?.message}
+                    onValueChange={onChange}
                   />
                 )}
               />
-            ) : null}
-          </Card>
+              {blockingAlert ? (
+                <Controller
+                  control={control}
+                  name="cutoff_time_hhmm"
+                  render={({ field: { value, onChange } }) => (
+                    <TimePicker
+                      label="Cutoff Time"
+                      value={value}
+                      onChange={onChange}
+                      clearable={false}
+                      error={errors.cutoff_time_hhmm?.message}
+                    />
+                  )}
+                />
+              ) : null}
+            </Card>
 
-          {submitError ? <RNText style={styles.errorText}>{submitError}</RNText> : null}
+            {submitError ? <RNText style={styles.errorText}>{submitError}</RNText> : null}
 
-          <Button
-            label={isSubmitting ? "Saving..." : editingHabit ? "Save Changes" : "Create Habit"}
-            loading={isSubmitting}
-            disabled={!isValid || isSubmitting}
-            onPress={() => void onSubmit()}
-          />
-        </ScrollView>
+            <Button
+              label={isSubmitting ? "Saving..." : editingHabit ? "Save Changes" : "Create Habit"}
+              loading={isSubmitting}
+              disabled={!isValid || isSubmitting}
+              onPress={() => void onSubmit()}
+            />
+          </ScrollView>
+        </KeyboardAvoidingView>
       </ModalSafeArea>
     </Modal>
   );

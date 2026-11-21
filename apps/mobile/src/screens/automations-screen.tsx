@@ -238,10 +238,12 @@ export function AutomationsScreen() {
     }
   }
 
+  const automationsLoading = useAutomationStore((s) => s.loading);
+
   return (
     <Screen
       contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
-      refreshing={useAutomationStore.getState().loading}
+      refreshing={automationsLoading}
       onRefresh={async () => {
         await Promise.all([loadAutomations(), loadAlerts()]);
       }}

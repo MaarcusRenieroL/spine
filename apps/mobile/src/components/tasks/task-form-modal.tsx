@@ -9,7 +9,16 @@ import {
 import { TaskPrioritySchema, TaskRecurrenceSchema } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, Switch, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 import { z } from "zod";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -184,173 +193,178 @@ export function TaskFormModal({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <ModalSafeArea style={styles.safe}>
         <NavHeader title={editingTask ? "Edit Task" : "New Task"} onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Controller
-            control={control}
-            name="title"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <Input
-                label="Title"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="What needs to get done?"
-                error={errors.title?.message}
-              />
-            )}
-          />
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <Controller
+              control={control}
+              name="title"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Input
+                  label="Title"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="What needs to get done?"
+                  error={errors.title?.message}
+                />
+              )}
+            />
 
-          <Controller
-            control={control}
-            name="description_md"
-            render={({ field: { value, onChange } }) => (
-              <MarkdownEditor
-                label="Notes (Markdown)"
-                value={value}
-                onChangeText={onChange}
-                placeholder="Checklist, context, links..."
-                error={errors.description_md?.message}
-              />
-            )}
-          />
+            <Controller
+              control={control}
+              name="description_md"
+              render={({ field: { value, onChange } }) => (
+                <MarkdownEditor
+                  label="Notes (Markdown)"
+                  value={value}
+                  onChangeText={onChange}
+                  placeholder="Checklist, context, links..."
+                  error={errors.description_md?.message}
+                />
+              )}
+            />
 
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="priority"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Priority"
-                    value={value}
-                    options={PRIORITY_OPTIONS}
-                    onChange={onChange}
-                    error={errors.priority?.message}
-                  />
-                )}
-              />
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="priority"
+                  render={({ field: { value, onChange } }) => (
+                    <Select
+                      label="Priority"
+                      value={value}
+                      options={PRIORITY_OPTIONS}
+                      onChange={onChange}
+                      error={errors.priority?.message}
+                    />
+                  )}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="recurrence_rule"
+                  render={({ field: { value, onChange } }) => (
+                    <Select
+                      label="Recurrence"
+                      value={value}
+                      options={RECURRENCE_OPTIONS}
+                      onChange={onChange}
+                      error={errors.recurrence_rule?.message}
+                    />
+                  )}
+                />
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="recurrence_rule"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Recurrence"
-                    value={value}
-                    options={RECURRENCE_OPTIONS}
-                    onChange={onChange}
-                    error={errors.recurrence_rule?.message}
-                  />
-                )}
-              />
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="due_date"
+                  render={({ field: { value, onChange } }) => (
+                    <DatePicker
+                      label="Due Date"
+                      value={value}
+                      onChange={onChange}
+                      error={errors.due_date?.message}
+                    />
+                  )}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="due_time_hhmm"
+                  render={({ field: { value, onChange } }) => (
+                    <TimePicker
+                      label="Due Time"
+                      value={value}
+                      onChange={onChange}
+                      error={errors.due_time_hhmm?.message}
+                    />
+                  )}
+                />
+              </View>
             </View>
-          </View>
 
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="due_date"
-                render={({ field: { value, onChange } }) => (
-                  <DatePicker
-                    label="Due Date"
-                    value={value}
-                    onChange={onChange}
-                    error={errors.due_date?.message}
-                  />
-                )}
-              />
+            <Controller
+              control={control}
+              name="project_id"
+              render={({ field: { value, onChange } }) => (
+                <Select
+                  label="Project"
+                  value={value}
+                  options={projectOptions}
+                  onChange={onChange}
+                  error={errors.project_id?.message}
+                />
+              )}
+            />
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="estimated_mins"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <Input
+                      label="Est. Minutes"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      keyboardType="number-pad"
+                      placeholder="30"
+                      error={errors.estimated_mins?.message}
+                    />
+                  )}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="tags_text"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <Input
+                      label="Tags (comma separated)"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      placeholder="dev, urgent"
+                      autoCapitalize="none"
+                    />
+                  )}
+                />
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="due_time_hhmm"
-                render={({ field: { value, onChange } }) => (
-                  <TimePicker
-                    label="Due Time"
-                    value={value}
-                    onChange={onChange}
-                    error={errors.due_time_hhmm?.message}
-                  />
-                )}
-              />
-            </View>
-          </View>
 
-          <Controller
-            control={control}
-            name="project_id"
-            render={({ field: { value, onChange } }) => (
-              <Select
-                label="Project"
-                value={value}
-                options={projectOptions}
-                onChange={onChange}
-                error={errors.project_id?.message}
-              />
-            )}
-          />
+            <Controller
+              control={control}
+              name="is_blocking_task"
+              render={({ field: { value, onChange } }) => (
+                <SwitchRow
+                  bordered
+                  label="Blocking Task"
+                  description="Fire Action Gate if overdue past due date/time"
+                  value={value}
+                  onValueChange={onChange}
+                />
+              )}
+            />
 
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="estimated_mins"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Input
-                    label="Est. Minutes"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="number-pad"
-                    placeholder="30"
-                    error={errors.estimated_mins?.message}
-                  />
-                )}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="tags_text"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Input
-                    label="Tags (comma separated)"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="dev, urgent"
-                    autoCapitalize="none"
-                  />
-                )}
-              />
-            </View>
-          </View>
+            {submitError ? <RNText style={styles.submitError}>{submitError}</RNText> : null}
 
-          <Controller
-            control={control}
-            name="is_blocking_task"
-            render={({ field: { value, onChange } }) => (
-              <SwitchRow
-                bordered
-                label="Blocking Task"
-                description="Fire Action Gate if overdue past due date/time"
-                value={value}
-                onValueChange={onChange}
-              />
-            )}
-          />
-
-          {submitError ? <RNText style={styles.submitError}>{submitError}</RNText> : null}
-
-          <Button
-            label={isSubmitting ? "Saving..." : editingTask ? "Save Changes" : "Create Task"}
-            loading={isSubmitting}
-            disabled={!isValid || isSubmitting}
-            onPress={() => void onSubmit()}
-          />
-        </ScrollView>
+            <Button
+              label={isSubmitting ? "Saving..." : editingTask ? "Save Changes" : "Create Task"}
+              loading={isSubmitting}
+              disabled={!isValid || isSubmitting}
+              onPress={() => void onSubmit()}
+            />
+          </ScrollView>
+        </KeyboardAvoidingView>
       </ModalSafeArea>
     </Modal>
   );

@@ -139,31 +139,23 @@ export class BudgetService {
     const budget = await this.getBudget(budgetId);
     if (!budget) return null;
 
-    const { period_start_ms, period, category } = getBudgetPayload(budget);
+    const { period_start_ms, period, category, rollover_enabled } = getBudgetPayload(budget);
     const periodEndMs = this.getPeriodEnd(period_start_ms, period);
 
-    // Get spent amount from ledger entries
-    const entries = await this.ledgerService.listEntries({
-      category,
-      from_ms: period_start_ms,
-      to_ms: periodEndMs,
-      limit: 10000,
-    });
+    const spent = await this.sumExpensesForCategory(category, period_start_ms, periodEndMs);
 
-    let spent = 0;
-    const seenGroups = new Set<string>();
-    for (const entry of entries) {
-      const payload = getEntryPayload(entry);
-      // Skip voided entries and count each double-entry group once
-      if (payload.status === "VOIDED") continue;
-      if (payload.entry_type === "EXPENSE" && !seenGroups.has(payload.entry_group_id)) {
-        seenGroups.add(payload.entry_group_id);
-        spent += Math.abs(payload.amount_paise);
+    let rolloverFromPrevious = 0;
+    if (rollover_enabled) {
+      const prevStartMs = this.getPreviousPeriodStart(period_start_ms, period);
+      const prevBudgets = await this.getBudgetsForPeriod(prevStartMs, period);
+      const prevBudget = prevBudgets.find((b) => getBudgetPayload(b).category === category);
+      if (prevBudget) {
+        const prevAmount = getBudgetPayload(prevBudget).amount_paise;
+        const prevEndMs = this.getPeriodEnd(prevStartMs, period);
+        const prevSpent = await this.sumExpensesForCategory(category, prevStartMs, prevEndMs);
+        rolloverFromPrevious = Math.max(0, prevAmount - prevSpent);
       }
     }
-
-    // TODO: Calculate rollover from previous period
-    const rolloverFromPrevious = 0;
     const effectiveBudget = getBudgetPayload(budget).amount_paise + rolloverFromPrevious;
     const remaining = effectiveBudget - spent;
     const percentage = effectiveBudget > 0 ? (spent / effectiveBudget) * 100 : 0;
@@ -260,5 +252,44 @@ export class BudgetService {
     }
 
     return end.getTime();
+  }
+
+  private async sumExpensesForCategory(
+    category: string,
+    fromMs: number,
+    toMs: number,
+  ): Promise<number> {
+    const entries = await this.ledgerService.listEntries({
+      category,
+      from_ms: fromMs,
+      to_ms: toMs,
+      limit: 10000,
+    });
+
+    let spent = 0;
+    const seenGroups = new Set<string>();
+    for (const entry of entries) {
+      const payload = getEntryPayload(entry);
+      if (payload.status === "VOIDED") continue;
+      if (payload.entry_type === "EXPENSE" && !seenGroups.has(payload.entry_group_id)) {
+        seenGroups.add(payload.entry_group_id);
+        spent += Math.abs(payload.amount_paise);
+      }
+    }
+    return spent;
+  }
+
+  private getPreviousPeriodStart(startMs: number, period: BudgetPeriod): number {
+    const start = new Date(startMs);
+    switch (period) {
+      case "MONTHLY":
+        return new Date(start.getFullYear(), start.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
+      case "QUARTERLY":
+        return new Date(start.getFullYear(), start.getMonth() - 3, 1, 0, 0, 0, 0).getTime();
+      case "YEARLY":
+        return new Date(start.getFullYear() - 1, 0, 1, 0, 0, 0, 0).getTime();
+      default:
+        return new Date(start.getFullYear(), start.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
+    }
   }
 }

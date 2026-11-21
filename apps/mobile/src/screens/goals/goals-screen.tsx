@@ -198,14 +198,16 @@ export function GoalsScreen() {
           })}
         </View>
 
-        <View style={styles.selectRow}>
-          <Button
-            label={selectionMode ? "Cancel" : "Select"}
-            size="sm"
-            variant="outline"
-            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
-          />
-        </View>
+        {filtered.length > 0 || selectionMode ? (
+          <View style={styles.selectRow}>
+            <Button
+              label={selectionMode ? "Cancel" : "Select"}
+              size="sm"
+              variant="outline"
+              onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+            />
+          </View>
+        ) : null}
 
         <ErrorBanner message={error} onRetry={() => void loadGoals()} onDismiss={clearError} />
 

@@ -3,7 +3,7 @@ import type { NoteProperty, NotePropertyType } from "@spine/types";
 import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -18,7 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { NoteVersionsModal } from "../../components/knowledge/note-versions-modal";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { NavHeader, SectionLabel } from "../../components/primitives";
-import { Badge, Card, Select, type SelectOption, Text } from "../../components/ui";
+import { Badge, Card, LoadingState, Select, type SelectOption, Text } from "../../components/ui";
 import {
   extractMarkdownSection,
   extractWikiLinks,
@@ -52,7 +52,15 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
   const router = useRouter();
 
   const notes = useKnowledgeStore((s) => s.notes);
+  const loading = useKnowledgeStore((s) => s.loading);
+  const loadKnowledge = useKnowledgeStore((s) => s.loadKnowledge);
   const note = useMemo(() => notes.find((n) => n.id === noteId) ?? null, [notes, noteId]);
+
+  useEffect(() => {
+    if (!note && !loading) {
+      void loadKnowledge();
+    }
+  }, [note, loading, loadKnowledge]);
   const folders = useKnowledgeStore((s) => s.folders);
   const stages = useKnowledgeStore((s) => s.stages);
   const allVersions = useKnowledgeStore((s) => s.noteVersions);
@@ -134,9 +142,13 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
       <SafeAreaView style={styles.safeArea}>
         <NavHeader title="Note" onBack={() => router.back()} />
         <View style={styles.missingWrap}>
-          <Card>
-            <Text variant="muted">Note not found.</Text>
-          </Card>
+          {loading ? (
+            <LoadingState label="Loading note..." />
+          ) : (
+            <Card>
+              <Text variant="muted">Note not found.</Text>
+            </Card>
+          )}
         </View>
       </SafeAreaView>
     );

@@ -178,14 +178,16 @@ export function ContactsScreen() {
           ]}
         />
 
-        <View style={styles.selectRow}>
-          <Button
-            label={selectionMode ? "Cancel" : "Select"}
-            size="sm"
-            variant="outline"
-            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
-          />
-        </View>
+        {filtered.length > 0 || selectionMode ? (
+          <View style={styles.selectRow}>
+            <Button
+              label={selectionMode ? "Cancel" : "Select"}
+              size="sm"
+              variant="outline"
+              onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
+            />
+          </View>
+        ) : null}
 
         <ErrorBanner message={error} onRetry={() => void loadCareerCrm()} onDismiss={clearError} />
 
@@ -263,7 +265,12 @@ export function ContactsScreen() {
                         size="sm"
                         onPress={() => setLogTargetId(c.id)}
                       />
-                      <Pressable onPress={() => void deleteContact(c.id)} hitSlop={8}>
+                      <Pressable
+                        onPress={() => void deleteContact(c.id)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${c.payload.name}`}
+                      >
                         <Ionicons name="trash-outline" size={18} color={palette.danger} />
                       </Pressable>
                     </View>
