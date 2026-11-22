@@ -35,6 +35,7 @@ interface SpineBlockerNative {
   openAccessibilitySettings(): Promise<boolean>;
   openOverlaySettings(): Promise<boolean>;
   openUsageAccessSettings(): Promise<boolean>;
+  openAppDetailsSettings(): Promise<boolean>;
   requestDeviceAdmin(): Promise<boolean>;
   startDnsVpn(): Promise<boolean>;
   stopDnsVpn(): Promise<boolean>;
@@ -111,6 +112,16 @@ export async function openUsageAccessSettings(): Promise<boolean> {
   if (!mod) return false;
   try {
     return await mod.openUsageAccessSettings();
+  } catch {
+    return false;
+  }
+}
+
+export async function openAppDetailsSettings(): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod) return false;
+  try {
+    return await mod.openAppDetailsSettings();
   } catch {
     return false;
   }

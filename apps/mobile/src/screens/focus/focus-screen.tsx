@@ -21,6 +21,7 @@ import {
   type BlockerPermissionsStatus,
   getBlockerPermissionsStatus,
   openAccessibilitySettings,
+  openAppDetailsSettings,
   openOverlaySettings,
   openUsageAccessSettings,
   requestDeviceAdmin,
@@ -511,6 +512,21 @@ export function FocusScreen() {
                   }
                 />
               </View>
+              {osPerms.supported &&
+              (!osPerms.accessibilityEnabled || !osPerms.deviceAdminEnabled) ? (
+                <Pressable
+                  onPress={() => void openAppDetailsSettings()}
+                  style={({ pressed }) => [styles.osHintRow, pressed && styles.osRowPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open App Info to allow restricted settings"
+                >
+                  <Ionicons name="information-circle-outline" size={14} color={palette.fgMuted} />
+                  <RNText style={styles.osHintText}>
+                    Blocked by Android Restricted Settings? Open App Info → ⋮ → Allow restricted
+                    settings
+                  </RNText>
+                </Pressable>
+              ) : null}
             </View>
           </Card>
 
@@ -1005,6 +1021,13 @@ const createStyles = (palette: ThemePalette) =>
     osStatusActive: { color: palette.fg },
     osStatusInactive: { color: palette.fgMuted },
     osDnsRow: { paddingTop: 8 },
+    osHintRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingTop: 8,
+    },
+    osHintText: { flex: 1, fontSize: 11.5, color: palette.fgMuted, lineHeight: 16 },
     blockerCard: { gap: 12 },
     progressTrack: {
       height: 6,

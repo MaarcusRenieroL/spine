@@ -57,7 +57,7 @@ function withSpineBlocker(config) {
         "android:name": "com.spine.blocker.SpineDnsVpnService",
         "android:label": "Spine NSFW DNS Guard",
         "android:permission": "android.permission.BIND_VPN_SERVICE",
-        "android:exported": "false",
+        "android:exported": "true",
       },
       "intent-filter": [
         {

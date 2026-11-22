@@ -63,6 +63,11 @@ object BlockerPolicyStore {
     "com.oppo.launcher",
     "com.android.packageinstaller",
     "com.google.android.packageinstaller",
+    "com.android.vpndialogs",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.oplus.securitypermission",
+    "com.coloros.securitypermission",
   )
 
   fun isSafetyWhitelisted(packageName: String?): Boolean {

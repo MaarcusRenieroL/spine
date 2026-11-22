@@ -1,5 +1,6 @@
 package com.spine.blocker
 
+import android.app.Activity
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -13,8 +14,20 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class SpineBlockerModule : Module() {
+  companion object {
+    private const val REQ_VPN_PREPARE = 41001
+    private const val REQ_DEVICE_ADMIN = 41002
+  }
+
   override fun definition() = ModuleDefinition {
     Name("SpineBlocker")
+
+    OnActivityResult { _, payload ->
+      val context = appContext.reactContext ?: return@OnActivityResult
+      if (payload.requestCode == REQ_VPN_PREPARE && payload.resultCode == Activity.RESULT_OK) {
+        context.startService(Intent(context, SpineDnsVpnService::class.java))
+      }
+    }
 
     Function("isSupported") {
       true
@@ -69,6 +82,18 @@ class SpineBlockerModule : Module() {
       true
     }
 
+    AsyncFunction("openAppDetailsSettings") {
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}"),
+      ).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      context.startActivity(intent)
+      true
+    }
+
     AsyncFunction("requestDeviceAdmin") {
       val context = appContext.reactContext ?: return@AsyncFunction false
       val component = ComponentName(context, SpineDeviceAdminReceiver::class.java)
@@ -78,9 +103,14 @@ class SpineBlockerModule : Module() {
           DevicePolicyManager.EXTRA_ADD_EXPLANATION,
           "Prevents impulsive removal of Spine's blocker rules during an active anti-tamper lock.",
         )
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
       }
-      context.startActivity(intent)
+      val activity = appContext.currentActivity
+      if (activity != null) {
+        activity.startActivityForResult(intent, REQ_DEVICE_ADMIN)
+      } else {
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        context.startActivity(intent)
+      }
       true
     }
 
@@ -88,8 +118,13 @@ class SpineBlockerModule : Module() {
       val context = appContext.reactContext ?: return@AsyncFunction false
       val prepareIntent = VpnService.prepare(context)
       if (prepareIntent != null) {
-        prepareIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        context.startActivity(prepareIntent)
+        val activity = appContext.currentActivity
+        if (activity != null) {
+          activity.startActivityForResult(prepareIntent, REQ_VPN_PREPARE)
+        } else {
+          prepareIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+          context.startActivity(prepareIntent)
+        }
         return@AsyncFunction false
       }
       val intent = Intent(context, SpineDnsVpnService::class.java)
