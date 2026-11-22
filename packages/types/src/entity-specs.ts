@@ -4,6 +4,7 @@ import {
   BlockingAlertPayloadSchema,
   EntityLinkPayloadSchema,
 } from "./backbone.js";
+import { CalendarEventPayloadSchema } from "./calendar.js";
 import type { SyncEntityType } from "./entity-types.js";
 import {
   BudgetPayloadSchema,
@@ -16,8 +17,10 @@ import {
   SubscriptionPayloadSchema,
 } from "./finance.js";
 import { AppBlockerRulePayloadSchema, FocusSessionPayloadSchema } from "./focus.js";
+import { GoalPayloadSchema } from "./goals.js";
 import { HabitCheckinPayloadSchema, HabitPayloadSchema } from "./habits.js";
 import { UniversalInboxPayloadSchema } from "./sync.js";
+import { ProjectPayloadSchema, TaskPayloadSchema } from "./tasks.js";
 import { VaultItemHistoryPayloadSchema, VaultItemPayloadSchema } from "./vault.js";
 
 export type EntityColumnType = "text" | "integer" | "boolean" | "timestamp" | "json";
@@ -399,6 +402,96 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "allowed_apps", type: "json", notNull: true, defaultSql: "'[]'" },
     ],
     search: { title: ["name"], body: ["rule_type", "package_or_domain"] },
+  },
+  {
+    type: "project",
+    tableName: "projects",
+    schema: ProjectPayloadSchema,
+    columns: [
+      { name: "title", type: "text", notNull: true },
+      { name: "description", type: "text" },
+      { name: "status", type: "text", notNull: true, defaultSql: "'ACTIVE'" },
+      { name: "target_deadline", type: "text" },
+      { name: "icon", type: "text" },
+      { name: "is_template", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "sort_order", type: "integer", notNull: true, defaultSql: "0" },
+    ],
+    search: { title: ["title"], body: ["description", "status"] },
+  },
+  {
+    type: "task",
+    tableName: "tasks",
+    schema: TaskPayloadSchema,
+    columns: [
+      { name: "project_id", type: "text" },
+      { name: "parent_task_id", type: "text" },
+      { name: "title", type: "text", notNull: true },
+      { name: "description_md", type: "text" },
+      { name: "status", type: "text", notNull: true, defaultSql: "'TODO'" },
+      { name: "priority", type: "text", notNull: true, defaultSql: "'P3'" },
+      { name: "due_date", type: "text" },
+      { name: "due_time_hhmm", type: "text" },
+      { name: "scheduled_date", type: "text" },
+      { name: "estimated_mins", type: "integer" },
+      { name: "tags", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "recurrence_rule", type: "text", notNull: true, defaultSql: "'NONE'" },
+      { name: "is_blocking_task", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "blocked_by_task_ids", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "completed_at_ms", type: "timestamp" },
+      { name: "sort_order", type: "integer", notNull: true, defaultSql: "0" },
+    ],
+    search: { title: ["title"], body: ["description_md", "priority", "status"] },
+  },
+  {
+    type: "calendar_event",
+    tableName: "calendar_events",
+    schema: CalendarEventPayloadSchema,
+    columns: [
+      { name: "title", type: "text", notNull: true },
+      { name: "description_md", type: "text" },
+      { name: "location", type: "text" },
+      { name: "start_date", type: "text", notNull: true },
+      { name: "end_date", type: "text", notNull: true },
+      { name: "start_time_hhmm", type: "text" },
+      { name: "end_time_hhmm", type: "text" },
+      { name: "is_all_day", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "kind", type: "text", notNull: true, defaultSql: "'EVENT'" },
+      { name: "recurrence_rule", type: "text", notNull: true, defaultSql: "'NONE'" },
+      { name: "reminder_mins_before", type: "integer" },
+      { name: "is_blocking_reminder", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "linked_task_id", type: "text" },
+      { name: "google_event_id", type: "text" },
+      { name: "google_calendar_id", type: "text" },
+      { name: "google_etag", type: "text" },
+      { name: "ics_uid", type: "text" },
+      { name: "color_tag", type: "text" },
+      { name: "is_cancelled", type: "boolean", notNull: true, defaultSql: "0" },
+    ],
+    search: { title: ["title"], body: ["description_md", "location"] },
+  },
+  {
+    type: "goal",
+    tableName: "goals",
+    schema: GoalPayloadSchema,
+    columns: [
+      { name: "title", type: "text", notNull: true },
+      { name: "why_md", type: "text" },
+      { name: "anti_goals", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "mode", type: "text", notNull: true, defaultSql: "'MILESTONE'" },
+      { name: "status", type: "text", notNull: true, defaultSql: "'ACTIVE'" },
+      { name: "category", type: "text", notNull: true, defaultSql: "'Personal'" },
+      { name: "start_date", type: "text", notNull: true },
+      { name: "target_date", type: "text", notNull: true },
+      { name: "milestones", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "current_value", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "target_value", type: "integer", notNull: true, defaultSql: "100" },
+      { name: "unit", type: "text", notNull: true, defaultSql: "'%'" },
+      { name: "is_currency_paise", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "auto_source", type: "text", notNull: true, defaultSql: "'NONE'" },
+      { name: "linked_entity_id", type: "text" },
+      { name: "check_in_notes_md", type: "text" },
+    ],
+    search: { title: ["title"], body: ["why_md", "category"] },
   },
 ];
 
