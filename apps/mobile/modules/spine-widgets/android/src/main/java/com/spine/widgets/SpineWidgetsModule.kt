@@ -32,16 +32,21 @@ class SpineWidgetsModule : Module() {
 
   private fun refreshAllProviders(context: Context) {
     val manager = AppWidgetManager.getInstance(context) ?: return
-    val providers = listOf(
-      TodayHabitsWidgetProvider::class.java,
-      HydrationFinanceWidgetProvider::class.java,
-      FocusGraceWidgetProvider::class.java,
-      QuickCaptureWidgetProvider::class.java,
+    val snapshot = SpineWidgetStore.load(context)
+    val providers: List<BaseSpineWidgetProvider> = listOf(
+      TodayHabitsWidgetProvider(),
+      HydrationFinanceWidgetProvider(),
+      FocusGraceWidgetProvider(),
+      QuickCaptureWidgetProvider(),
     )
-    for (cls in providers) {
+    for (provider in providers) {
+      val cls = provider::class.java
       val component = ComponentName(context, cls)
       val ids = manager.getAppWidgetIds(component)
       if (ids != null && ids.isNotEmpty()) {
+        for (id in ids) {
+          manager.updateAppWidget(id, provider.render(context, snapshot))
+        }
         val intent = Intent(context, cls).apply {
           action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
           putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
