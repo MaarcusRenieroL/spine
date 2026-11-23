@@ -214,6 +214,19 @@ CREATE TABLE IF NOT EXISTS gmail_connections (
 );
 `;
 
+const PG_MIGRATION_008 = `
+CREATE TABLE IF NOT EXISTS gcal_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT,
+  refresh_token_encrypted_json TEXT NOT NULL,
+  calendar_id TEXT NOT NULL DEFAULT 'primary',
+  sync_token TEXT,
+  last_synced_at_ms BIGINT,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL
+);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -226,6 +239,7 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       ["005_blocking_alerts", PG_MIGRATION_005],
       ["006_vault_key_revisions", PG_MIGRATION_006],
       ["007_gmail_connections", PG_MIGRATION_007],
+      ["008_gcal_connections", PG_MIGRATION_008],
     ];
     for (const [name, sql] of migrations) {
       await client.query(sql);

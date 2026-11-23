@@ -15,6 +15,7 @@ import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { type ServerConfig, loadServerConfig } from "./config.js";
 import { createAuthRoutes } from "./modules/auth/routes.js";
+import { createCalendarRoutes } from "./modules/calendar/routes.js";
 import { createFinanceRoutes, handleGmailOAuthCallback } from "./modules/finance/routes.js";
 import { createSettingsRoutes } from "./modules/settings/routes.js";
 import { createSyncRoutes } from "./modules/sync/routes.js";
@@ -106,6 +107,7 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   app.route("/api/v1/settings", createSettingsRoutes(db, config));
   app.route("/api/v1/sync", createSyncRoutes(db, config));
   app.route("/api/v1/finance", createFinanceRoutes(db, config));
+  app.route("/api/v1/calendar", createCalendarRoutes(db, config));
   // Legacy Life OS Google Cloud OAuth redirect URI alias
   app.get("/v1/batches/gmail/callback", (c) => handleGmailOAuthCallback(c, db, config));
 
