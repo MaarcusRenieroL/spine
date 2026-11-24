@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
 interface Segment {
@@ -7,14 +7,6 @@ interface Segment {
   lang?: string;
   content: string;
 }
-
-const TERMINAL_BG = "#111114";
-const TERMINAL_HEADER = "#1A1A1F";
-const TERMINAL_BORDER = "#27272A";
-const TERMINAL_FG = "#F4F4F5";
-const TERMINAL_MUTED = "#A1A1AA";
-const DIFF_ADD = "#4ADE80";
-const DIFF_DEL = "#F87171";
 
 function splitMarkdownSegments(raw: string): Segment[] {
   const lines = raw.split("\n");
@@ -156,6 +148,7 @@ export function ChatMessageView({ text }: { text: string }) {
 }
 
 export function DiffViewer({ diff, maxLines }: { diff: string; maxLines?: number }) {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const allLines = diff.split("\n");
   const shown = maxLines ? allLines.slice(0, maxLines) : allLines;
@@ -170,7 +163,7 @@ export function DiffViewer({ diff, maxLines }: { diff: string; maxLines?: number
             diffCursor += line.length + 1;
             const isAdd = line.startsWith("+") && !line.startsWith("+++");
             const isDel = line.startsWith("-") && !line.startsWith("---");
-            const color = isAdd ? DIFF_ADD : isDel ? DIFF_DEL : TERMINAL_FG;
+            const color = isAdd ? palette.accent : isDel ? palette.danger : palette.fg;
             return (
               <Text key={diffKey} style={[styles.diffLine, { color }]}>
                 {line || " "}
@@ -178,7 +171,7 @@ export function DiffViewer({ diff, maxLines }: { diff: string; maxLines?: number
             );
           })}
           {maxLines && allLines.length > maxLines ? (
-            <Text style={[styles.diffLine, { color: TERMINAL_MUTED }]}>
+            <Text style={[styles.diffLine, { color: palette.fgMuted }]}>
               … +{allLines.length - maxLines} more lines
             </Text>
           ) : null}
@@ -208,8 +201,8 @@ const createStyles = (palette: ThemePalette) =>
     inlinePlain: { color: palette.fg },
     codeCard: {
       borderWidth: 1,
-      borderColor: TERMINAL_BORDER,
-      backgroundColor: TERMINAL_BG,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
       borderRadius: 12,
       overflow: "hidden",
     },
@@ -219,9 +212,9 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "space-between",
       paddingHorizontal: 12,
       paddingVertical: 7,
-      backgroundColor: TERMINAL_HEADER,
+      backgroundColor: palette.surface,
       borderBottomWidth: 1,
-      borderBottomColor: TERMINAL_BORDER,
+      borderBottomColor: palette.border,
     },
     codeDots: {
       flexDirection: "row",
@@ -231,13 +224,13 @@ const createStyles = (palette: ThemePalette) =>
       width: 7,
       height: 7,
       borderRadius: 4,
-      backgroundColor: "#3F3F46",
+      backgroundColor: palette.borderStrong,
     },
     codeLang: {
       fontFamily: MONO_FONT,
       fontSize: 10.5,
       fontWeight: "700",
-      color: TERMINAL_MUTED,
+      color: palette.fgMuted,
       textTransform: "uppercase",
       letterSpacing: 0.6,
     },
@@ -245,7 +238,7 @@ const createStyles = (palette: ThemePalette) =>
       fontFamily: MONO_FONT,
       fontSize: 12.5,
       lineHeight: 18,
-      color: TERMINAL_FG,
+      color: palette.fg,
       padding: 12,
     },
     diffInner: { padding: 12 },

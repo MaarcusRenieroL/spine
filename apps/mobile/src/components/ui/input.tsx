@@ -114,8 +114,6 @@ const createStyles = (palette: ThemePalette) =>
       borderRadius: 10,
       paddingHorizontal: 12,
     },
-    boxFocused: { backgroundColor: palette.surface, borderColor: palette.fg },
-    boxError: { backgroundColor: palette.dangerSurface, borderColor: palette.danger },
     boxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
     leftIcon: { marginRight: 8 },
     field: {

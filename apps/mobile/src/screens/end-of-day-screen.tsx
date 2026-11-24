@@ -185,7 +185,7 @@ export function EndOfDayScreen() {
           </Card>
         )}
 
-        <SectionLabel label={`Slipped — Due Today, Still Open (${slippedTasks.length})`} />
+        <SectionLabel label={`Slipped — Overdue & Due Today (${slippedTasks.length})`} />
         {slippedTasks.length > 0 ? (
           <ListGroup>
             {slippedTasks.map((item, idx) => (

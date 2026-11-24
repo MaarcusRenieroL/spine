@@ -35,10 +35,12 @@ function computeMenuPosition(rect: AnchorRect): {
   left: number;
   width: number;
 } {
-  const windowHeight = Dimensions.get("window").height;
+  const { width: windowWidth, height: windowHeight } = Dimensions.get("window");
   const fitsBelow = rect.y + rect.height + 4 + MAX_MENU_HEIGHT <= windowHeight - 16;
   const top = fitsBelow ? rect.y + rect.height + 4 : Math.max(16, rect.y - MAX_MENU_HEIGHT - 4);
-  return { top, left: rect.x, width: rect.width };
+  const width = Math.min(windowWidth - 32, Math.max(rect.width, 240));
+  const left = Math.max(16, Math.min(rect.x, windowWidth - width - 16));
+  return { top, left, width };
 }
 
 export function Select<T extends string = string>({
@@ -83,7 +85,9 @@ export function Select<T extends string = string>({
     }
   }
 
-  const pos = rect ? computeMenuPosition(rect) : { top: 120, left: 20, width: 280 };
+  const pos = rect
+    ? computeMenuPosition(rect)
+    : { top: 120, left: 16, width: Math.min(Dimensions.get("window").width - 32, 320) };
 
   return (
     <View style={styles.wrap}>
@@ -161,7 +165,7 @@ export function Select<T extends string = string>({
                       ]}
                     >
                       <RNText
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.optionLabel,
                           { color: palette.fg },
@@ -236,7 +240,9 @@ export function MultiSelect<T extends string = string>({
     }
   }
 
-  const pos = rect ? computeMenuPosition(rect) : { top: 120, left: 20, width: 280 };
+  const pos = rect
+    ? computeMenuPosition(rect)
+    : { top: 120, left: 16, width: Math.min(Dimensions.get("window").width - 32, 320) };
 
   return (
     <View style={styles.wrap}>
@@ -314,7 +320,7 @@ export function MultiSelect<T extends string = string>({
                       ]}
                     >
                       <RNText
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.optionLabel,
                           { color: palette.fg },

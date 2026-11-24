@@ -732,18 +732,6 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
     pressed: { opacity: 0.75 },
-    themeGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 10,
-    },
-    themeCard: {
-      flexBasis: "47%",
-      flexGrow: 1,
-      borderRadius: 16,
-      padding: 13,
-      gap: 5,
-    },
     themeTopRow: {
       flexDirection: "row",
       alignItems: "center",

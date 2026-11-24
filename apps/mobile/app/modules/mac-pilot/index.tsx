@@ -250,7 +250,7 @@ export default function RemoteMacHubScreen() {
           <HeroBanner
             kicker="Remote Mac · Setup"
             title="Connect Your Mac"
-            subtitle="Pair your standalone Mac daemon over Tailscale or LAN to run coding agents and browse files."
+            subtitle="Pair your Mac daemon over Tailscale or LAN to run agents & browse files."
             right={
               <Pressable
                 onPress={() => router.push("/settings")}
@@ -287,13 +287,14 @@ export default function RemoteMacHubScreen() {
               <Pressable
                 key={opt.id}
                 onPress={() => setFilter(opt.id)}
-                style={[
+                style={({ pressed }) => [
                   styles.filterPill,
                   { borderColor: palette.border, backgroundColor: palette.surface },
                   active && {
                     backgroundColor: palette.invertedBg,
                     borderColor: palette.invertedBg,
                   },
+                  pressed && { opacity: 0.72 },
                 ]}
               >
                 <Text

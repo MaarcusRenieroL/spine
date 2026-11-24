@@ -416,6 +416,8 @@ export function SegmentedControl<T extends string>({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+          overScrollMode="never"
           contentContainerStyle={styles.segmentScrollContent}
         >
           {options.map((opt) => {

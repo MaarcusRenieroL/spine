@@ -36,7 +36,11 @@ export function NoteCard({
   const excerpt = extractPlainExcerpt(note.bodyMd);
 
   return (
-    <Pressable onPress={onPress}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => pressed && { opacity: 0.72 }}
+    >
       <Card style={styles.noteCard}>
         <View style={styles.noteTopRow}>
           <View style={styles.noteBadges}>

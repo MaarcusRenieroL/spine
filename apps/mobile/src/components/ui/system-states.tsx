@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { useSyncStore } from "../../state/sync-store";
+import { computeSyncConfidence, useSyncStore } from "../../state/sync-store";
 import { useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { Button } from "./button";
@@ -98,18 +98,29 @@ export function SyncStatusPill() {
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
   const lastError = useSyncStore((s) => s.lastError);
+  const lastSyncedAtMs = useSyncStore((s) => s.lastSyncedAtMs);
   const syncNow = useSyncStore((s) => s.syncNow);
 
-  const isError = status === "error" || Boolean(lastError);
+  const confidence = computeSyncConfidence({
+    status,
+    pendingCount,
+    lastError,
+    lastSyncedAtMs,
+    nowMs: Date.now(),
+  });
+  const isOffline = confidence.kind === "offline";
+  const isError = confidence.kind === "error";
   const dangerSurface = palette.isDark ? "rgba(239, 68, 68, 0.14)" : "#FEF2F2";
   const label =
-    status === "syncing"
+    confidence.kind === "syncing"
       ? "Syncing"
-      : isError
-        ? "Sync error"
-        : pendingCount > 0
-          ? `${pendingCount} pending`
-          : "Synced";
+      : isOffline
+        ? "Offline"
+        : isError
+          ? "Sync error"
+          : pendingCount > 0
+            ? `${pendingCount} pending`
+            : "Synced";
 
   return (
     <Pressable
