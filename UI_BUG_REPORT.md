@@ -1,5 +1,38 @@
 # Spine Mobile — UI Bug Report & Module Feature Audit
 
+**Latest Live QA:** 2026-12-15 (`7445be1`, Release APK on `spine-test` Android 15 / API 36 emulator, 1080×2400, Gruvbox Dark, 16 routes screenshotted + `logcat` checked)  
+**Original Report:** 2026-12-09  
+
+---
+
+## 2026-12-15 Live Emulator QA & Remaining Open Issues
+
+Drove the release-mode Android APK across **16 routes** (`Today`, `Tasks`, `Habits`, `Finance`, `Focus`, `Knowledge`, `Health`, `Goals`, `Contacts`, `Calendar`, `Vault`, `Automations`, `Inbox`, `Settings`, `Remote Mac`, `End of Day`).
+
+- **Logcat:** **0** `ReactNativeJS:W`, `ReactNativeJS:E`, or `AndroidRuntime:E` errors across all 16 routes.
+- **Verified Fixed Since `511fa39`:**
+  - Biometric `app_cancel` race & error humanization (`a488fc3`)
+  - Habit/Task modal `KeyboardAvoidingView`, scrollable Inbox Triage modal, reactive pull-to-refresh in Vault & Automations, numeric habit stepper layout, empty-state `Select` hiding in Contacts/Goals, and cold-start hydration on all detail screens (`7a2985e`, `8970d70`, `91e1be4`)
+  - Android VPN/Device Admin `startActivityForResult` + manifest `exported="true"` + dialog whitelist (`eabf28c`)
+  - Bespoke 4-layout Android widgets with instant `updateAppWidget` refresh (`7445be1`)
+
+### Still-Open Bugs (Confirmed in 2026-12-15 Live Screenshots & Source)
+
+| # | Severity | Bug | File:Line | Evidence & Impact |
+|---|---|---|---|---|
+| **24** | **P1** | **Header `SyncStatusPill` shows red `"Sync error"` when offline** | `apps/mobile/src/components/ui/system-states.tsx:103-112` | Live-confirmed in `01-today.png` through `15-mac-pilot.png`: `SyncStatusPill` checks `status === "error" \|\| Boolean(lastError)` and ignores `status === "offline"`, so it paints a red `• Sync error` pill in the top bar of every screen while `TodayView` (`computeSyncConfidence`) right below says `Offline · Never synced · 45 changes waiting`. |
+| **25** | **P1** | **Remote Mac HeroBanner subtitle clips mid-word** | `apps/mobile/app/modules/mac-pilot/index.tsx` | Live-confirmed in `15-mac-pilot.png`: `"Pair your standalone Mac daemon over Tailscale or LAN to run coding agents and b..."` clips mid-word at 2 lines. |
+| **14** | **P1** | **Hardcoded status/terminal colors in Remote Mac** | `apps/mobile/src/screens/mac-pilot/command-tab.tsx:799-821`, `chat-message-view.tsx:11-17` | Still hardcoded (`#FACC15`, `#4ADE80`, `#F87171`, `#FCA5A5`, `#111114`). Low contrast on light/inverted dark surfaces. |
+| **26** | **P2** | **Finance `ScrollView` segment strip shows small scroll-indicator artifact** | `apps/mobile/src/components/primitives.tsx:418` / `04-finance.png` | Live-confirmed in `04-finance.png`: a small white dot renders just below `"Transactions"` on the horizontal `SegmentedControl`. |
+| **27** | **P2** | **End-of-Day `"SLIPPED — DUE TODAY, STILL OPEN"` label includes prior-day overdue tasks** | `apps/mobile/src/screens/end-of-day-screen.tsx` | Live-confirmed in `16-end-of-day.png`: tasks due `2026-12-07`, `2026-12-09`, `2026-12-10` appear under `"SLIPPED — DUE TODAY, STILL OPEN (3)"`. |
+| **16 / 17** | **P2** | **Missing press feedback / accessibility labels on remaining secondary cards & controls** | `note-card.tsx`, `health-screen.tsx`, `knowledge-screen.tsx`, `calendar-screen.tsx` | Taps on some cards lack `pressed` opacity; 24 hour-slot `Pressable`s in Calendar and some icon buttons lack `accessibilityLabel`. |
+| **20** | **P2** | **`Select` menu clips long options to trigger width** | `apps/mobile/src/components/ui/select.tsx` | Narrow triggers (e.g. Finance category) clip long option labels at 1 line; fallback width assumes phone. |
+| **22** | **P2** | **Unused legacy styles in Settings, Calendar, Input, Primitives** | Multiple files | Dead `StyleSheet` keys from earlier redesigns remain in source. |
+
+---
+
+## Original Report (2026-12-09)
+
 **Date:** 2026-12-09  
 **Primary verification device:** Android 15 (API 36) emulator, Pixel 6 profile, 1080×2400 — **Gruvbox Dark** theme, seeded demo data  
 **Secondary:** iOS 27 Simulator (used only to unblock and validate the build; see the iOS caveat below)  
