@@ -64,7 +64,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Productivity",
     icon: "checkbox-outline",
     route: "/modules/tasks",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.5.x",
   },
   {
@@ -75,7 +75,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Productivity",
     icon: "calendar-outline",
     route: "/modules/calendar",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.5.x",
   },
   {
@@ -86,7 +86,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Productivity",
     icon: "flag-outline",
     route: "/modules/goals",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.5.x",
   },
   {

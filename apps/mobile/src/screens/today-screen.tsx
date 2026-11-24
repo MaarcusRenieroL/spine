@@ -1,13 +1,17 @@
+import { expandOccurrencesForRange, toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
+import { useCalendarStore } from "../state/calendar-store";
 import { useFocusStore } from "../state/focus-store";
+import { useGoalsStore } from "../state/goals-store";
 import { useHabitsStore } from "../state/habits-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useSyncStore } from "../state/sync-store";
+import { useTasksStore } from "../state/tasks-store";
 import { BW } from "../theme/bw";
 
 function getGreeting(hour: number): string {
@@ -36,6 +40,9 @@ export function TodayView({
   const { counts, saving, captureItem } = useInboxStore();
   const { routineView, loadHabits } = useHabitsStore();
   const { stats: focusStats, blocker, loadFocus } = useFocusStore();
+  const { views: taskViews, loadTasks } = useTasksStore();
+  const { allEvents, loadEvents } = useCalendarStore();
+  const { goals, loadGoals } = useGoalsStore();
   const {
     status: syncStatus,
     pendingCount,
@@ -47,7 +54,10 @@ export function TodayView({
   useEffect(() => {
     void loadHabits();
     void loadFocus();
-  }, [loadHabits, loadFocus]);
+    void loadTasks();
+    void loadEvents();
+    void loadGoals();
+  }, [loadHabits, loadFocus, loadTasks, loadEvents, loadGoals]);
 
   const [quickText, setQuickText] = useState("");
   const [quickError, setQuickError] = useState<string | null>(null);
@@ -180,6 +190,48 @@ export function TodayView({
           chevron
           isLast
           onPress={() => router.push("/modules/focus")}
+        />
+      </ListGroup>
+
+      <SectionLabel label="Tasks & Projects" />
+      <ListGroup>
+        <ListRow
+          label="Tasks Due Today"
+          subtitle={`${taskViews.today.length} due today · ${taskViews.overdue.length} overdue`}
+          value={`${taskViews.today.length + taskViews.overdue.length}`}
+          chevron
+          isLast
+          onPress={() => router.push("/modules/tasks")}
+        />
+      </ListGroup>
+
+      <SectionLabel label="Calendar & Goals" />
+      <ListGroup>
+        <ListRow
+          label="Today's Schedule"
+          subtitle={(() => {
+            const todayStr = toDateString();
+            const count = expandOccurrencesForRange(allEvents, todayStr, todayStr).length;
+            return count === 0
+              ? "No events scheduled today"
+              : `${count} event${count === 1 ? "" : "s"} today`;
+          })()}
+          value={`${expandOccurrencesForRange(allEvents, toDateString(), toDateString()).length}`}
+          chevron
+          onPress={() => router.replace("/modules/calendar")}
+        />
+        <ListRow
+          label="Active Goals"
+          subtitle={(() => {
+            const active = goals.filter((g) => g.payload.status === "ACTIVE");
+            return active.length === 0
+              ? "No active goals"
+              : `${active.length} active goal${active.length === 1 ? "" : "s"}`;
+          })()}
+          value={`${goals.filter((g) => g.payload.status === "ACTIVE").length}`}
+          chevron
+          isLast
+          onPress={() => router.replace("/modules/goals")}
         />
       </ListGroup>
     </View>

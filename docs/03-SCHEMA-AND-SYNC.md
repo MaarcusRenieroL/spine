@@ -111,6 +111,21 @@ Their columns come from `EntitySpec.columns`:
   `daily_cap_mins`, `weekly_grace_mins`, `used_grace_mins`,
   `earn_to_unlock_enabled`, `earn_habit_ids` (JSON), `reels_blocked_today`,
   `nsfw_keywords` (JSON), `anti_tamper_lock_until_ms`, `allowed_apps` (JSON)
+- **projects:** `title`, `description`, `status`, `target_deadline`, `icon`,
+  `is_template`, `sort_order`
+- **tasks:** `project_id`, `parent_task_id`, `title`, `description_md`, `status`,
+  `priority`, `due_date`, `due_time_hhmm`, `scheduled_date`, `estimated_mins`,
+  `tags` (JSON), `recurrence_rule`, `is_blocking_task`,
+  `blocked_by_task_ids` (JSON), `completed_at_ms`, `sort_order`
+- **calendar_events:** `title`, `description_md`, `location`, `start_date`,
+  `end_date`, `start_time_hhmm`, `end_time_hhmm`, `is_all_day`, `kind`,
+  `recurrence_rule`, `reminder_mins_before`, `is_blocking_reminder`,
+  `linked_task_id`, `google_event_id`, `google_calendar_id`, `google_etag`,
+  `ics_uid`, `color_tag`, `is_cancelled`
+- **goals:** `title`, `why_md`, `anti_goals` (JSON), `mode`, `status`, `category`,
+  `start_date`, `target_date`, `milestones` (JSON), `current_value`,
+  `target_value`, `unit`, `is_currency_paise`, `auto_source`,
+  `linked_entity_id`, `check_in_notes_md`
 
 Adding a spec automatically creates its local and server tables. No manual
 migration is required for a new entity.
@@ -141,6 +156,6 @@ review.
 
 ## 5. Not Yet Modeled
 
-The finance, tasks, calendar, goals, habits, focus, knowledge, health, career,
-comms, contacts and reviews tables described in the PRD do **not** exist yet.
+The knowledge, health, career, comms, contacts and reviews tables described in
+the PRD do **not** exist yet.
 They are added by declaring an `EntitySpec` when their module slice is built.

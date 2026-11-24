@@ -43,11 +43,11 @@
 - [x] **`SPINE-0.4.4`:** Screen Time & Reels/Shorts Counter/Blocker + System-Wide NSFW DNS & Keyword/Input Blocker + Anti-Tamper Lock (Regain-inspired UI). *(OS-level enforcement is `SPINE-1.3.x`.)*
 
 ## `SPINE-0.5.x` — Tasks, Projects, Calendar & Goals
-- **`SPINE-0.5.0`:** Tasks CRUD (Markdown, P1–P4, subtasks, flexible recurrence, Blocking Task flag) & Todoist-style NLP quick-add.
-- **`SPINE-0.5.1`:** Projects (List & Kanban Board views, `% complete` rollup, dependencies), Smart Filters (Today/Upcoming/Inbox), reusable templates, and overdue rollover/triage.
-- **`SPINE-0.5.2`:** Offline-First Calendar & Two-Way Google Calendar Sync (Day/3-Day/Week/Month/Agenda views, recurring events, Blocking Alert reminders, incremental `syncToken` two-way sync via self-hosted Google OAuth2).
-- **`SPINE-0.5.3`:** Native Time-Blocking (drag Tasks onto Calendar), toggleable module overlays (deadlines, EMI/CC due dates, Habits, Interviews), Day/Routine templates, and `.ics` Event Sharing & Import.
-- **`SPINE-0.5.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
+- [x] **`SPINE-0.5.0`:** Tasks CRUD (Markdown, P1–P4, subtasks, flexible recurrence, Blocking Task flag) & Todoist-style NLP quick-add.
+- [x] **`SPINE-0.5.1`:** Projects (List & Kanban Board views, `% complete` rollup, dependencies), Smart Filters (Today/Upcoming/Inbox), reusable templates, and overdue rollover/triage.
+- [x] **`SPINE-0.5.2`:** Offline-First Calendar & Two-Way Google Calendar Sync (Day/3-Day/Week/Month/Agenda views, recurring events, Blocking Alert reminders, incremental `syncToken` two-way sync via self-hosted Google OAuth2).
+- [x] **`SPINE-0.5.3`:** Native Time-Blocking (drag Tasks onto Calendar), toggleable module overlays (deadlines, EMI/CC due dates, Habits, Interviews), Day/Routine templates, and `.ics` Event Sharing & Import.
+- [x] **`SPINE-0.5.4`:** Goals & Milestones (Milestone, Numeric/Metric, Habit-linked modes; auto-updated cross-module progress; pace indicator; "Why" & Anti-Goals).
 
 ## `SPINE-0.6.x` — Knowledge Base & Daily Journal
 - **`SPINE-0.6.0`:** Nested Folders tree, `#tags`, pinned hubs/MOCs, customizable status pipeline, and Rich Markdown Editor (toggles, callouts, code, tables, LaTeX, Mermaid).
