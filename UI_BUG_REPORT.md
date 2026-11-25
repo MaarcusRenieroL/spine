@@ -16,7 +16,7 @@ Drove the release-mode Android APK across **16 routes** (`Today`, `Tasks`, `Habi
   - Android VPN/Device Admin `startActivityForResult` + manifest `exported="true"` + dialog whitelist (`eabf28c`)
   - Bespoke 4-layout Android widgets with instant `updateAppWidget` refresh (`7445be1`)
 
-### Still-Open Bugs (Confirmed in 2026-12-15 Live Screenshots & Source)
+### Still-Open Bugs (Confirmed in 2026-12-15 Live Screenshots & Source — **All Resolved in `1a9ad4f`**)
 
 | # | Severity | Bug | File:Line | Evidence & Impact |
 |---|---|---|---|---|
