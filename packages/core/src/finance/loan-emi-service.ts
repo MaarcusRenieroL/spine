@@ -156,7 +156,10 @@ export class LoanEmiService {
         // This is a payment (debit to liability account)
         const paymentAmount = payload.amount_paise;
         const interestDue = Math.round(remainingPrincipal * monthlyRate);
-        const principalPaid = Math.min(paymentAmount - interestDue, remainingPrincipal);
+        const principalPaid = Math.max(
+          0,
+          Math.min(paymentAmount - interestDue, remainingPrincipal),
+        );
         const actualInterest = paymentAmount - principalPaid;
 
         totalPaid += paymentAmount;
@@ -259,8 +262,9 @@ export class LoanEmiService {
     const dueDate = new Date(payload.next_due_at_ms);
 
     for (let i = 0; i < payload.remaining_tenure_months; i++) {
+      if (remainingPrincipal <= 0) break;
       const interestDue = Math.round(remainingPrincipal * monthlyRate);
-      const principalPaid = Math.min(emi - interestDue, remainingPrincipal);
+      const principalPaid = Math.max(0, Math.min(emi - interestDue, remainingPrincipal));
       const totalPayment = principalPaid + interestDue;
 
       schedule.push({
@@ -296,6 +300,10 @@ export class LoanEmiService {
     monthlyRate: number,
   ): number {
     if (remainingPrincipal <= 0) return 0;
+    if (emi <= 0) return 999; // Never pays off
+    if (monthlyRate <= 0) {
+      return Math.ceil(remainingPrincipal / emi);
+    }
     if (emi <= remainingPrincipal * monthlyRate) return 999; // Never pays off
 
     // Formula: n = -log(1 - r*P/EMI) / log(1 + r)

@@ -51,13 +51,21 @@ export function normalizeMerchant(raw: string): string {
   return cleaned.slice(0, 80);
 }
 
+function toLocalDateBucket(ms: number): string {
+  const d = new Date(ms);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function computeFinanceDeduplicationHash(input: {
   amountPaise: number;
   occurredAtMs: number;
   merchant?: string | null;
   sourceRef?: string | null;
 }): string {
-  const dateBucket = new Date(input.occurredAtMs).toISOString().slice(0, 10);
+  const dateBucket = toLocalDateBucket(input.occurredAtMs);
   const normMerchant = (input.merchant ?? "").trim().toLowerCase();
   const ref = (input.sourceRef ?? "").trim();
   const canonical = `${dateBucket}|${Math.abs(Math.round(input.amountPaise))}|${normMerchant}|${ref}`;
@@ -66,9 +74,14 @@ export function computeFinanceDeduplicationHash(input: {
 
 function parseRupeeStringToPaise(raw: string): number | null {
   const cleaned = raw.replace(/,/g, "").trim();
-  const num = Number(cleaned);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  const match = /^\+?(\d+)(?:\.(\d+))?$/.exec(cleaned);
+  if (!match) return null;
+  const rupees = Number.parseInt(match[1]!, 10);
+  const fracRaw = (match[2] ?? "").slice(0, 2).padEnd(2, "0");
+  const paise = Number.parseInt(fracRaw || "0", 10);
+  const total = rupees * 100 + paise;
+  if (!Number.isSafeInteger(total) || total <= 0) return null;
+  return total;
 }
 
 export function parseBankAlertText(
@@ -279,17 +292,19 @@ export function parseBankCsvStatement(csvText: string): ParsedFinanceTransaction
       }
     } else if (amountCol >= 0) {
       const rawAmt = (cols[amountCol] ?? "").replace(/,/g, "").trim();
-      const num = Number(rawAmt);
-      if (Number.isFinite(num) && num !== 0) {
-        amountPaise = Math.round(Math.abs(num) * 100);
+      const isNegative = rawAmt.startsWith("-");
+      const unsignedAmt = rawAmt.replace(/^[+-]/, "");
+      const parsedPaise = parseRupeeStringToPaise(unsignedAmt);
+      if (parsedPaise !== null) {
+        amountPaise = parsedPaise;
         const typeStr = (typeCol >= 0 ? cols[typeCol] : "")?.toLowerCase() ?? "";
         if (
           typeStr.includes("cr") ||
           typeStr.includes("credit") ||
-          (num > 0 && typeCol < 0 && rawAmt.startsWith("+"))
+          (!isNegative && typeCol < 0 && rawAmt.startsWith("+"))
         ) {
           entryType = "INCOME";
-        } else if (num < 0 || typeStr.includes("dr") || typeStr.includes("debit")) {
+        } else if (isNegative || typeStr.includes("dr") || typeStr.includes("debit")) {
           entryType = "EXPENSE";
         }
       }

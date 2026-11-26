@@ -9,6 +9,7 @@ import {
   LocalDatabase,
   SubscriptionService,
   computeExpenseShares,
+  computeFinanceDeduplicationHash,
   evaluateFinanceAlerts,
   initLocalDatabase,
   normalizeMerchant,
@@ -446,5 +447,137 @@ describe("Finance core services", () => {
     } finally {
       await executor.close();
     }
+  });
+
+  it("handles 0% No-Cost EMI loans and partial payments below interest due", async () => {
+    const { executor, ledger, loans } = await setupFinanceDb();
+    try {
+      const bank = await ledger.createAccount(
+        { name: "Checking", type: "ASSET", sub_type: "BANK", balance_paise: 1_000_000 },
+        "scope-1",
+      );
+      const loanAcc = await ledger.createAccount(
+        { name: "No-Cost EMI", type: "LIABILITY", sub_type: "LOAN" },
+        "scope-1",
+      );
+      const dueMs = Date.now() + 10 * 86_400_000;
+      const noCostLoan = await loans.createLoanEmi({
+        account_id: loanAcc.id,
+        original_principal_paise: 100_000,
+        interest_rate_annual_bps: 0,
+        tenure_months: 4,
+        emi_amount_paise: 25_000,
+        next_due_at_ms: dueMs,
+      });
+
+      const status = await loans.getLoanEmiStatus(noCostLoan.id);
+      expect(status?.months_remaining).toBe(4);
+      expect(status?.estimated_total_interest_paise).toBe(0);
+
+      const schedule = await loans.getPaymentSchedule(noCostLoan.id);
+      expect(schedule).toHaveLength(4);
+      expect(schedule.reduce((acc, s) => acc + s.principal_paise, 0)).toBe(100_000);
+      expect(schedule[3]?.remaining_principal_paise).toBe(0);
+
+      // Partial payment smaller than monthly interest on an interest-bearing loan
+      const interestLoanAcc = await ledger.createAccount(
+        { name: "Personal Loan", type: "LIABILITY", sub_type: "LOAN" },
+        "scope-1",
+      );
+      const interestLoan = await loans.createLoanEmi({
+        account_id: interestLoanAcc.id,
+        original_principal_paise: 1_200_000,
+        interest_rate_annual_bps: 1200, // 1% monthly = 12,000 paise
+        tenure_months: 12,
+        emi_amount_paise: 106_619,
+        next_due_at_ms: dueMs,
+      });
+      await ledger.createEntry({
+        entry_type: "TRANSFER",
+        occurred_at_ms: Date.now() - 86_400_000,
+        legs: [
+          {
+            account_id: interestLoanAcc.id,
+            amount_paise: 5_000,
+            counterparty_account_id: bank.id,
+          },
+          {
+            account_id: bank.id,
+            amount_paise: -5_000,
+            counterparty_account_id: interestLoanAcc.id,
+          },
+        ],
+      });
+      const recalculated = await loans.recalculateLoan(interestLoan.id);
+      expect(recalculated?.payload.remaining_principal_paise).toBe(1_200_000);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it("advances DAILY and WEEKLY subscriptions past today and respects start_at_ms in projections", async () => {
+    const { executor, subs } = await setupFinanceDb();
+    try {
+      const now = new Date();
+      const startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const daily = await subs.createSubscription({
+        name: "Daily Coffee",
+        amount_paise: 10_000,
+        frequency: "DAILY",
+        billing_day: 1,
+        start_at_ms: startOfTodayMs,
+      });
+      const weekly = await subs.createSubscription({
+        name: "Weekly Milk",
+        amount_paise: 20_000,
+        frequency: "WEEKLY",
+        billing_day: 1,
+        start_at_ms: startOfTodayMs,
+      });
+
+      const dailyStatus = await subs.getSubscriptionStatus(daily.id);
+      const weeklyStatus = await subs.getSubscriptionStatus(weekly.id);
+      expect(dailyStatus?.days_until_next).toBeGreaterThanOrEqual(0);
+      expect(dailyStatus?.is_overdue).toBe(false);
+      expect(weeklyStatus?.days_until_next).toBeGreaterThanOrEqual(0);
+      expect(weeklyStatus?.is_overdue).toBe(false);
+
+      const projection = await subs.getMonthlyProjection(1);
+      expect(projection).toHaveLength(1);
+      // Should not project billing dates before start_at_ms (today)
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const maxRemainingDays = daysInMonth - now.getDate() + 1;
+      const maxExpected = maxRemainingDays * 10_000 + Math.ceil(maxRemainingDays / 7) * 20_000;
+      expect(projection[0]?.projected_paise).toBeLessThanOrEqual(maxExpected);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it("parses decimal INR amounts in integer paise and hashes local calendar dates consistently", () => {
+    const alert = parseBankAlertText("Debited ₹19.99 at Swiggy");
+    expect(alert?.amount_paise).toBe(1999);
+
+    const csv = [
+      "Date,Description,Amount",
+      "05 Dec 2026,Swiggy Order,+1234.5",
+      "05 Dec 2026,Uber Ride,-19.99",
+    ].join("\n");
+    const rows = parseBankCsvStatement(csv);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.amount_paise).toBe(123450);
+    expect(rows[1]?.amount_paise).toBe(1999);
+
+    const midnightHash = computeFinanceDeduplicationHash({
+      amountPaise: 1999,
+      occurredAtMs: new Date(2026, 11, 5, 0, 0, 0).getTime(),
+      merchant: "Swiggy",
+    });
+    const afternoonHash = computeFinanceDeduplicationHash({
+      amountPaise: 1999,
+      occurredAtMs: new Date(2026, 11, 5, 14, 30, 0).getTime(),
+      merchant: "Swiggy",
+    });
+    expect(midnightHash).toBe(afternoonHash);
   });
 });

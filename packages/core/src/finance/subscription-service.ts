@@ -282,8 +282,8 @@ export class SubscriptionService {
     // Start from the billing day of the current or next period
     let nextDate = new Date(now.getFullYear(), now.getMonth(), billingDay);
 
-    // If today is past the billing day this month, move to next period
-    if (nextDate <= now) {
+    // Advance until we reach a future billing date
+    while (nextDate <= now) {
       switch (frequency) {
         case "DAILY":
           nextDate.setDate(nextDate.getDate() + 1);
@@ -336,8 +336,8 @@ export class SubscriptionService {
     let count = 0;
     const current = new Date(start.getFullYear(), start.getMonth(), billingDay);
 
-    // If the first billing day is before start, move to next
-    if (current < start) {
+    // Advance until we reach the first billing date inside [start, end]
+    while (current < start) {
       switch (frequency) {
         case "DAILY":
           current.setDate(current.getDate() + 1);

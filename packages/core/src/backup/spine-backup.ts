@@ -56,12 +56,43 @@ export async function restoreEncryptedSpineBackup(
   dek: Uint8Array,
   archiveText: string,
 ): Promise<{ restoredCount: number; exportedAtMs: number }> {
-  const envelope = JSON.parse(archiveText) as DualLayerEnvelope;
+  let envelope: DualLayerEnvelope;
+  try {
+    envelope = JSON.parse(archiveText) as DualLayerEnvelope;
+  } catch {
+    throw new Error("Invalid .spinebackup archive format");
+  }
+
   const bytes = decryptDualLayer(dek, envelope, BACKUP_AAD_CONTEXT);
-  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as SpineBackupPayload;
+
+  let parsed: SpineBackupPayload;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes)) as SpineBackupPayload;
+  } catch {
+    throw new Error("Invalid .spinebackup archive format");
+  }
 
   if (parsed.format !== "spinebackup" || parsed.version !== 1 || !Array.isArray(parsed.entities)) {
     throw new Error("Invalid .spinebackup archive format");
+  }
+
+  const validTypes = new Set<string>(listEntitySpecs().map((s) => s.type));
+  for (const item of parsed.entities) {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      typeof item.entity_type !== "string" ||
+      !validTypes.has(item.entity_type) ||
+      typeof item.id !== "string" ||
+      item.id.length === 0 ||
+      !item.payload ||
+      typeof item.payload !== "object" ||
+      Array.isArray(item.payload) ||
+      typeof item.created_at_ms !== "number" ||
+      !Number.isFinite(item.created_at_ms)
+    ) {
+      throw new Error("Invalid .spinebackup archive format");
+    }
   }
 
   let restoredCount = 0;

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -34,8 +35,29 @@ class SpineBlockingOverlayActivity : Activity() {
     }
   }
 
+  private fun goHome() {
+    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+      addCategory(Intent.CATEGORY_HOME)
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+    startActivity(homeIntent)
+    finish()
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun onBackPressed() {
+    goHome()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      onBackInvokedDispatcher.registerOnBackInvokedCallback(
+        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+      ) {
+        goHome()
+      }
+    }
     val reason = intent?.getStringExtra(EXTRA_REASON) ?: "Blocked by Spine"
     val deepLink = intent?.getStringExtra(EXTRA_DEEP_LINK) ?: "spine://modules/focus"
 
@@ -137,12 +159,7 @@ class SpineBlockingOverlayActivity : Activity() {
         dp(48),
       )
       setOnClickListener {
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-          addCategory(Intent.CATEGORY_HOME)
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        startActivity(homeIntent)
-        finish()
+        goHome()
       }
     }
 

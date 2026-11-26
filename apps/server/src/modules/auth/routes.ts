@@ -540,7 +540,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     }
 
     const envelope = JSON.parse(twoFactor.secret_enc_json) as DualLayerEnvelope;
-    const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope);
+    const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope, `two_factor:${user.id}`);
     if (!verifyTotpCode(secret, parsed.data.code)) {
       return c.json({ error: "Invalid 6-digit authenticator code", code: "INVALID_TOTP" }, 401);
     }
@@ -579,7 +579,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     }
 
     const envelope = JSON.parse(twoFactor.secret_enc_json) as DualLayerEnvelope;
-    const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope);
+    const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope, `two_factor:${user.id}`);
     if (!verifyTotpCode(secret, parsed.data.code)) {
       return c.json({ error: "Invalid TOTP code", code: "INVALID_TOTP" }, 401);
     }

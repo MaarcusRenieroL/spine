@@ -118,8 +118,12 @@ class SpineLiveSurfaceModule : Module() {
         builder.setProgress(100, (progress * 100).toInt(), false)
       }
 
-      manager.notify(NOTIFICATION_ID, builder.build())
-      true
+      try {
+        manager.notify(NOTIFICATION_ID, builder.build())
+        true
+      } catch (_: SecurityException) {
+        false
+      }
     }
 
     AsyncFunction("end") {

@@ -6,7 +6,7 @@ import {
   restoreEncryptedSpineBackup,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
-import { randomBytes } from "@spine/crypto";
+import { encryptDualLayer, randomBytes } from "@spine/crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 describe(".spinebackup encrypted export & restore", () => {
@@ -47,5 +47,40 @@ describe(".spinebackup encrypted export & restore", () => {
     const crm2 = new CareerCrmService(db2);
     expect(await crm2.listContacts()).toHaveLength(1);
     expect(await crm2.listJobApps()).toHaveLength(1);
+  });
+
+  it("rejects corrupt JSON and unknown entity types atomically without partial writes", async () => {
+    const dek = randomBytes(32);
+    await expect(restoreEncryptedSpineBackup(db2, dek, "{not-json")).rejects.toThrow(
+      "Invalid .spinebackup archive format",
+    );
+
+    const corruptPayload = {
+      format: "spinebackup",
+      version: 1,
+      exported_at_ms: Date.now(),
+      total_records: 2,
+      entities: [
+        {
+          entity_type: "contact",
+          id: "01940000-0000-7000-8000-000000000001",
+          payload: { name: "Valid Before Corrupt" },
+          created_at_ms: Date.now(),
+        },
+        {
+          entity_type: "not_a_real_entity",
+          id: "01940000-0000-7000-8000-000000000002",
+          payload: { foo: "bar" },
+          created_at_ms: Date.now(),
+        },
+      ],
+    };
+    const envelope = encryptDualLayer(dek, JSON.stringify(corruptPayload), "spine:backup:v1");
+    await expect(restoreEncryptedSpineBackup(db2, dek, JSON.stringify(envelope))).rejects.toThrow(
+      "Invalid .spinebackup archive format",
+    );
+
+    const crm2 = new CareerCrmService(db2);
+    expect(await crm2.listContacts()).toHaveLength(0);
   });
 });
