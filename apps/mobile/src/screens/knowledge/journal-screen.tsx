@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { uuidv7 } from "@spine/core";
+import { toDateString, uuidv7 } from "@spine/core";
 import type { JournalAttachment, JournalTemplate } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -39,9 +39,10 @@ import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
 function shiftIsoDate(iso: string, deltaDays: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + deltaDays);
-  return d.toISOString().slice(0, 10);
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+  dt.setDate(dt.getDate() + deltaDays);
+  return toDateString(dt);
 }
 
 function getWeekStrip(anchorIso: string): string[] {
@@ -67,7 +68,7 @@ export function JournalScreen() {
   const updateJournalPrefs = useKnowledgeStore((s) => s.updateJournalPrefs);
   const vaultUnlocked = useVaultKeyStore((s) => s.unlocked);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toDateString();
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [mode, setMode] = useState<"EDIT" | "PREVIEW">("EDIT");
   const [settingsOpen, setSettingsOpen] = useState(false);

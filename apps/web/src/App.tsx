@@ -1,3 +1,4 @@
+import { toDateString } from "@spine/core";
 import { SPINE_VERSION } from "@spine/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -23,7 +24,7 @@ const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
 const store = new SpineWebStore();
 
 function todayDateIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toDateString();
 }
 
 function formatClock(sec: number): string {

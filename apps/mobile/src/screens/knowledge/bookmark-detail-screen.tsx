@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { uuidv7 } from "@spine/core";
+import { toDateString, uuidv7 } from "@spine/core";
 import type { BookmarkFlashcard, BookmarkHighlight, BookmarkStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -13,8 +13,8 @@ import type { ThemePalette } from "../../theme/themes";
 
 function addDaysIso(days: number): string {
   const d = new Date();
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  d.setDate(d.getDate() + days);
+  return toDateString(d);
 }
 
 export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {

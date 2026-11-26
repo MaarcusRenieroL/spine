@@ -7,6 +7,7 @@ import {
   getEmailReminderPayload,
   getJobAppPayload,
   getReviewSnapshotPayload,
+  toDateString,
 } from "@spine/core";
 import type {
   ContactInteractionChannel,
@@ -130,21 +131,21 @@ function computePeriodRange(period: ReviewPeriod): {
   endDate: string;
 } {
   const now = new Date();
-  const endDate = now.toISOString().slice(0, 10);
+  const endDate = toDateString(now);
   const start = new Date(now);
   if (period === "WEEKLY") {
-    start.setUTCDate(start.getUTCDate() - 6);
+    start.setDate(start.getDate() - 6);
     return {
       periodLabel: `Weekly Review (${endDate})`,
-      startDate: start.toISOString().slice(0, 10),
+      startDate: toDateString(start),
       endDate,
     };
   }
   if (period === "MONTHLY") {
-    start.setUTCDate(1);
+    start.setDate(1);
     return {
       periodLabel: `Monthly Review (${endDate.slice(0, 7)})`,
-      startDate: start.toISOString().slice(0, 10),
+      startDate: toDateString(start),
       endDate,
     };
   }
@@ -232,7 +233,7 @@ export const useCareerCrmStore = create<CareerCrmState>((set, get) => {
     },
 
     createJobApp: async (input) => {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = toDateString();
       await mutate("Failed to create job application", undefined, async (service) => {
         await service.createJobApp({
           company: input.company,
@@ -249,7 +250,7 @@ export const useCareerCrmStore = create<CareerCrmState>((set, get) => {
     },
 
     updateJobStage: async (id, stage) => {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = toDateString();
       const existing = get().jobApps.find((j) => j.id === id);
       await mutate("Failed to update job stage", undefined, async (service) => {
         await service.updateJobApp(id, {

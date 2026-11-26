@@ -279,9 +279,16 @@ function stripScheduleSpans(raw: string, matches: TokenMatch[]): string {
 }
 
 function toPaise(amountText: string): number {
-  const value = Number.parseFloat(amountText.replace(/[^\d.]/g, ""));
-  if (!Number.isFinite(value)) return 0;
-  return Math.round(value * 100);
+  const cleaned = amountText
+    .replace(/[₹,\s]/g, "")
+    .replace(/^rs\.?/i, "")
+    .trim();
+  if (!cleaned || !/^\d+(\.\d*)?$/.test(cleaned)) return 0;
+  const [wholePart = "0", fracPart = ""] = cleaned.split(".");
+  const whole = Number.parseInt(wholePart, 10);
+  if (!Number.isSafeInteger(whole)) return 0;
+  const paise = Number.parseInt(`${fracPart}00`.slice(0, 2), 10);
+  return whole * 100 + paise;
 }
 
 /** Collapses "next monday" to "monday" so the Tasks parser keeps a clean title. */

@@ -26,6 +26,8 @@ export function parseInrToPaise(rupees: number): number {
   return Math.round(rupees * 100);
 }
 
+import { toDateString } from "../habits/date-utils.js";
+
 export function toDateKey(nowMs: number = Date.now()): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
+  return toDateString(nowMs);
 }

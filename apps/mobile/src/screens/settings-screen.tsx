@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { exportEncryptedSpineBackup, restoreEncryptedSpineBackup } from "@spine/core";
+import { exportEncryptedSpineBackup, restoreEncryptedSpineBackup, toDateString } from "@spine/core";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
@@ -549,7 +549,7 @@ export function SettingsScreen() {
                     db,
                     vaultDek,
                   );
-                  const dateTag = new Date().toISOString().slice(0, 10);
+                  const dateTag = toDateString();
                   const path = `${FileSystem.cacheDirectory ?? ""}spine-${dateTag}.spinebackup`;
                   await FileSystem.writeAsStringAsync(path, archiveText);
                   if (await Sharing.isAvailableAsync()) {
@@ -611,7 +611,12 @@ export function SettingsScreen() {
         </Pressable>
       </View>
 
-      <Modal visible={editingName} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={editingName}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setEditingName(false)}
+      >
         <SafeAreaView style={[styles.modalSafe, { backgroundColor: palette.bg }]}>
           <NavHeader
             title="Display Name"
@@ -651,7 +656,12 @@ export function SettingsScreen() {
         </SafeAreaView>
       </Modal>
 
-      <Modal visible={confirmDelete} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={confirmDelete}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setConfirmDelete(false)}
+      >
         <SafeAreaView style={[styles.modalSafe, { backgroundColor: palette.bg }]}>
           <NavHeader
             title="Delete Account"

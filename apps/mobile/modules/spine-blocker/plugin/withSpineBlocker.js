@@ -22,6 +22,10 @@ function withSpineBlocker(config) {
     ensurePermission(manifest["uses-permission"], "android.permission.PACKAGE_USAGE_STATS");
     ensurePermission(manifest["uses-permission"], "android.permission.SYSTEM_ALERT_WINDOW");
     ensurePermission(manifest["uses-permission"], "android.permission.FOREGROUND_SERVICE");
+    ensurePermission(
+      manifest["uses-permission"],
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+    );
 
     const app = manifest.application?.[0];
     if (!app) return cfg;
@@ -58,6 +62,7 @@ function withSpineBlocker(config) {
         "android:label": "Spine NSFW DNS Guard",
         "android:permission": "android.permission.BIND_VPN_SERVICE",
         "android:exported": "true",
+        "android:foregroundServiceType": "specialUse",
       },
       "intent-filter": [
         {

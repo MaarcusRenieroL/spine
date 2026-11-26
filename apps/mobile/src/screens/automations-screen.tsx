@@ -474,7 +474,12 @@ export function AutomationsScreen() {
         </>
       )}
 
-      <Modal visible={createOpen} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={createOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCreateOpen(false)}
+      >
         <SafeAreaView style={styles.modalSafe}>
           <NavHeader
             title="New Automation Rule"

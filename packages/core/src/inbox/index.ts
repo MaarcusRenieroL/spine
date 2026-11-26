@@ -6,6 +6,7 @@ import type {
   UniversalInboxStatus,
 } from "@spine/types";
 import type { AutomationEngine } from "../automations/index.js";
+import { toDateString } from "../habits/date-utils.js";
 import type { EntityLinkService } from "../links/index.js";
 import type { LocalDatabase, LocalEntityRecord } from "../sqlite/index.js";
 import { uuidv7 } from "../utils/index.js";
@@ -99,7 +100,7 @@ async function materializeTriagedEntity(
 ): Promise<void> {
   const title = deriveInboxTitle(item);
   const body = deriveInboxBody(item);
-  const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+  const todayStr = toDateString(nowMs);
 
   switch (targetType) {
     case "task":

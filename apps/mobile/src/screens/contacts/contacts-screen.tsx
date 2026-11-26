@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { isKeepInTouchDue } from "@spine/core";
+import { isKeepInTouchDue, toDateString } from "@spine/core";
 import type { ContactInteractionChannel, ContactPayload } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -107,7 +107,7 @@ export function ContactsScreen() {
     mode: "onSubmit",
   });
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toDateString();
   const dueCount = useMemo(
     () => contacts.filter((c) => isKeepInTouchDue(c.payload, todayIso)).length,
     [contacts, todayIso],

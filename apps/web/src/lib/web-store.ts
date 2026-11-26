@@ -327,7 +327,7 @@ export class SpineWebStore {
       const outbox = await this.adapter.getOutbox();
       let pushed = 0;
       if (outbox.length > 0) {
-        const pushRes = await fetchImpl(`${config.serverUrl}/v1/sync/push`, {
+        const pushRes = await fetchImpl(`${config.serverUrl}/api/v1/sync/push`, {
           method: "POST",
           headers,
           body: JSON.stringify({
@@ -350,7 +350,7 @@ export class SpineWebStore {
       }
 
       const pullRes = await fetchImpl(
-        `${config.serverUrl}/v1/sync/pull?since=${encodeURIComponent(String(config.lastServerSeq))}`,
+        `${config.serverUrl}/api/v1/sync/pull?after_seq=${encodeURIComponent(String(config.lastServerSeq))}&limit=50`,
         { method: "GET", headers },
       );
       if (!pullRes.ok) {

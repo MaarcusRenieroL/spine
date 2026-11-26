@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { isFollowUpDue } from "@spine/core";
+import { isFollowUpDue, toDateString } from "@spine/core";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -66,7 +66,7 @@ export function EmailScreen() {
     mode: "onSubmit",
   });
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toDateString();
   const dueCount = useMemo(
     () => emailReminders.filter((e) => isFollowUpDue(e.payload, todayIso)).length,
     [emailReminders, todayIso],

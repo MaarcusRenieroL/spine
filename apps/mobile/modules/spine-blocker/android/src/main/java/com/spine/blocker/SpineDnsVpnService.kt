@@ -1,7 +1,12 @@
 package com.spine.blocker
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -13,6 +18,8 @@ import java.nio.ByteBuffer
 class SpineDnsVpnService : VpnService() {
   companion object {
     const val ACTION_STOP = "com.spine.blocker.STOP_DNS_VPN"
+    private const val CHANNEL_ID = "spine_dns_vpn"
+    private const val NOTIFICATION_ID = 41099
 
     @Volatile
     var isRunning: Boolean = false
@@ -37,6 +44,7 @@ class SpineDnsVpnService : VpnService() {
 
   private fun startVpn() {
     try {
+      promoteToForeground()
       val builder = Builder()
         .setSession("Spine NSFW DNS Guard")
         .addAddress("10.8.0.2", 32)
@@ -44,7 +52,10 @@ class SpineDnsVpnService : VpnService() {
         .addRoute("10.8.0.1", 32)
         .setMtu(1500)
 
-      tunInterface = builder.establish() ?: return
+      tunInterface = builder.establish() ?: run {
+        stopVpn()
+        return
+      }
       isRunning = true
 
       workerThread = Thread {
@@ -55,6 +66,47 @@ class SpineDnsVpnService : VpnService() {
       }
     } catch (_: Throwable) {
       stopVpn()
+    }
+  }
+
+  private fun promoteToForeground() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val manager = getSystemService(NotificationManager::class.java)
+      if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
+        val channel = NotificationChannel(
+          CHANNEL_ID,
+          "Spine DNS Guard",
+          NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+          description = "Keeps on-device adult-domain DNS filtering active"
+          setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+      }
+    }
+
+    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      Notification.Builder(this, CHANNEL_ID)
+    } else {
+      @Suppress("DEPRECATION")
+      Notification.Builder(this)
+    }
+
+    val notification = builder
+      .setContentTitle("Spine DNS Guard Active")
+      .setContentText("Filtering blocked adult domains on-device")
+      .setSmallIcon(android.R.drawable.ic_lock_lock)
+      .setOngoing(true)
+      .build()
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      startForeground(
+        NOTIFICATION_ID,
+        notification,
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+      )
+    } else {
+      startForeground(NOTIFICATION_ID, notification)
     }
   }
 
@@ -196,6 +248,12 @@ class SpineDnsVpnService : VpnService() {
     tunInterface = null
     workerThread?.interrupt()
     workerThread = null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+    } else {
+      @Suppress("DEPRECATION")
+      stopForeground(true)
+    }
   }
 
   override fun onRevoke() {

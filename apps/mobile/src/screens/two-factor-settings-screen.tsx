@@ -269,7 +269,12 @@ export function TwoFactorSettingsScreen() {
         </>
       )}
 
-      <Modal visible={confirmDisable} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={confirmDisable}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setConfirmDisable(false)}
+      >
         <SafeAreaView style={styles.modalSafe}>
           <NavHeader
             title="Disable 2FA"

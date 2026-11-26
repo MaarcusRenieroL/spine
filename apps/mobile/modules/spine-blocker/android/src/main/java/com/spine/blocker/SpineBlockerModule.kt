@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
@@ -25,7 +26,12 @@ class SpineBlockerModule : Module() {
     OnActivityResult { _, payload ->
       val context = appContext.reactContext ?: return@OnActivityResult
       if (payload.requestCode == REQ_VPN_PREPARE && payload.resultCode == Activity.RESULT_OK) {
-        context.startService(Intent(context, SpineDnsVpnService::class.java))
+        val intent = Intent(context, SpineDnsVpnService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          context.startForegroundService(intent)
+        } else {
+          context.startService(intent)
+        }
       }
     }
 
@@ -128,7 +134,11 @@ class SpineBlockerModule : Module() {
         return@AsyncFunction false
       }
       val intent = Intent(context, SpineDnsVpnService::class.java)
-      context.startService(intent)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        context.startForegroundService(intent)
+      } else {
+        context.startService(intent)
+      }
       true
     }
 

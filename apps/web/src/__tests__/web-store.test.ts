@@ -55,10 +55,10 @@ describe("SpineWebStore offline-first CRUD and sync", () => {
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith("/v1/sync/push")) {
+      if (url.endsWith("/api/v1/sync/push")) {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
-      if (url.includes("/v1/sync/pull?since=0")) {
+      if (url.includes("/api/v1/sync/pull?after_seq=0&limit=50")) {
         return new Response(
           JSON.stringify({
             next_seq: 42,

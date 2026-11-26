@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -126,7 +127,7 @@ export function KnowledgeScreen() {
     () => bookmarks.filter((b) => b.status !== "DONE").length,
     [bookmarks],
   );
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toDateString();
   const todayJournaled = useMemo(
     () => journalEntries.some((e) => e.entryDate === todayStr),
     [journalEntries, todayStr],

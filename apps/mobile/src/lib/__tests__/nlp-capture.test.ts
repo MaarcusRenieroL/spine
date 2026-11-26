@@ -209,6 +209,12 @@ describe("nlp-capture parser", () => {
       "2027-01-02",
     );
   });
+
+  it("parses INR amounts into exact integer paise without float drift", () => {
+    expect(parse("₹19.99 coffee").payload.amount_paise).toBe(1999);
+    expect(parse("₹1,250.5 dinner").payload.amount_paise).toBe(125050);
+    expect(parse("₹1200 rent").payload.amount_paise).toBe(120000);
+  });
 });
 
 // Route labels are part of the capture preview contract.

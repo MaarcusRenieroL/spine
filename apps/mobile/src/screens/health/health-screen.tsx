@@ -1,5 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { CURATED_FOODS, DEFAULT_WORKOUT_SPLITS, computeWeightMovingAverage } from "@spine/core";
+import {
+  CURATED_FOODS,
+  DEFAULT_WORKOUT_SPLITS,
+  computeWeightMovingAverage,
+  toDateString,
+} from "@spine/core";
 import type { MealSlot } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -122,7 +127,7 @@ export function HealthScreen() {
     void loadHealth();
   }, [loadHealth]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toDateString();
 
   const todayNutrition = useMemo(
     () => nutritionLogs.filter((n) => n.payload.log_date === todayIso),

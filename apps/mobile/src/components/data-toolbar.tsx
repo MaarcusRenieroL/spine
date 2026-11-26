@@ -108,7 +108,12 @@ export function DataToolbar<F extends string = string>({
         </ScrollView>
       ) : null}
 
-      <Modal visible={sheetOpen} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={sheetOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSheetOpen(false)}
+      >
         <SafeAreaView style={styles.modalSafe}>
           <NavHeader
             title="Filter & Sort"

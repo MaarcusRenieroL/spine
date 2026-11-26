@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { toDateString } from "@spine/core";
 import type { BookmarkStatus } from "@spine/types";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
@@ -25,9 +26,10 @@ const captureSchema = z.object({
 type CaptureValues = z.infer<typeof captureSchema>;
 
 function addDaysIso(baseIso: string, days: number): string {
-  const d = new Date(`${baseIso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  const [y, m, d] = baseIso.split("-").map(Number);
+  const dt = new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+  dt.setDate(dt.getDate() + days);
+  return toDateString(dt);
 }
 
 export function BookmarksScreen() {
@@ -56,7 +58,7 @@ export function BookmarksScreen() {
     mode: "onSubmit",
   });
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toDateString();
   const dueResurface = useMemo(
     () =>
       bookmarks.filter(

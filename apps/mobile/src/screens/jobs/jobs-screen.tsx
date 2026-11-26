@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { computeJobFunnel } from "@spine/core";
+import { computeJobFunnel, toDateString } from "@spine/core";
 import type { JobStage } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -339,7 +339,7 @@ export function JobsScreen() {
                 if (!roundModalJobId || !roundName.trim()) return;
                 void addInterviewRound(roundModalJobId, {
                   round_name: roundName.trim(),
-                  round_date: new Date().toISOString().slice(0, 10),
+                  round_date: toDateString(),
                   notes: roundNotes.trim(),
                   outcome: "PENDING",
                 });

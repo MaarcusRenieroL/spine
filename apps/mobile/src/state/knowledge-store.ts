@@ -6,6 +6,7 @@ import {
   getJournalEntryPayload,
   getNotePayload,
   getNoteVersionPayload,
+  toDateString,
   uuidv7,
 } from "@spine/core";
 import { type DualLayerEnvelope, decryptDualLayer, encryptDualLayer } from "@spine/crypto";
@@ -609,7 +610,7 @@ Non-overlapping field edits merge cleanly; true same-field collisions prefer the
             "# SQLite WAL Mode\n\nReaders do not block writers and writers do not block readers.",
           status: "TO_READ",
           tags: ["sqlite", "architecture"],
-          next_resurface_date: new Date().toISOString().slice(0, 10),
+          next_resurface_date: toDateString(),
         });
 
         if (guard.isCurrent(op)) {
