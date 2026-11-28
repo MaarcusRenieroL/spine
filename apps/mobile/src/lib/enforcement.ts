@@ -27,7 +27,8 @@ const inAppOnly: EnforcementBridge = {
     return {
       mode: "in_app",
       osAvailable: false,
-      notice: "This block only covers Spine. OS-wide enforcement arrives in SPINE-1.3.x.",
+      notice:
+        "This block covers Spine in-app. Enable OS Enforcement in Focus → Blocker for system-wide shields.",
     };
   },
   async apply() {

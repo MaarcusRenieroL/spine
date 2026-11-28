@@ -20,7 +20,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuthStore } from "../state/auth-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
-import { shouldShowBottomDock } from "./bottom-tab-bar";
+import { BOTTOM_DOCK_CLEARANCE, shouldShowBottomDock } from "./bottom-tab-bar";
 
 export function NavHeader({
   title,
@@ -82,7 +82,11 @@ export function Screen({
     shouldShowBottomDock(pathname);
   const inner = scroll ? (
     <ScrollView
-      contentContainerStyle={[styles.scrollContent, contentStyle]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        hasGlobalHeader && { paddingBottom: BOTTOM_DOCK_CLEARANCE },
+        contentStyle,
+      ]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={
@@ -109,7 +113,7 @@ export function Screen({
       {header}
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {inner}
         {footer ? (

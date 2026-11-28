@@ -156,7 +156,7 @@ export function ModuleSwitcherModal({
               </Pressable>
 
               <Pressable
-                onPress={() => navigateTo("/vault")}
+                onPress={() => navigateTo("/inbox")}
                 style={({ pressed }) => [
                   styles.quickTile,
                   { backgroundColor: palette.card, borderColor: palette.border },
@@ -164,18 +164,21 @@ export function ModuleSwitcherModal({
                 ]}
               >
                 <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="lock-closed-outline" size={17} color={palette.fg} />
+                  <Ionicons name="file-tray-outline" size={17} color={palette.fg} />
                 </View>
                 <View style={styles.quickCopy}>
-                  <RNText style={[styles.quickTitle, { color: palette.fg }]}>Vault</RNText>
-                  <RNText style={[styles.quickSub, { color: palette.fgMuted }]} numberOfLines={1}>
-                    {!vaultConfigured ? "Setup" : vaultUnlocked ? "Unlocked" : "Locked"}
+                  <RNText style={[styles.quickTitle, { color: palette.fg }]}>Inbox</RNText>
+                  <RNText
+                    style={[styles.quickSub, { color: palette.fgMuted }, TABULAR_NUMS]}
+                    numberOfLines={1}
+                  >
+                    {pendingInbox > 0 ? `${pendingInbox} pending` : "Quick capture"}
                   </RNText>
                 </View>
               </Pressable>
 
               <Pressable
-                onPress={() => navigateTo("/modules/mac-pilot")}
+                onPress={() => navigateTo("/modules/end-of-day")}
                 style={({ pressed }) => [
                   styles.quickTile,
                   { backgroundColor: palette.card, borderColor: palette.border },
@@ -183,12 +186,12 @@ export function ModuleSwitcherModal({
                 ]}
               >
                 <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="terminal-outline" size={17} color={palette.fg} />
+                  <Ionicons name="moon-outline" size={17} color={palette.fg} />
                 </View>
                 <View style={styles.quickCopy}>
-                  <RNText style={[styles.quickTitle, { color: palette.fg }]}>Remote Mac</RNText>
+                  <RNText style={[styles.quickTitle, { color: palette.fg }]}>End of Day</RNText>
                   <RNText style={[styles.quickSub, { color: palette.fgMuted }]} numberOfLines={1}>
-                    {!macDaemonUrl ? "Setup" : macWsConnected ? "Online" : "Offline"}
+                    Daily review
                   </RNText>
                 </View>
               </Pressable>

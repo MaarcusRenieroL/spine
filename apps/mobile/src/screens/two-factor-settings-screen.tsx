@@ -3,17 +3,19 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   Text as RNText,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { NavHeader, Row, Screen, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, Input, QrCode, Text } from "../components/ui";
+import { ModalSafeArea, NavHeader, Row, Screen, SectionLabel } from "../components/primitives";
+import { Badge, Button, Card, ErrorBanner, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
+import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import {
   type PasswordConfirmValues,
   passwordConfirmSchema,
@@ -42,18 +44,22 @@ export function TwoFactorSettingsScreen() {
 
   const [configuring, setConfiguring] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [copiedCodes, setCopiedCodes] = useState(false);
   const [confirmDisable, setConfirmDisable] = useState(false);
 
   const {
     control,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isValid, touchedFields, isSubmitted },
   } = useForm<{ code: string }>({
     resolver: zodResolver(twoFactorTotpSchema),
     defaultValues: { code: "" },
-    mode: "onTouched",
+    mode: "onChange",
   });
+  const totpInputValue = watch("code");
 
   const {
     control: disableControl,
@@ -72,6 +78,12 @@ export function TwoFactorSettingsScreen() {
   });
 
   const inSetupMode = !twoFactorEnabled || configuring;
+
+  useTotpAutoPaste(
+    (code) => setValue("code", code, { shouldValidate: true, shouldTouch: true }),
+    inSetupMode,
+    totpInputValue,
+  );
 
   useEffect(() => {
     clearError();
@@ -121,11 +133,7 @@ export function TwoFactorSettingsScreen() {
         />
       }
     >
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       {!inSetupMode ? (
         <>
@@ -158,6 +166,16 @@ export function TwoFactorSettingsScreen() {
                     </View>
                   ))}
                 </View>
+                <Button
+                  label={copiedCodes ? "Copied Backup Codes" : "Copy All Backup Codes"}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => {
+                    void copyToClipboard(backupCodes.map((c) => c.code).join("\n"));
+                    setCopiedCodes(true);
+                    setTimeout(() => setCopiedCodes(false), 2000);
+                  }}
+                />
               </Card>
             </>
           ) : null}
@@ -243,6 +261,9 @@ export function TwoFactorSettingsScreen() {
                   onBlur={onBlur}
                   placeholder="000000"
                   keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   style={styles.codeInput}
                   mono
                   error={touchedFields.code || isSubmitted ? errors.code?.message : undefined}
@@ -275,7 +296,7 @@ export function TwoFactorSettingsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setConfirmDisable(false)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <ModalSafeArea style={styles.modalSafe}>
           <NavHeader
             title="Disable 2FA"
             onBack={() => {
@@ -284,63 +305,59 @@ export function TwoFactorSettingsScreen() {
               setConfirmDisable(false);
             }}
           />
-          <View style={styles.modalBody}>
-            <Text variant="title">Turn off Two-Factor Auth?</Text>
-            <Text variant="muted">
-              Enter your current password to confirm. Signing in will only require your email and
-              password.
-            </Text>
-            {apiError ? (
-              <View style={styles.errorBanner}>
-                <RNText style={styles.errorBannerText}>{apiError}</RNText>
-              </View>
-            ) : null}
-            <Controller
-              control={disableControl}
-              name="password"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <Input
-                  label="Current Password"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="Enter your password"
-                  secureTextEntry
-                  error={
-                    disableTouched.password || isDisableSubmitted
-                      ? disableErrors.password?.message
-                      : undefined
-                  }
-                />
-              )}
-            />
-            <View style={styles.modalActions}>
-              <Pressable
-                disabled={!isDisableValid || loading}
-                onPress={handleDisableSubmit((vals) => void handleDisable(vals.password))}
-                style={({ pressed }) => [
-                  styles.dangerBtnSolid,
-                  loading && { opacity: 0.75 },
-                  !loading && !isDisableValid && { opacity: 0.45 },
-                  pressed && styles.dangerBtnPressed,
-                ]}
-              >
-                {loading ? <ActivityIndicator size="small" color={palette.bg} /> : null}
-                <RNText style={styles.dangerBtnSolidText}>
-                  {loading ? "Disabling..." : "Yes, Disable 2FA"}
-                </RNText>
-              </Pressable>
-              <Button
-                label="Keep 2FA Enabled"
-                onPress={() => {
-                  clearError();
-                  resetDisableForm({ password: "" });
-                  setConfirmDisable(false);
-                }}
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalBody}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text variant="title">Turn off Two-Factor Auth?</Text>
+              <Text variant="muted">
+                Enter your current password to confirm. Signing in will only require your email and
+                password.
+              </Text>
+              <ErrorBanner message={apiError} onDismiss={clearError} />
+              <Controller
+                control={disableControl}
+                name="password"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <Input
+                    label="Current Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Enter your password"
+                    secureTextEntry
+                    error={
+                      disableTouched.password || isDisableSubmitted
+                        ? disableErrors.password?.message
+                        : undefined
+                    }
+                  />
+                )}
               />
-            </View>
-          </View>
-        </SafeAreaView>
+              <View style={styles.modalActions}>
+                <Button
+                  label={loading ? "Disabling..." : "Yes, Disable 2FA"}
+                  variant="outline"
+                  loading={loading}
+                  disabled={!isDisableValid || loading}
+                  onPress={handleDisableSubmit((vals) => void handleDisable(vals.password))}
+                />
+                <Button
+                  label="Keep 2FA Enabled"
+                  onPress={() => {
+                    clearError();
+                    resetDisableForm({ password: "" });
+                    setConfirmDisable(false);
+                  }}
+                />
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </ModalSafeArea>
       </Modal>
     </Screen>
   );

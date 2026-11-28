@@ -1,10 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SegmentedControl } from "../components/primitives";
-import { Button, Card, Input, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
 import {
   forgotPasswordBackupCodeSchema,
   forgotPasswordRecoveryKeySchema,
@@ -15,9 +15,13 @@ import type { ThemePalette } from "../theme/themes";
 
 export function ForgotPasswordScreen() {
   const styles = useThemedStyles(createStyles);
-  const { email: storedEmail, loading, apiError, startPasswordReset } = useAuthStore();
+  const { email: storedEmail, loading, apiError, clearError, startPasswordReset } = useAuthStore();
   const router = useRouter();
   const [method, setMethod] = useState<"recovery" | "backup">("recovery");
+
+  useEffect(() => {
+    clearError();
+  }, [clearError]);
 
   const recoveryForm = useForm<{ email: string; recoveryKey: string }>({
     resolver: zodResolver(forgotPasswordRecoveryKeySchema),
@@ -68,15 +72,20 @@ export function ForgotPasswordScreen() {
         </Text>
       </View>
 
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       <SegmentedControl
         value={method}
-        onChange={setMethod}
+        onChange={(next) => {
+          const currentEmail =
+            method === "recovery" ? recoveryForm.getValues("email") : backupForm.getValues("email");
+          if (next === "backup") {
+            backupForm.setValue("email", currentEmail, { shouldValidate: Boolean(currentEmail) });
+          } else {
+            recoveryForm.setValue("email", currentEmail, { shouldValidate: Boolean(currentEmail) });
+          }
+          setMethod(next);
+        }}
         options={[
           { value: "recovery", label: "24-Word Key" },
           { value: "backup", label: "Backup Code" },

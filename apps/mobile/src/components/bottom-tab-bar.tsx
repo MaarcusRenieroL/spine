@@ -2,7 +2,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { getFocusSessionPayload } from "@spine/core";
 import { usePathname, useRouter } from "expo-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
-import { Animated, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  Animated,
+  Keyboard,
+  Platform,
+  Pressable,
+  Text as RNText,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MODULE_CATALOG } from "../lib/modules";
 import { useDockStore } from "../state/dock-store";
@@ -79,8 +87,20 @@ export function BottomTabBar() {
   const activeIndex = isTodayActive ? 0 : isAnyStarredActive ? 1 + starredActiveIdx : -1;
 
   const [barWidth, setBarWidth] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const pillTranslateX = useRef(new Animated.Value(0)).current;
   const hasMeasuredRef = useRef(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const subShow = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const subHide = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   const slotWidth =
     barWidth > 0
@@ -110,6 +130,8 @@ export function BottomTabBar() {
 
   function renderModuleDot(moduleId: string, active: boolean) {
     if (moduleId === "focus" && focusActive) {
+      if (keyboardVisible) return null;
+
       return (
         <View
           style={[styles.statusDot, { backgroundColor: active ? palette.invertedFg : palette.fg }]}
@@ -124,6 +146,8 @@ export function BottomTabBar() {
         return <View style={[styles.statusDot, { backgroundColor: palette.success }]} />;
       }
       if (macDaemonUrl) {
+        if (keyboardVisible) return null;
+
         return (
           <View
             style={[
@@ -136,6 +160,10 @@ export function BottomTabBar() {
     }
     return null;
   }
+
+  if (keyboardVisible) return null;
+
+  if (keyboardVisible) return null;
 
   return (
     <View
@@ -216,6 +244,8 @@ export function BottomTabBar() {
         {/* Middle Slots: Starred Modules (up to 3) */}
         {starredEntries.map((mod) => {
           const active = pathname === mod.route;
+          if (keyboardVisible) return null;
+
           return (
             <Pressable
               key={mod.id}

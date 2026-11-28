@@ -120,7 +120,8 @@ export function BlockingAlertGate() {
       if (activeHardBlock.required_entity_type === "task" && activeHardBlock.required_entity_id) {
         await useTasksStore.getState().setTaskStatus(activeHardBlock.required_entity_id, "DONE");
       } else if (
-        activeHardBlock.required_entity_type === "habit" &&
+        (activeHardBlock.required_entity_type === "habit" ||
+          activeHardBlock.required_entity_type === "habit_checkin") &&
         activeHardBlock.required_entity_id
       ) {
         if (scopeId) {

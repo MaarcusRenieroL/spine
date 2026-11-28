@@ -566,10 +566,10 @@ export function MarkdownEditor({
             value={value}
             onChangeText={handleChangeText}
             onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-            selection={selection}
             placeholder={placeholder}
             placeholderTextColor={palette.fgSubtle}
             multiline
+            scrollEnabled={false}
             textAlignVertical="top"
             style={styles.textInput}
           />
@@ -603,7 +603,9 @@ export function MarkdownEditor({
             behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
             <View style={styles.modalHeader}>
-              <RNText style={styles.modalTitle}>{label ?? "Markdown Notes"}</RNText>
+              <RNText style={styles.modalTitle} numberOfLines={1} ellipsizeMode="tail">
+                {label ?? "Markdown Notes"}
+              </RNText>
               <View style={styles.headerActions}>
                 {renderModeToggle()}
                 <Pressable onPress={() => setExpanded(false)} style={styles.doneBtn}>
@@ -716,7 +718,7 @@ const createStyles = (palette: ThemePalette) =>
     toolItalic: { fontStyle: "italic" },
     toolStrike: { textDecorationLine: "line-through" },
     textInput: {
-      minHeight: 116,
+      minHeight: 180,
       padding: 12,
       fontSize: 14,
       lineHeight: 20,
@@ -737,7 +739,7 @@ const createStyles = (palette: ThemePalette) =>
       fontWeight: "500",
     },
     previewBox: {
-      minHeight: 116,
+      minHeight: 180,
       padding: 12,
       backgroundColor: palette.surfaceAlt,
       borderWidth: 1,
@@ -812,13 +814,21 @@ const createStyles = (palette: ThemePalette) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 12,
       borderBottomWidth: 1,
       borderBottomColor: palette.border,
       backgroundColor: palette.surface,
     },
-    modalTitle: { fontSize: 16, fontWeight: "700", color: palette.fg },
+    modalTitle: {
+      flex: 1,
+      flexShrink: 1,
+      marginRight: 4,
+      fontSize: 16,
+      fontWeight: "700",
+      color: palette.fg,
+    },
     doneBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,

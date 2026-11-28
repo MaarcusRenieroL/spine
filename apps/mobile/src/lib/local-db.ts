@@ -11,11 +11,18 @@ import { type AccountScope, createAccountScopeId } from "./account-scope";
 export class ExpoSqliteExecutor implements LocalSqliteExecutor {
   private txQueue: Promise<void> = Promise.resolve();
   private opQueue: Promise<void> = Promise.resolve();
+  private inTransaction = false;
 
   constructor(private readonly db: SQLite.SQLiteDatabase) {}
 
   private enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.opQueue.then(fn, fn);
+    const start = async () => {
+      if (!this.inTransaction) {
+        await this.txQueue;
+      }
+      return fn();
+    };
+    const run = this.opQueue.then(start, start);
     this.opQueue = run.then(
       () => undefined,
       () => undefined,
@@ -52,18 +59,23 @@ export class ExpoSqliteExecutor implements LocalSqliteExecutor {
   }
 
   private async runTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    await this.exec("BEGIN IMMEDIATE;");
+    this.inTransaction = true;
     try {
-      const result = await fn();
-      await this.exec("COMMIT;");
-      return result;
-    } catch (err) {
+      await this.exec("BEGIN IMMEDIATE;");
       try {
-        await this.exec("ROLLBACK;");
-      } catch {
-        // Ignore rollback failure so the original error surfaces
+        const result = await fn();
+        await this.exec("COMMIT;");
+        return result;
+      } catch (err) {
+        try {
+          await this.exec("ROLLBACK;");
+        } catch {
+          // Ignore rollback failure so the original error surfaces
+        }
+        throw err;
       }
-      throw err;
+    } finally {
+      this.inTransaction = false;
     }
   }
 
@@ -179,7 +191,11 @@ export function isLocalDbScopeBlocked(scopeId: string): boolean {
 
 export async function getLocalDb(scopeId: string = activeScopeId): Promise<LocalDatabase> {
   await loadPurgeQuarantine();
-  if (purgedScopeIds.has(scopeId) || failedPurgeScopeIds.has(scopeId)) {
+  if (
+    purgedScopeIds.has(scopeId) ||
+    failedPurgeScopeIds.has(scopeId) ||
+    purgingScopeIds.has(scopeId)
+  ) {
     throw new Error(
       `Local data for account scope ${scopeId} is quarantined because account deletion could not be verified`,
     );
@@ -194,10 +210,15 @@ export async function getLocalDb(scopeId: string = activeScopeId): Promise<Local
       return SQLite.openDatabaseAsync(databaseName);
     })();
     const databasePromise = (async () => {
-      const sqliteDb = await sqlitePromise;
-      const executor = new ExpoSqliteExecutor(sqliteDb);
-      await initLocalDatabase(executor);
-      return new LocalDatabase(executor);
+      try {
+        const sqliteDb = await sqlitePromise;
+        const executor = new ExpoSqliteExecutor(sqliteDb);
+        await initLocalDatabase(executor);
+        return new LocalDatabase(executor);
+      } catch (err) {
+        localDbEntries.delete(scopeId);
+        throw err;
+      }
     })();
     entry = { databaseName, sqlitePromise, databasePromise };
     localDbEntries.set(scopeId, entry);

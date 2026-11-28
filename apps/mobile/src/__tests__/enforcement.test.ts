@@ -7,7 +7,7 @@ describe("enforcement bridge", () => {
     const status = await bridge.status();
     expect(status.mode).toBe("in_app");
     expect(status.osAvailable).toBe(false);
-    expect(status.notice).toContain("SPINE-1.3.x");
+    expect(status.notice).toContain("Spine");
     expect(await bridge.apply("alert_1")).toBe(false);
     await expect(bridge.clear("alert_1")).resolves.toBeUndefined();
   });

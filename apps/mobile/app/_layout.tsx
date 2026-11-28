@@ -3,7 +3,7 @@ import "../src/lib/crypto-polyfill";
 import * as Linking from "expo-linking";
 import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppHeader } from "../src/components/app-header";
@@ -34,6 +34,7 @@ import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
 import { useFocusStore } from "../src/state/focus-store";
 import { useMacPilotStore } from "../src/state/mac-pilot-store";
+import { useSyncStore } from "../src/state/sync-store";
 import { useThemeStore } from "../src/state/theme-store";
 import { useVaultKeyStore } from "../src/state/vault-key-store";
 import { useThemePalette } from "../src/theme/bw";
@@ -135,7 +136,25 @@ export default function RootLayout() {
     void syncBlockerToNative();
   }, [activeHardBlock, activeFocusSession, hasSession, locked, onboardingStep]);
 
+  const pendingDeepLinkRef = useRef<string | null>(null);
+
   useEffect(() => {
+    function dispatchOrQueue(url: string) {
+      const auth = useAuthStore.getState();
+      const ready =
+        !auth.hydrating &&
+        Boolean(auth.user && auth.tokens) &&
+        !auth.locked &&
+        auth.onboardingStep === null;
+      if (!ready) {
+        if (parseSystemHookUrl(url) || url.startsWith("spine://live-action")) {
+          pendingDeepLinkRef.current = url;
+        }
+        return;
+      }
+      handleDeepLink(url);
+    }
+
     function handleDeepLink(url: string) {
       const systemHook = parseSystemHookUrl(url);
       if (systemHook) {
@@ -160,11 +179,24 @@ export default function RootLayout() {
     }
 
     void Linking.getInitialURL().then((url) => {
-      if (url) handleDeepLink(url);
+      if (url) dispatchOrQueue(url);
     });
-    const sub = Linking.addEventListener("url", (event) => handleDeepLink(event.url));
+    const sub = Linking.addEventListener("url", (event) => dispatchOrQueue(event.url));
     return () => sub.remove();
   }, [router]);
+
+  useEffect(() => {
+    if (hydrating || !hasSession || locked || onboardingStep !== null) return;
+    const queued = pendingDeepLinkRef.current;
+    if (!queued) return;
+    pendingDeepLinkRef.current = null;
+    const systemHook = parseSystemHookUrl(queued);
+    if (systemHook) {
+      void createLiveSystemHookDeps((route) => router.push(route as never)).then((deps) =>
+        dispatchSystemHook(systemHook, deps),
+      );
+    }
+  }, [hydrating, hasSession, locked, onboardingStep, router]);
 
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;
@@ -215,6 +247,7 @@ export default function RootLayout() {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background") {
         useVaultKeyStore.getState().lockVault();
+        useAuthStore.getState().lockApp();
         void syncWidgetsFromStores();
       } else if (nextState === "active") {
         const auth = useAuthStore.getState();
@@ -222,6 +255,10 @@ export default function RootLayout() {
           void useAlertStore.getState().loadAlerts();
           void useFocusStore.getState().loadFocus();
           void syncWidgetsFromStores();
+          void useSyncStore
+            .getState()
+            .hydrateSyncStatus()
+            .then(() => useSyncStore.getState().syncNow());
           // No direct resync here: `startNotificationScheduleSync` already
           // re-runs when the stores these loads touch change. Calling the
           // resync as well made every foreground cost a full
@@ -239,8 +276,8 @@ export default function RootLayout() {
   }, [preventScreenCapture, recoveryKeyVisible, vaultUnlocked]);
 
   return (
-    <AppErrorBoundary>
-      <SafeAreaProvider>
+    <SafeAreaProvider>
+      <AppErrorBoundary>
         <StatusBar style={palette.isDark ? "light" : "dark"} />
         <View
           style={[styles.appRoot, { backgroundColor: palette.bg }]}
@@ -267,8 +304,8 @@ export default function RootLayout() {
             </View>
           </View>
         ) : null}
-      </SafeAreaProvider>
-    </AppErrorBoundary>
+      </AppErrorBoundary>
+    </SafeAreaProvider>
   );
 }
 

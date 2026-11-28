@@ -1,8 +1,8 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, Text } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
 import { useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -56,8 +56,34 @@ export function SessionsScreen() {
     }
   }
 
+  function confirmRevokeSession(id: string, isCurrent: boolean) {
+    Alert.alert(
+      isCurrent ? "Sign Out This Device?" : "Revoke Session?",
+      isCurrent
+        ? "You will be signed out and returned to the Welcome screen."
+        : "This device will be signed out immediately.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Revoke", style: "destructive", onPress: () => void handleRevokeSession(id) },
+      ],
+    );
+  }
+
+  function confirmRevokeOthers() {
+    Alert.alert(
+      `Sign Out ${otherCount} Other Device${otherCount > 1 ? "s" : ""}?`,
+      "All other active sessions will be terminated.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign Out All", style: "destructive", onPress: () => void handleRevokeOthers() },
+      ],
+    );
+  }
+
   return (
     <Screen
+      refreshing={loading}
+      onRefresh={() => void loadSessions()}
       header={
         <NavHeader
           title="Active Sessions"
@@ -75,11 +101,7 @@ export function SessionsScreen() {
         </Text>
       </View>
 
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       <SectionLabel label={`${sessions.length} Active`} />
 
@@ -112,7 +134,7 @@ export function SessionsScreen() {
               size="sm"
               loading={activeTarget === item.id}
               disabled={loading}
-              onPress={() => void handleRevokeSession(item.id)}
+              onPress={() => confirmRevokeSession(item.id, item.is_current)}
             />
           </Card>
         ))
@@ -128,7 +150,7 @@ export function SessionsScreen() {
           variant="outline"
           loading={activeTarget === "others"}
           disabled={loading}
-          onPress={() => void handleRevokeOthers()}
+          onPress={confirmRevokeOthers}
         />
       ) : null}
     </Screen>

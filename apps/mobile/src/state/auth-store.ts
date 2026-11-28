@@ -137,6 +137,7 @@ interface AppState {
     enabled_modules?: string[];
     appearance_theme?: AppearanceTheme;
   }) => Promise<boolean>;
+  lockApp: () => void;
   unlockBiometric: () => Promise<boolean>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   loadSessions: () => Promise<void>;
@@ -255,7 +256,9 @@ function makeClient(
       if (tokens) {
         void saveTokens(tokens);
       } else {
+        setState({ user: null, locked: false });
         void clearTokens();
+        void resetVaultForIdentityChange();
       }
     },
   });
@@ -550,11 +553,13 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Invalid 6-digit code" });
         return false;
       }
-      set((s) => ({
+      const nextUser = get().user ? { ...get().user!, two_factor_enabled: true } : null;
+      set({
         twoFactorEnabled: true,
-        user: s.user ? { ...s.user, two_factor_enabled: true } : null,
+        user: nextUser,
         onboardingStep: "recovery_key",
-      }));
+      });
+      if (nextUser) void saveAuthUser(nextUser);
       return true;
     } catch {
       if (isAuthOperationContextCurrent(operation, get())) {
@@ -607,10 +612,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Invalid 6-digit code" });
         return false;
       }
-      set((s) => ({
+      const nextUser = get().user ? { ...get().user!, two_factor_enabled: true } : null;
+      set({
         twoFactorEnabled: true,
-        user: s.user ? { ...s.user, two_factor_enabled: true } : null,
-      }));
+        user: nextUser,
+      });
+      if (nextUser) void saveAuthUser(nextUser);
       return true;
     } catch {
       if (isAuthOperationContextCurrent(operation, get())) {
@@ -633,12 +640,14 @@ export const useAuthStore = create<AppState>((set, get) => ({
         set({ apiError: res.error ?? "Could not disable 2FA" });
         return false;
       }
-      set((s) => ({
+      const nextUser = get().user ? { ...get().user!, two_factor_enabled: false } : null;
+      set({
         twoFactorEnabled: false,
         totpSecret: "",
         totpUri: "",
-        user: s.user ? { ...s.user, two_factor_enabled: false } : null,
-      }));
+        user: nextUser,
+      });
+      if (nextUser) void saveAuthUser(nextUser);
       return true;
     } catch {
       if (isAuthOperationContextCurrent(operation, get())) {
@@ -654,7 +663,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
     set({ apiError: null, onboardingStep: "biometrics", ...CLEARED_ACCOUNT_SECRETS }),
 
   completeBiometricsSetup: async (enabled) => {
-    await get().updateSettings({ biometric_enabled: enabled });
+    const ok = await get().updateSettings({ biometric_enabled: enabled });
+    if (!ok) return;
     set({ biometricEnabled: enabled, onboardingStep: "modules" });
   },
 
@@ -672,7 +682,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
 
   completeModuleOnboarding: async () => {
     const { enabledModules } = get();
-    await get().updateSettings({ enabled_modules: enabledModules });
+    const ok = await get().updateSettings({ enabled_modules: enabledModules });
+    if (!ok) return;
     set({ onboardingStep: null });
   },
 
@@ -889,14 +900,16 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
+  lockApp: () => {
+    const { user, tokens, biometricEnabled, onboardingStep } = get();
+    if (user && tokens && biometricEnabled && onboardingStep === null) {
+      set({ locked: true });
+    }
+  },
+
   unlockBiometric: async () => {
     set({ loading: true, apiError: null });
     try {
-      const available = await isBiometricAvailable();
-      if (!available) {
-        set({ locked: false });
-        return true;
-      }
       const res = await authenticateBiometric("Unlock Spine");
       if (!res.ok) {
         if (!res.cancelled) {

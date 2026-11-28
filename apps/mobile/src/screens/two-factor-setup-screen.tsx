@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { NavHeader, Row, Screen } from "../components/primitives";
-import { Button, Card, Input, QrCode, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
+import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import { twoFactorTotpSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useThemedStyles } from "../theme/bw";
@@ -12,21 +13,42 @@ import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorSetupScreen() {
   const styles = useThemedStyles(createStyles);
-  const { totpSecret, totpUri, loading, apiError, completeTwoFactorSetup, skipTwoFactorSetup } =
-    useAuthStore();
+  const {
+    totpSecret,
+    totpUri,
+    loading,
+    apiError,
+    clearError,
+    completeTwoFactorSetup,
+    skipTwoFactorSetup,
+  } = useAuthStore();
   const [copiedSecret, setCopiedSecret] = useState(false);
 
   const {
     control,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors, isValid, touchedFields, isSubmitted },
   } = useForm<{ code: string }>({
     resolver: zodResolver(twoFactorTotpSchema),
     defaultValues: { code: "" },
-    mode: "onTouched",
+    mode: "onChange",
   });
 
-  const qrValue = totpUri || `otpauth://totp/Spine?secret=${totpSecret || "JBSWY3DPEHPK3PXP"}`;
+  const codeValue = watch("code");
+
+  useEffect(() => {
+    clearError();
+  }, [clearError]);
+
+  useTotpAutoPaste(
+    (code) => setValue("code", code, { shouldValidate: true, shouldTouch: true }),
+    true,
+    codeValue,
+  );
+
+  const qrValue = totpUri || (totpSecret ? `otpauth://totp/Spine?secret=${totpSecret}` : "");
 
   return (
     <Screen
@@ -55,22 +77,25 @@ export function TwoFactorSetupScreen() {
         </Text>
       </View>
 
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       <Card style={styles.qrCard}>
-        <QrCode value={qrValue} size={184} />
+        {qrValue ? (
+          <QrCode value={qrValue} size={184} />
+        ) : (
+          <Text variant="muted">Generating 2FA secret...</Text>
+        )}
         <Row label="Setup Key" value={totpSecret || "Loading..."} mono truncateValue={false} />
         <Button
           label={copiedSecret ? "Copied Key" : "Copy Setup Key"}
           variant="outline"
           size="sm"
+          disabled={!totpSecret}
           onPress={() => {
-            if (totpSecret) void copyToClipboard(totpSecret);
+            if (!totpSecret) return;
+            void copyToClipboard(totpSecret);
             setCopiedSecret(true);
+            setTimeout(() => setCopiedSecret(false), 2000);
           }}
         />
       </Card>
@@ -87,6 +112,9 @@ export function TwoFactorSetupScreen() {
               onBlur={onBlur}
               placeholder="000000"
               keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              maxLength={6}
               style={styles.codeInput}
               mono
               error={touchedFields.code || isSubmitted ? errors.code?.message : undefined}
@@ -102,14 +130,6 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
     intro: { gap: 4 },
-    errorBanner: {
-      backgroundColor: palette.dangerSurface,
-      borderWidth: 1,
-      borderColor: palette.danger,
-      borderRadius: 10,
-      padding: 12,
-    },
-    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
     qrCard: { alignItems: "center" },
     codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
     footerStack: { gap: 4 },

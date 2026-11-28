@@ -2,9 +2,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Card, Input, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type ChangePasswordValues, changePasswordSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useThemedStyles } from "../theme/bw";
@@ -59,11 +59,7 @@ export function ChangePasswordScreen() {
         </Text>
       </View>
 
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       <Card>
         <Controller
@@ -89,13 +85,12 @@ export function ChangePasswordScreen() {
           control={control}
           name="newPassword"
           render={({ field: { value, onChange, onBlur } }) => (
-            <Input
+            <PasswordStrengthInput
               label="New Password"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
               placeholder="At least 8 chars, mixed case, number & symbol"
-              secureTextEntry
               error={
                 touchedFields.newPassword || isSubmitted ? errors.newPassword?.message : undefined
               }

@@ -56,22 +56,14 @@ export function EmergencyKitScreen() {
     try {
       const html = buildEmergencyKitHtml({ ...input, generatedAtMs: Date.now() });
       const { uri } = await Print.printToFileAsync({ html });
-      if (mode === "share") {
-        if (!(await Sharing.isAvailableAsync())) {
-          throw new Error("Sharing is not available on this device.");
-        }
-        await Sharing.shareAsync(uri, {
-          mimeType: "application/pdf",
-          dialogTitle: "Spine Emergency Kit",
-          UTI: "com.adobe.pdf",
-        });
-      } else {
-        await Sharing.shareAsync(uri, {
-          mimeType: "application/pdf",
-          dialogTitle: "Save Spine Emergency Kit",
-          UTI: "com.adobe.pdf",
-        });
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error("Sharing is not available on this device.");
       }
+      await Sharing.shareAsync(uri, {
+        mimeType: "application/pdf",
+        dialogTitle: mode === "share" ? "Spine Emergency Kit" : "Save Spine Emergency Kit",
+        UTI: "com.adobe.pdf",
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the Emergency Kit.");
     } finally {
@@ -80,9 +72,7 @@ export function EmergencyKitScreen() {
   }
 
   return (
-    <Screen scroll>
-      <NavHeader title="Emergency Kit" onBack={() => router.back()} />
-
+    <Screen scroll header={<NavHeader title="Emergency Kit" onBack={() => router.back()} />}>
       <Card>
         <Text variant="subtitle">What this is</Text>
         <Text variant="muted">

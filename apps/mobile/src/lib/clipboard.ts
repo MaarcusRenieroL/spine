@@ -49,6 +49,13 @@ async function readClipboardString(): Promise<string | null> {
   }
 }
 
+export async function readClipboardTotpCode(): Promise<string | null> {
+  const raw = await readClipboardString();
+  if (!raw) return null;
+  const normalized = raw.replace(/\s+/g, "").trim();
+  return /^\d{6}$/.test(normalized) ? normalized : null;
+}
+
 /**
  * Copies sensitive material (passwords, TOTP codes, recovery keys) and
  * schedules an automatic clipboard wipe after `clearAfterMs` (default 20s).

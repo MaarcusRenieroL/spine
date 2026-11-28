@@ -1,7 +1,8 @@
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Text as RNText, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Text } from "../components/ui";
+import { Button, ErrorBanner, Text } from "../components/ui";
 import { authenticateBiometric, isBiometricAvailable } from "../lib/biometrics";
 import { useAuthStore } from "../state/auth-store";
 import { useThemedStyles } from "../theme/bw";
@@ -9,7 +10,9 @@ import type { ThemePalette } from "../theme/themes";
 
 export function BiometricsSetupScreen() {
   const styles = useThemedStyles(createStyles);
+  const router = useRouter();
   const { loading, completeBiometricsSetup } = useAuthStore();
+  const biometricLabel = Platform.OS === "ios" ? "Face ID" : "Biometric Unlock";
   const [biometricError, setBiometricError] = useState<string | null>(null);
   const [activeAction, setActiveAction] = useState<"enable" | "skip" | null>(null);
   const pulse = useRef(new Animated.Value(1)).current;
@@ -37,15 +40,19 @@ export function BiometricsSetupScreen() {
 
   return (
     <Screen
-      scroll={false}
+      scroll
       contentStyle={styles.container}
       header={
-        <NavHeader title="Biometrics" right={<Text style={styles.stepText}>Step 4 of 4</Text>} />
+        <NavHeader
+          title="Biometrics"
+          onBack={() => router.back()}
+          right={<Text style={styles.stepText}>Step 4 of 4</Text>}
+        />
       }
       footer={
         <View style={styles.footerStack}>
           <Button
-            label={activeAction === "enable" ? "Saving..." : "Enable Face ID"}
+            label={activeAction === "enable" ? "Saving..." : `Enable ${biometricLabel}`}
             loading={activeAction === "enable"}
             disabled={loading}
             onPress={async () => {
@@ -54,9 +61,9 @@ export function BiometricsSetupScreen() {
               try {
                 const available = await isBiometricAvailable();
                 if (available) {
-                  const res = await authenticateBiometric("Enable Face ID for Spine");
+                  const res = await authenticateBiometric(`Enable ${biometricLabel} for Spine`);
                   if (!res.ok) {
-                    setBiometricError(res.error ?? "Face ID verification failed");
+                    setBiometricError(res.error ?? `${biometricLabel} verification failed`);
                     return;
                   }
                 }
@@ -97,16 +104,12 @@ export function BiometricsSetupScreen() {
         </Animated.View>
 
         <Text variant="title" style={styles.title}>
-          Unlock with Face ID
+          Unlock with {biometricLabel}
         </Text>
         <Text variant="muted" style={styles.sub}>
           Use biometrics for instant, hardware-backed access to Spine on this device.
         </Text>
-        {biometricError ? (
-          <View style={styles.errorBanner}>
-            <RNText style={styles.errorBannerText}>{biometricError}</RNText>
-          </View>
-        ) : null}
+        <ErrorBanner message={biometricError} onDismiss={() => setBiometricError(null)} />
       </View>
     </Screen>
   );
@@ -115,21 +118,7 @@ export function BiometricsSetupScreen() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
-    errorBanner: {
-      width: "100%",
-      backgroundColor: palette.dangerSurface,
-      borderWidth: 1,
-      borderColor: palette.danger,
-      borderRadius: 10,
-      padding: 12,
-    },
-    errorBannerText: {
-      color: palette.danger,
-      fontSize: 13,
-      fontWeight: "500",
-      textAlign: "center",
-    },
-    container: { justifyContent: "center" },
+    container: { flexGrow: 1, justifyContent: "center" },
     center: { alignItems: "center", gap: 14, paddingHorizontal: 12 },
     faceBox: {
       width: 72,

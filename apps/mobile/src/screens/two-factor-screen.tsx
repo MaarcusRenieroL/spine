@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { NavHeader, Screen, SegmentedControl } from "../components/primitives";
-import { Button, Card, Input, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
+import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import { twoFactorBackupSchema, twoFactorTotpSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useThemedStyles } from "../theme/bw";
@@ -12,7 +13,7 @@ import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorScreen() {
   const styles = useThemedStyles(createStyles);
-  const { loading, apiError, verifyTwoFactor } = useAuthStore();
+  const { loading, apiError, clearError, verifyTwoFactor } = useAuthStore();
   const router = useRouter();
   const [mode, setMode] = useState<"totp" | "backup">("totp");
 
@@ -20,12 +21,26 @@ export function TwoFactorScreen() {
     control,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isValid, touchedFields, isSubmitted },
   } = useForm<{ code: string }>({
     resolver: zodResolver(mode === "totp" ? twoFactorTotpSchema : twoFactorBackupSchema),
     defaultValues: { code: "" },
-    mode: "onTouched",
+    mode: "onChange",
   });
+
+  const codeValue = watch("code");
+
+  useEffect(() => {
+    clearError();
+  }, [clearError]);
+
+  useTotpAutoPaste(
+    (code) => setValue("code", code, { shouldValidate: true, shouldTouch: true }),
+    mode === "totp",
+    codeValue,
+  );
 
   return (
     <Screen
@@ -46,11 +61,7 @@ export function TwoFactorScreen() {
         </Text>
       </View>
 
-      {apiError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorBannerText}>{apiError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={apiError} onDismiss={clearError} />
 
       <SegmentedControl
         value={mode}
@@ -76,6 +87,9 @@ export function TwoFactorScreen() {
               onBlur={onBlur}
               placeholder={mode === "totp" ? "000000" : "XXXX-XXXX"}
               keyboardType={mode === "totp" ? "number-pad" : "default"}
+              textContentType={mode === "totp" ? "oneTimeCode" : "none"}
+              autoComplete={mode === "totp" ? "one-time-code" : "off"}
+              maxLength={mode === "totp" ? 6 : 16}
               style={styles.codeInput}
               mono
               error={touchedFields.code || isSubmitted ? errors.code?.message : undefined}
@@ -87,16 +101,8 @@ export function TwoFactorScreen() {
   );
 }
 
-const createStyles = (palette: ThemePalette) =>
+const createStyles = (_palette: ThemePalette) =>
   StyleSheet.create({
     intro: { gap: 4 },
-    errorBanner: {
-      backgroundColor: palette.dangerSurface,
-      borderWidth: 1,
-      borderColor: palette.danger,
-      borderRadius: 10,
-      padding: 12,
-    },
-    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
     codeInput: { fontSize: 22, textAlign: "center", letterSpacing: 6 },
   });

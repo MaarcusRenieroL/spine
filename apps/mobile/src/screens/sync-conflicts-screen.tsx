@@ -1,9 +1,9 @@
 import type { SyncConflictResolution } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
-import { Badge, Button, Card, Text } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, Text } from "../components/ui";
 import { useSyncStore } from "../state/sync-store";
 import { MONO_FONT, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -52,10 +52,27 @@ export function SyncConflictsScreen() {
     }
   }
 
-  return (
-    <Screen>
-      <NavHeader title="Sync Conflicts" onBack={() => router.back()} />
+  function confirmResolve(conflictId: string, strategy: SyncConflictResolution) {
+    const label =
+      strategy === "keep-server"
+        ? "Keep Server Version (discard local edits)"
+        : "Keep My Local Version (overwrite server)";
+    Alert.alert("Resolve Conflict?", `Are you sure you want to ${label}?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Confirm",
+        style: "destructive",
+        onPress: () => void handleResolve(conflictId, strategy),
+      },
+    ]);
+  }
 
+  return (
+    <Screen
+      refreshing={conflictsLoading}
+      onRefresh={() => void loadConflicts()}
+      header={<NavHeader title="Sync Conflicts" onBack={() => router.back()} />}
+    >
       <Card>
         <Text variant="subtitle">Review before discarding an edit</Text>
         <Text variant="muted">
@@ -68,11 +85,7 @@ export function SyncConflictsScreen() {
         </Text>
       </Card>
 
-      {lastError ? (
-        <View style={styles.errorBanner}>
-          <RNText style={styles.errorText}>{lastError}</RNText>
-        </View>
-      ) : null}
+      <ErrorBanner message={lastError} />
 
       {conflictsLoading ? (
         <Card>
@@ -128,13 +141,13 @@ export function SyncConflictsScreen() {
                 variant="outline"
                 loading={activeAction === `${conflict.id}:keep-server`}
                 disabled={activeAction !== null}
-                onPress={() => void handleResolve(conflict.id, "keep-server")}
+                onPress={() => confirmResolve(conflict.id, "keep-server")}
               />
               <Button
                 label="Keep My Local Version"
                 loading={activeAction === `${conflict.id}:keep-local`}
                 disabled={activeAction !== null}
-                onPress={() => void handleResolve(conflict.id, "keep-local")}
+                onPress={() => confirmResolve(conflict.id, "keep-local")}
               />
               <Button
                 label={encrypted ? "Merge (Local Wins)" : "Merge Fields"}
