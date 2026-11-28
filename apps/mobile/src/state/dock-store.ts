@@ -14,6 +14,7 @@ export interface DockState {
 
   hydrateDock: () => Promise<void>;
   toggleStarModule: (moduleId: string) => Promise<void>;
+  reorderStarredModule: (moduleId: string, direction: "left" | "right") => Promise<void>;
   setSwitcherOpen: (open: boolean) => void;
   clearDockHint: () => void;
 }
@@ -64,12 +65,38 @@ export const useDockStore = create<DockState>((set, get) => ({
     try {
       await SecureStore.setItemAsync(DOCK_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // Ignore storage write errors
+      set({
+        starredModules: current,
+        dockHint: "Could not save pinned modules to device storage.",
+      });
     }
   },
 
   setSwitcherOpen: (switcherOpen) =>
     set({ switcherOpen, dockHint: switcherOpen ? null : get().dockHint }),
+
+  reorderStarredModule: async (moduleId, direction) => {
+    const current = get().starredModules;
+    const index = current.indexOf(moduleId);
+    if (index === -1) return;
+    const targetIndex = direction === "left" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= current.length) return;
+
+    const next = [...current];
+    const [moved] = next.splice(index, 1);
+    if (!moved) return;
+    next.splice(targetIndex, 0, moved);
+
+    set({ starredModules: next, dockHint: null });
+    try {
+      await SecureStore.setItemAsync(DOCK_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      set({
+        starredModules: current,
+        dockHint: "Could not save pinned module order.",
+      });
+    }
+  },
 
   clearDockHint: () => set({ dockHint: null }),
 }));

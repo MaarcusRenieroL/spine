@@ -46,6 +46,17 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     roadmapSlice: "SPINE-0.1.6",
   },
   {
+    id: "mac-pilot",
+    name: "Remote Mac",
+    shortName: "Remote",
+    description: "Remote Mac agents, files & health",
+    group: "Daily Core",
+    icon: "terminal-outline",
+    route: "/modules/mac-pilot",
+    implemented: true,
+    roadmapSlice: "SPINE-0.9.x",
+  },
+  {
     id: "vault",
     name: "Vault",
     shortName: "Vault",

@@ -332,7 +332,19 @@ function emptyAccountState(scopeId: string | null): FinanceAccountState {
   };
 }
 
+const financeMutationHooks = new Set<() => Promise<unknown> | unknown>();
+
+export function registerFinanceMutationHook(hook: () => Promise<unknown> | unknown): () => void {
+  financeMutationHooks.add(hook);
+  return () => {
+    financeMutationHooks.delete(hook);
+  };
+}
+
 function triggerBackgroundSync(scopeId: string): void {
+  for (const hook of financeMutationHooks) {
+    void Promise.resolve(hook()).catch(() => {});
+  }
   void useSyncStore
     .getState()
     .hydrateSyncStatus()

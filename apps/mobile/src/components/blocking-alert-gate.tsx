@@ -1,16 +1,37 @@
 import { Ionicons } from "@expo/vector-icons";
-import { EMERGENCY_OVERRIDE_PHRASE } from "@spine/core";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { EMERGENCY_OVERRIDE_PHRASE, HabitService, toDateString } from "@spine/core";
 import { useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { z } from "zod";
 import { createAccountScopeId } from "../lib/account-scope";
 import { type EnforcementStatus, getEnforcementBridge } from "../lib/enforcement";
+import { getLocalDb } from "../lib/local-db";
 import { isBlockingAlertForAccount, useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useHabitsStore } from "../state/habits-store";
+import { useTasksStore } from "../state/tasks-store";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 import { ModalSafeArea } from "./primitives";
 import { Badge, Button, Card, Input, Text } from "./ui";
 
+const emergencyOverrideSchema = z.object({
+  phrase: z
+    .string()
+    .trim()
+    .refine((val) => val.toUpperCase() === EMERGENCY_OVERRIDE_PHRASE, {
+      message: `Type "${EMERGENCY_OVERRIDE_PHRASE}" exactly`,
+    }),
+  reason: z.string().trim().min(10, "Reason must be at least 10 characters"),
+});
+
+type EmergencyOverrideValues = z.infer<typeof emergencyOverrideSchema>;
+
 export function BlockingAlertGate() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const user = useAuthStore((s) => s.user);
   const serverUrl = useAuthStore((s) => s.serverUrl);
   const locked = useAuthStore((s) => s.locked);
@@ -27,14 +48,23 @@ export function BlockingAlertGate() {
   } = useAlertStore();
 
   const [showOverride, setShowOverride] = useState(false);
-  const [phrase, setPhrase] = useState("");
-  const [reason, setReason] = useState("");
   const [activeAction, setActiveAction] = useState<"complete" | "snooze" | "override" | null>(null);
   const [enforcement, setEnforcement] = useState<EnforcementStatus | null>(null);
   const accountScopeId = useMemo(
     () => (user ? createAccountScopeId({ serverUrl, userId: user.id }) : null),
     [serverUrl, user],
   );
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<EmergencyOverrideValues>({
+    resolver: zodResolver(emergencyOverrideSchema),
+    defaultValues: { phrase: "", reason: "" },
+    mode: "onTouched",
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -58,12 +88,49 @@ export function BlockingAlertGate() {
   }
 
   const snoozesRemaining = Math.max(0, activeHardBlock.max_snoozes - activeHardBlock.snooze_count);
+  const canInlineFinish =
+    Boolean(activeHardBlock.required_entity_id) &&
+    (activeHardBlock.required_entity_type === "task" ||
+      activeHardBlock.required_entity_type === "habit" ||
+      activeHardBlock.required_entity_type === "habit_checkin");
+
+  const primaryLabel =
+    activeAction === "complete"
+      ? "Completing..."
+      : activeHardBlock.required_entity_type === "task"
+        ? "Mark Task Done & Unlock"
+        : activeHardBlock.required_entity_type === "habit" ||
+            activeHardBlock.required_entity_type === "habit_checkin"
+          ? "Check Off Habit & Unlock"
+          : "Complete Action";
 
   async function handleComplete() {
     if (!activeHardBlock) return;
     clearError();
     setActiveAction("complete");
     try {
+      if (activeHardBlock.required_entity_type === "task" && activeHardBlock.required_entity_id) {
+        await useTasksStore.getState().setTaskStatus(activeHardBlock.required_entity_id, "DONE");
+      } else if (
+        activeHardBlock.required_entity_type === "habit" &&
+        activeHardBlock.required_entity_id
+      ) {
+        if (scopeId) {
+          const db = await getLocalDb(scopeId);
+          await new HabitService(db).upsertCheckin({
+            habit_id: activeHardBlock.required_entity_id,
+            checkin_date: toDateString(),
+            status: "COMPLETED",
+            value: 1,
+            source: "MANUAL",
+          });
+          await useHabitsStore.getState().loadHabits();
+        } else {
+          await useHabitsStore
+            .getState()
+            .toggleHabit(activeHardBlock.required_entity_id, toDateString());
+        }
+      }
       await completeAlert(activeHardBlock.id);
     } finally {
       setActiveAction(null);
@@ -81,15 +148,14 @@ export function BlockingAlertGate() {
     }
   }
 
-  async function handleOverride() {
+  async function onOverrideSubmit(values: EmergencyOverrideValues) {
     if (!activeHardBlock) return;
     clearError();
     setActiveAction("override");
     try {
-      const ok = await overrideAlert(activeHardBlock.id, phrase, reason);
+      const ok = await overrideAlert(activeHardBlock.id, values.phrase, values.reason);
       if (ok) {
-        setPhrase("");
-        setReason("");
+        reset({ phrase: "", reason: "" });
         setShowOverride(false);
       }
     } finally {
@@ -100,10 +166,10 @@ export function BlockingAlertGate() {
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={() => {}}>
       <ModalSafeArea style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.container}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <View style={styles.shieldBox}>
-              <Ionicons name="shield-outline" size={26} color={BW.invertedFg} />
+              <Ionicons name="shield-outline" size={26} color={palette.invertedFg} />
             </View>
             <Badge label="HARD BLOCK" inverted />
           </View>
@@ -117,7 +183,9 @@ export function BlockingAlertGate() {
             <Text variant="subtitle">Required Action</Text>
             <RNText style={styles.actionCode}>{activeHardBlock.required_action_type}</RNText>
             <Text variant="muted">
-              This gate cannot be dismissed until you complete the action or use a capped snooze.
+              {canInlineFinish
+                ? "Complete the required item directly below or use a capped snooze."
+                : "This gate cannot be dismissed until you complete the action or use a capped snooze."}
             </Text>
             {enforcement ? <Text variant="muted">{enforcement.notice}</Text> : null}
           </Card>
@@ -130,7 +198,7 @@ export function BlockingAlertGate() {
 
           <View style={styles.actions}>
             <Button
-              label={activeAction === "complete" ? "Completing..." : "Complete Action"}
+              label={primaryLabel}
               loading={activeAction === "complete"}
               disabled={saving}
               onPress={() => void handleComplete()}
@@ -156,6 +224,23 @@ export function BlockingAlertGate() {
                 setShowOverride((v) => !v);
               }}
             />
+            {__DEV__ ? (
+              <Button
+                label="Dev: Dismiss Gate"
+                variant="ghost"
+                loading={activeAction === "override"}
+                disabled={saving}
+                onPress={() => {
+                  clearError();
+                  setActiveAction("override");
+                  void overrideAlert(
+                    activeHardBlock.id,
+                    EMERGENCY_OVERRIDE_PHRASE,
+                    "Dev simulator testing bypass",
+                  ).finally(() => setActiveAction(null));
+                }}
+              />
+            ) : null}
           </View>
 
           {showOverride ? (
@@ -164,26 +249,42 @@ export function BlockingAlertGate() {
               <Text variant="muted">
                 Type "{EMERGENCY_OVERRIDE_PHRASE}" and provide a reason (10+ characters).
               </Text>
-              <Input
-                label="Confirmation Phrase"
-                value={phrase}
-                onChangeText={setPhrase}
-                placeholder={EMERGENCY_OVERRIDE_PHRASE}
-                autoCapitalize="characters"
+              <Controller
+                control={control}
+                name="phrase"
+                render={({ field }) => (
+                  <Input
+                    label="Confirmation Phrase"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder={EMERGENCY_OVERRIDE_PHRASE}
+                    autoCapitalize="characters"
+                    error={errors.phrase?.message}
+                  />
+                )}
               />
-              <Input
-                label="Reason"
-                value={reason}
-                onChangeText={setReason}
-                placeholder="Why must you bypass this block?"
-                multiline
+              <Controller
+                control={control}
+                name="reason"
+                render={({ field }) => (
+                  <Input
+                    label="Reason"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="Why must you bypass this block?"
+                    multiline
+                    error={errors.reason?.message}
+                  />
+                )}
               />
               <Button
                 label={activeAction === "override" ? "Overriding..." : "Confirm Emergency Override"}
                 variant="outline"
                 loading={activeAction === "override"}
                 disabled={saving}
-                onPress={() => void handleOverride()}
+                onPress={() => void handleSubmit(onOverrideSubmit)()}
               />
             </Card>
           ) : null}
@@ -193,32 +294,33 @@ export function BlockingAlertGate() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BW.bg },
-  container: { padding: 24, gap: 18, flexGrow: 1, justifyContent: "center" },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  shieldBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  titleBlock: { gap: 8 },
-  actionCode: {
-    fontFamily: "Courier",
-    fontSize: 13,
-    fontWeight: "700",
-    color: BW.fg,
-  },
-  actions: { gap: 10 },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: palette.bg },
+    container: { padding: 24, gap: 18, flexGrow: 1, justifyContent: "center" },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    shieldBox: {
+      width: 48,
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    titleBlock: { gap: 8 },
+    actionCode: {
+      fontFamily: "Courier",
+      fontSize: 13,
+      fontWeight: "700",
+      color: palette.fg,
+    },
+    actions: { gap: 10 },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+  });

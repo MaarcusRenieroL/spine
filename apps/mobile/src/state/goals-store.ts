@@ -6,13 +6,14 @@ import {
   type UpdateGoalInput,
   computeGoalProgress,
   getGoalPayload,
-  seedMockGoalsData,
   toDateString,
 } from "@spine/core";
 import type { GoalPayload, LedgerAccountPayload } from "@spine/types";
 import { create } from "zustand";
-import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
-import { registerPostSyncHook, useSyncStore } from "./sync-store";
+import { getLocalDb } from "../lib/local-db";
+import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
+import { registerFinanceMutationHook } from "./finance-store";
+import { registerPostSyncHook } from "./sync-store";
 
 export interface GoalViewItem {
   record: LocalEntityRecord;
@@ -20,13 +21,15 @@ export interface GoalViewItem {
   progress: GoalProgressSummary;
 }
 
-export interface GoalsState {
+interface GoalsAccountState {
+  scopeId: string | null;
   loading: boolean;
   saving: boolean;
   error: string | null;
   goals: GoalViewItem[];
-  lastScopeId: string | null;
+}
 
+export interface GoalsState extends GoalsAccountState {
   loadGoals: () => Promise<void>;
   createGoal: (input: CreateGoalInput) => Promise<LocalEntityRecord | null>;
   updateGoal: (goalId: string, patch: UpdateGoalInput) => Promise<void>;
@@ -35,11 +38,24 @@ export interface GoalsState {
   addMilestone: (goalId: string, title: string, targetDate?: string | null) => Promise<void>;
   removeMilestone: (goalId: string, milestoneId: string) => Promise<void>;
   logNumericProgress: (goalId: string, nextValue: number) => Promise<void>;
-  seedSampleData: () => Promise<number>;
+  clearError: () => void;
+  resetGoalsState: () => void;
 }
 
-async function computeGoalViews(): Promise<GoalViewItem[]> {
-  const db = await getLocalDb();
+function emptyGoalsState(scopeId: string | null): GoalsAccountState {
+  return {
+    scopeId,
+    loading: false,
+    saving: false,
+    error: null,
+    goals: [],
+  };
+}
+
+const guard = createScopeGuard<GoalsAccountState>(emptyGoalsState);
+
+async function computeGoalViews(scopeId: string): Promise<GoalViewItem[]> {
+  const db = await getLocalDb(scopeId);
   const goalService = new GoalService(db);
   const [rawGoals, tasks, habitCheckins, ledgerAccounts] = await Promise.all([
     goalService.listGoals(),
@@ -74,165 +90,112 @@ async function computeGoalViews(): Promise<GoalViewItem[]> {
   });
 }
 
-export const useGoalsStore = create<GoalsState>((set) => ({
-  loading: false,
-  saving: false,
-  error: null,
-  goals: [],
-  lastScopeId: null,
-
-  loadGoals: async () => {
-    set({ loading: true, error: null });
-    try {
-      const scopeId = getLocalDbScopeId();
-      const goals = await computeGoalViews();
-      set({ goals, loading: false, lastScopeId: scopeId });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to load goals",
-      });
-    }
-  },
-
-  createGoal: async (input) => {
+export const useGoalsStore = create<GoalsState>((set, get) => {
+  async function runMutation<T>(
+    fallbackMsg: string,
+    defaultReturn: T,
+    fn: (db: Awaited<ReturnType<typeof getLocalDb>>) => Promise<T>,
+  ): Promise<T> {
+    const op = guard.capture();
+    guard.bind(set, get, op.scopeId);
     set({ saving: true, error: null });
     try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      const created = await service.createGoal(input);
-      const goals = await computeGoalViews();
+      const db = await getLocalDb(op.scopeId);
+      const result = await fn(db);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
+      const goals = await computeGoalViews(op.scopeId);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return created;
+      triggerBackgroundSync(op.scopeId);
+      return result;
     } catch (err) {
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({
         saving: false,
-        error: err instanceof Error ? err.message : "Failed to create goal",
+        error: err instanceof Error ? err.message : fallbackMsg,
       });
-      return null;
+      return defaultReturn;
     }
-  },
+  }
 
-  updateGoal: async (goalId, patch) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.updateGoal(goalId, patch);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update goal",
-      });
-    }
-  },
+  return {
+    ...emptyGoalsState(null),
 
-  deleteGoal: async (goalId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.deleteGoal(goalId);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete goal",
-      });
-    }
-  },
+    clearError: () => set({ error: null }),
 
-  toggleMilestone: async (goalId, milestoneId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.toggleMilestone(goalId, milestoneId);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to toggle milestone",
-      });
-    }
-  },
+    resetGoalsState: () => {
+      guard.bumpEpoch();
+      set(emptyGoalsState(null));
+    },
 
-  addMilestone: async (goalId, title, targetDate) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.addMilestone(goalId, title, { target_date: targetDate ?? null });
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to add milestone",
-      });
-    }
-  },
+    loadGoals: async () => {
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ loading: true, error: null });
+      try {
+        const goals = await computeGoalViews(op.scopeId);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ goals, loading: false });
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "Failed to load goals",
+        });
+      }
+    },
 
-  removeMilestone: async (goalId, milestoneId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.removeMilestone(goalId, milestoneId);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to remove milestone",
-      });
-    }
-  },
+    createGoal: (input) =>
+      runMutation<LocalEntityRecord | null>("Failed to create goal", null, (db) =>
+        new GoalService(db).createGoal(input),
+      ),
 
-  logNumericProgress: async (goalId, nextValue) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new GoalService(db);
-      await service.logNumericProgress(goalId, nextValue);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to log progress",
-      });
-    }
-  },
+    updateGoal: (goalId, patch) =>
+      runMutation<void>("Failed to update goal", undefined, async (db) => {
+        await new GoalService(db).updateGoal(goalId, patch);
+      }),
 
-  seedSampleData: async () => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const res = await seedMockGoalsData(db);
-      const goals = await computeGoalViews();
-      set({ goals, saving: false });
-      await useSyncStore.getState().hydrateSyncStatus();
-      return res.createdCount;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to seed goals",
-      });
-      return 0;
-    }
-  },
-}));
+    deleteGoal: (goalId) =>
+      runMutation<void>("Failed to delete goal", undefined, async (db) => {
+        await new GoalService(db).deleteGoal(goalId);
+      }),
+
+    toggleMilestone: (goalId, milestoneId) =>
+      runMutation<void>("Failed to toggle milestone", undefined, async (db) => {
+        await new GoalService(db).toggleMilestone(goalId, milestoneId);
+      }),
+
+    addMilestone: (goalId, title, targetDate) =>
+      runMutation<void>("Failed to add milestone", undefined, async (db) => {
+        await new GoalService(db).addMilestone(goalId, title, { target_date: targetDate ?? null });
+      }),
+
+    removeMilestone: (goalId, milestoneId) =>
+      runMutation<void>("Failed to remove milestone", undefined, async (db) => {
+        await new GoalService(db).removeMilestone(goalId, milestoneId);
+      }),
+
+    logNumericProgress: (goalId, nextValue) =>
+      runMutation<void>("Failed to log progress", undefined, async (db) => {
+        await new GoalService(db).logNumericProgress(goalId, nextValue);
+      }),
+  };
+});
 
 registerPostSyncHook(() => useGoalsStore.getState().loadGoals());
+registerFinanceMutationHook(() => useGoalsStore.getState().loadGoals());

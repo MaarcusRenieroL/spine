@@ -65,8 +65,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         lastError: lastErrorRaw || null,
         status: lastErrorRaw ? "error" : "idle",
       });
-    } catch {
-      // Non-fatal during startup
+    } catch (err) {
+      if (getLocalDbScopeId() !== scopeId) return;
+      set({
+        lastError: err instanceof Error ? err.message : "Failed to read local sync status",
+      });
     }
   },
 

@@ -6,20 +6,22 @@ import {
   type ProjectWithStats,
   TaskService,
   type TaskSmartViews,
+  type TaskViewItem,
   type UpdateProjectInput,
   type UpdateTaskInput,
   evaluateTasksAlerts,
   getTaskPayload,
-  seedMockTasksData,
   toDateString,
 } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { create } from "zustand";
-import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
+import { getLocalDb } from "../lib/local-db";
+import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
-import { registerPostSyncHook, useSyncStore } from "./sync-store";
+import { registerPostSyncHook } from "./sync-store";
 
-export interface TasksState {
+interface TasksAccountState {
+  scopeId: string | null;
   loading: boolean;
   saving: boolean;
   error: string | null;
@@ -27,8 +29,9 @@ export interface TasksState {
   allTasks: LocalEntityRecord[];
   projects: ProjectWithStats[];
   templates: LocalEntityRecord[];
-  lastScopeId: string | null;
+}
 
+export interface TasksState extends TasksAccountState {
   loadTasks: () => Promise<void>;
   quickAddTask: (rawText: string) => Promise<LocalEntityRecord | null>;
   createTask: (input: CreateTaskInput) => Promise<LocalEntityRecord | null>;
@@ -41,6 +44,8 @@ export interface TasksState {
   updateProject: (projectId: string, input: UpdateProjectInput) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
   instantiateTemplate: (templateId: string, newTitle: string) => Promise<LocalEntityRecord | null>;
+  clearError: () => void;
+  resetTasksState: () => void;
 }
 
 const EMPTY_VIEWS: TaskSmartViews = {
@@ -51,8 +56,23 @@ const EMPTY_VIEWS: TaskSmartViews = {
   allOpen: [],
 };
 
-async function computeTasksSnapshot() {
-  const db = await getLocalDb();
+function emptyTasksState(scopeId: string | null): TasksAccountState {
+  return {
+    scopeId,
+    loading: false,
+    saving: false,
+    error: null,
+    views: EMPTY_VIEWS,
+    allTasks: [],
+    projects: [],
+    templates: [],
+  };
+}
+
+const guard = createScopeGuard<TasksAccountState>(emptyTasksState);
+
+async function computeTasksSnapshot(scopeId: string) {
+  const db = await getLocalDb(scopeId);
   const taskService = new TaskService(db);
   const projectService = new ProjectService(db);
   const today = toDateString();
@@ -67,248 +87,215 @@ async function computeTasksSnapshot() {
   return { views, allTasks, projects, templates };
 }
 
-export const useTasksStore = create<TasksState>((set, get) => ({
-  loading: false,
-  saving: false,
-  error: null,
-  views: EMPTY_VIEWS,
-  allTasks: [],
-  projects: [],
-  templates: [],
-  lastScopeId: null,
+function applyOptimisticTaskStatus(
+  list: LocalEntityRecord[],
+  taskId: string,
+  nextStatus: TaskStatus,
+): LocalEntityRecord[] {
+  return list.map((item) =>
+    item.id === taskId ? { ...item, payload: { ...item.payload, status: nextStatus } } : item,
+  );
+}
 
-  loadTasks: async () => {
-    set({ loading: true, error: null });
+function applyOptimisticTaskViewStatus(
+  list: TaskViewItem[],
+  taskId: string,
+  nextStatus: TaskStatus,
+): TaskViewItem[] {
+  return list.map((item) =>
+    item.record.id === taskId
+      ? {
+          ...item,
+          record: { ...item.record, payload: { ...item.record.payload, status: nextStatus } },
+          payload: { ...item.payload, status: nextStatus },
+        }
+      : item,
+  );
+}
+
+export const useTasksStore = create<TasksState>((set, get) => {
+  async function runMutation<T>(
+    fallbackMsg: string,
+    defaultReturn: T,
+    fn: (db: Awaited<ReturnType<typeof getLocalDb>>) => Promise<T>,
+  ): Promise<T> {
+    const op = guard.capture();
+    guard.bind(set, get, op.scopeId);
+    set({ saving: true, error: null });
     try {
-      const db = await getLocalDb();
-      const scopeId = getLocalDbScopeId();
-      const taskService = new TaskService(db);
-      const projectService = new ProjectService(db);
-      const [existingTasks, existingProjects] = await Promise.all([
-        taskService.listTasks({ includeSubtasks: true }),
-        projectService.listProjects({ includeArchived: true }),
-      ]);
-      if (
-        existingTasks.length === 0 &&
-        existingProjects.length === 0 &&
-        get().lastScopeId !== scopeId
-      ) {
-        await seedMockTasksData(db, { todayDate: toDateString() });
+      const db = await getLocalDb(op.scopeId);
+      const result = await fn(db);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
       }
-      const snapshot = await computeTasksSnapshot();
-      await evaluateTasksAlerts(db);
-      await useAlertStore.getState().loadAlerts();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, loading: false, lastScopeId: scopeId });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "Failed to load tasks",
-      });
-    }
-  },
-
-  quickAddTask: async (rawText) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      const created = await service.createFromQuickAdd(rawText, toDateString());
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to quick-add task",
-      });
-      return null;
-    }
-  },
-
-  createTask: async (input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      const created = await service.createTask(input);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to create task",
-      });
-      return null;
-    }
-  },
-
-  updateTask: async (taskId, input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      await service.updateTask(taskId, input);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update task",
-      });
-    }
-  },
-
-  toggleTask: async (taskId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      const existing = await service.getTask(taskId);
-      if (existing && getTaskPayload(existing).status === "DONE") {
-        await service.reopenTask(taskId);
-      } else {
-        await service.completeTask(taskId);
+      const snapshot = await computeTasksSnapshot(op.scopeId);
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
       }
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
       set({ ...snapshot, saving: false });
+      triggerBackgroundSync(op.scopeId);
+      return result;
     } catch (err) {
+      if (!guard.isCurrent(op)) {
+        guard.discardIfStale(op, set, get);
+        return defaultReturn;
+      }
       set({
         saving: false,
-        error: err instanceof Error ? err.message : "Failed to toggle task",
+        error: err instanceof Error ? err.message : fallbackMsg,
       });
+      return defaultReturn;
     }
-  },
+  }
 
-  setTaskStatus: async (taskId, status) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      await service.setTaskStatus(taskId, status);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update status",
-      });
-    }
-  },
+  return {
+    ...emptyTasksState(null),
 
-  deleteTask: async (taskId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      await service.deleteTask(taskId);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete task",
-      });
-    }
-  },
+    clearError: () => set({ error: null }),
 
-  rolloverOverdue: async () => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new TaskService(db);
-      const count = await service.rolloverOverdueTasks(toDateString());
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return count;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to rollover overdue tasks",
-      });
-      return 0;
-    }
-  },
+    resetTasksState: () => {
+      guard.bumpEpoch();
+      set(emptyTasksState(null));
+    },
 
-  createProject: async (input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new ProjectService(db);
-      const created = await service.createProject(input);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to create project",
-      });
-      return null;
-    }
-  },
+    loadTasks: async () => {
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ loading: true, error: null });
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const snapshot = await computeTasksSnapshot(op.scopeId);
+        await evaluateTasksAlerts(db);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        await useAlertStore.getState().loadAlerts();
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ ...snapshot, loading: false });
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "Failed to load tasks",
+        });
+      }
+    },
 
-  updateProject: async (projectId, input) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new ProjectService(db);
-      await service.updateProject(projectId, input);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to update project",
-      });
-    }
-  },
+    quickAddTask: (rawText) =>
+      runMutation<LocalEntityRecord | null>("Failed to quick-add task", null, (db) =>
+        new TaskService(db).createFromQuickAdd(rawText, toDateString()),
+      ),
 
-  deleteProject: async (projectId) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new ProjectService(db);
-      await service.deleteProject(projectId);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to delete project",
-      });
-    }
-  },
+    createTask: (input) =>
+      runMutation<LocalEntityRecord | null>("Failed to create task", null, (db) =>
+        new TaskService(db).createTask(input),
+      ),
 
-  instantiateTemplate: async (templateId, newTitle) => {
-    set({ saving: true, error: null });
-    try {
-      const db = await getLocalDb();
-      const service = new ProjectService(db);
-      const created = await service.instantiateTemplate(templateId, newTitle);
-      const snapshot = await computeTasksSnapshot();
-      await useSyncStore.getState().hydrateSyncStatus();
-      set({ ...snapshot, saving: false });
-      return created;
-    } catch (err) {
-      set({
-        saving: false,
-        error: err instanceof Error ? err.message : "Failed to instantiate template",
-      });
-      return null;
-    }
-  },
-}));
+    updateTask: (taskId, input) =>
+      runMutation<void>("Failed to update task", undefined, async (db) => {
+        await new TaskService(db).updateTask(taskId, input);
+      }),
+
+    toggleTask: async (taskId) => {
+      const prev = get();
+      const target = prev.allTasks.find((t) => t.id === taskId);
+      const nextStatus: TaskStatus =
+        target && getTaskPayload(target).status === "DONE" ? "TODO" : "DONE";
+      if (target) {
+        set({
+          allTasks: applyOptimisticTaskStatus(prev.allTasks, taskId, nextStatus),
+          views: {
+            ...prev.views,
+            today: applyOptimisticTaskViewStatus(prev.views.today, taskId, nextStatus),
+            overdue: applyOptimisticTaskViewStatus(prev.views.overdue, taskId, nextStatus),
+            upcoming: applyOptimisticTaskViewStatus(prev.views.upcoming, taskId, nextStatus),
+            inbox: applyOptimisticTaskViewStatus(prev.views.inbox, taskId, nextStatus),
+            allOpen: applyOptimisticTaskViewStatus(prev.views.allOpen, taskId, nextStatus),
+          },
+        });
+      }
+
+      const op = guard.capture();
+      guard.bind(set, get, op.scopeId);
+      set({ saving: true, error: null });
+      try {
+        const db = await getLocalDb(op.scopeId);
+        const service = new TaskService(db);
+        const existing = await service.getTask(taskId);
+        if (existing && getTaskPayload(existing).status === "DONE") {
+          await service.reopenTask(taskId);
+        } else {
+          await service.completeTask(taskId);
+        }
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        const snapshot = await computeTasksSnapshot(op.scopeId);
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({ ...snapshot, saving: false });
+        triggerBackgroundSync(op.scopeId);
+      } catch (err) {
+        if (!guard.isCurrent(op)) {
+          guard.discardIfStale(op, set, get);
+          return;
+        }
+        set({
+          allTasks: prev.allTasks,
+          views: prev.views,
+          saving: false,
+          error: err instanceof Error ? err.message : "Failed to toggle task",
+        });
+      }
+    },
+
+    setTaskStatus: (taskId, status) =>
+      runMutation<void>("Failed to update status", undefined, async (db) => {
+        await new TaskService(db).setTaskStatus(taskId, status);
+      }),
+
+    deleteTask: (taskId) =>
+      runMutation<void>("Failed to delete task", undefined, async (db) => {
+        await new TaskService(db).deleteTask(taskId);
+      }),
+
+    rolloverOverdue: () =>
+      runMutation<number>("Failed to rollover overdue tasks", 0, (db) =>
+        new TaskService(db).rolloverOverdueTasks(toDateString()),
+      ),
+
+    createProject: (input) =>
+      runMutation<LocalEntityRecord | null>("Failed to create project", null, (db) =>
+        new ProjectService(db).createProject(input),
+      ),
+
+    updateProject: (projectId, input) =>
+      runMutation<void>("Failed to update project", undefined, async (db) => {
+        await new ProjectService(db).updateProject(projectId, input);
+      }),
+
+    deleteProject: (projectId) =>
+      runMutation<void>("Failed to delete project", undefined, async (db) => {
+        await new ProjectService(db).deleteProject(projectId);
+      }),
+
+    instantiateTemplate: (templateId, newTitle) =>
+      runMutation<LocalEntityRecord | null>("Failed to instantiate template", null, (db) =>
+        new ProjectService(db).instantiateTemplate(templateId, newTitle),
+      ),
+  };
+});
 
 registerPostSyncHook(() => useTasksStore.getState().loadTasks());
