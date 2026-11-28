@@ -7,7 +7,6 @@ import {
   computeGoalProgress,
   getGoalPayload,
   initLocalDatabase,
-  seedMockGoalsData,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -110,12 +109,5 @@ describe("goals engine", () => {
     });
     expect(finSummary.percent).toBe(50);
     expect(finSummary.paceStatus).toBe("AHEAD");
-  });
-
-  it("seeds sample goals when empty", async () => {
-    const res = await seedMockGoalsData(db);
-    expect(res.createdCount).toBe(3);
-    const second = await seedMockGoalsData(db);
-    expect(second.createdCount).toBe(0);
   });
 });

@@ -245,11 +245,18 @@ export interface ServerDbAdapter {
   ): Promise<SyncPushResponse>;
   pullSyncChanges(userId: string, afterSeq: number, limit: number): Promise<SyncPullResponse>;
 
-  getGmailConnection(userId: string): Promise<DbGmailConnectionRecord | null>;
+  getGmailConnection(
+    userId: string,
+    purpose?: GmailConnectionPurpose,
+  ): Promise<DbGmailConnectionRecord | null>;
   upsertGmailConnection(record: DbGmailConnectionRecord): Promise<void>;
-  updateGmailLastSynced(userId: string, lastSyncedAtMs: number): Promise<void>;
-  deleteGmailConnection(userId: string): Promise<void>;
-  listGmailConnections(): Promise<DbGmailConnectionRecord[]>;
+  updateGmailLastSynced(
+    userId: string,
+    lastSyncedAtMs: number,
+    purpose?: GmailConnectionPurpose,
+  ): Promise<void>;
+  deleteGmailConnection(userId: string, purpose?: GmailConnectionPurpose): Promise<void>;
+  listGmailConnections(purpose?: GmailConnectionPurpose): Promise<DbGmailConnectionRecord[]>;
 
   getGcalConnection(userId: string): Promise<DbGcalConnectionRecord | null>;
   upsertGcalConnection(record: DbGcalConnectionRecord): Promise<void>;
@@ -291,8 +298,11 @@ function mapGcalConnectionRow(row: Record<string, unknown>): DbGcalConnectionRec
   };
 }
 
+export type GmailConnectionPurpose = "finance" | "jobs";
+
 export interface DbGmailConnectionRecord {
   user_id: string;
+  purpose?: GmailConnectionPurpose;
   email: string | null;
   refresh_token_encrypted_json: string;
   query: string;
@@ -304,6 +314,7 @@ export interface DbGmailConnectionRecord {
 function mapGmailConnectionRow(row: Record<string, unknown>): DbGmailConnectionRecord {
   return {
     user_id: String(row.user_id),
+    purpose: row.purpose === "jobs" ? "jobs" : "finance",
     email: row.email === null || row.email === undefined ? null : String(row.email),
     refresh_token_encrypted_json: String(row.refresh_token_encrypted_json),
     query: String(row.query),
@@ -1193,21 +1204,25 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     return mapVaultKeyRow(row);
   }
 
-  async getGmailConnection(userId: string): Promise<DbGmailConnectionRecord | null> {
-    const row = this.db.prepare("SELECT * FROM gmail_connections WHERE user_id = ?").get(userId) as
-      | Record<string, unknown>
-      | undefined;
+  async getGmailConnection(
+    userId: string,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<DbGmailConnectionRecord | null> {
+    const row = this.db
+      .prepare("SELECT * FROM gmail_connections WHERE user_id = ? AND purpose = ?")
+      .get(userId, purpose) as Record<string, unknown> | undefined;
     return row ? mapGmailConnectionRow(row) : null;
   }
 
   async upsertGmailConnection(record: DbGmailConnectionRecord): Promise<void> {
+    const purpose = record.purpose ?? "finance";
     this.db
       .prepare(
         `INSERT INTO gmail_connections (
-          user_id, email, refresh_token_encrypted_json, query,
+          user_id, purpose, email, refresh_token_encrypted_json, query,
           last_synced_at_ms, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, purpose) DO UPDATE SET
           email = excluded.email,
           refresh_token_encrypted_json = excluded.refresh_token_encrypted_json,
           query = excluded.query,
@@ -1216,6 +1231,7 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
       )
       .run(
         record.user_id,
+        purpose,
         record.email,
         record.refresh_token_encrypted_json,
         record.query,
@@ -1225,23 +1241,33 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
       );
   }
 
-  async updateGmailLastSynced(userId: string, lastSyncedAtMs: number): Promise<void> {
+  async updateGmailLastSynced(
+    userId: string,
+    lastSyncedAtMs: number,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<void> {
     this.db
       .prepare(
-        "UPDATE gmail_connections SET last_synced_at_ms = ?, updated_at_ms = ? WHERE user_id = ?",
+        "UPDATE gmail_connections SET last_synced_at_ms = ?, updated_at_ms = ? WHERE user_id = ? AND purpose = ?",
       )
-      .run(lastSyncedAtMs, lastSyncedAtMs, userId);
+      .run(lastSyncedAtMs, lastSyncedAtMs, userId, purpose);
   }
 
-  async deleteGmailConnection(userId: string): Promise<void> {
-    this.db.prepare("DELETE FROM gmail_connections WHERE user_id = ?").run(userId);
+  async deleteGmailConnection(
+    userId: string,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<void> {
+    this.db
+      .prepare("DELETE FROM gmail_connections WHERE user_id = ? AND purpose = ?")
+      .run(userId, purpose);
   }
 
-  async listGmailConnections(): Promise<DbGmailConnectionRecord[]> {
-    const rows = this.db.prepare("SELECT * FROM gmail_connections").all() as Record<
-      string,
-      unknown
-    >[];
+  async listGmailConnections(purpose?: GmailConnectionPurpose): Promise<DbGmailConnectionRecord[]> {
+    const rows = (
+      purpose
+        ? this.db.prepare("SELECT * FROM gmail_connections WHERE purpose = ?").all(purpose)
+        : this.db.prepare("SELECT * FROM gmail_connections").all()
+    ) as Record<string, unknown>[];
     return rows.map(mapGmailConnectionRow);
   }
 
@@ -2130,21 +2156,26 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     return mapVaultKeyRow(res.rows[0] as Record<string, unknown>);
   }
 
-  async getGmailConnection(userId: string): Promise<DbGmailConnectionRecord | null> {
-    const res = await this.pool.query("SELECT * FROM gmail_connections WHERE user_id = $1", [
-      userId,
-    ]);
+  async getGmailConnection(
+    userId: string,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<DbGmailConnectionRecord | null> {
+    const res = await this.pool.query(
+      "SELECT * FROM gmail_connections WHERE user_id = $1 AND purpose = $2",
+      [userId, purpose],
+    );
     const row = res.rows[0] as Record<string, unknown> | undefined;
     return row ? mapGmailConnectionRow(row) : null;
   }
 
   async upsertGmailConnection(record: DbGmailConnectionRecord): Promise<void> {
+    const purpose = record.purpose ?? "finance";
     await this.pool.query(
       `INSERT INTO gmail_connections (
-        user_id, email, refresh_token_encrypted_json, query,
+        user_id, purpose, email, refresh_token_encrypted_json, query,
         last_synced_at_ms, created_at_ms, updated_at_ms
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-      ON CONFLICT(user_id) DO UPDATE SET
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT(user_id, purpose) DO UPDATE SET
         email = excluded.email,
         refresh_token_encrypted_json = excluded.refresh_token_encrypted_json,
         query = excluded.query,
@@ -2152,6 +2183,7 @@ export class PgServerDbAdapter implements ServerDbAdapter {
         updated_at_ms = excluded.updated_at_ms`,
       [
         record.user_id,
+        purpose,
         record.email,
         record.refresh_token_encrypted_json,
         record.query,
@@ -2162,19 +2194,31 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     );
   }
 
-  async updateGmailLastSynced(userId: string, lastSyncedAtMs: number): Promise<void> {
+  async updateGmailLastSynced(
+    userId: string,
+    lastSyncedAtMs: number,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<void> {
     await this.pool.query(
-      "UPDATE gmail_connections SET last_synced_at_ms = $1, updated_at_ms = $2 WHERE user_id = $3",
-      [lastSyncedAtMs, lastSyncedAtMs, userId],
+      "UPDATE gmail_connections SET last_synced_at_ms = $1, updated_at_ms = $2 WHERE user_id = $3 AND purpose = $4",
+      [lastSyncedAtMs, lastSyncedAtMs, userId, purpose],
     );
   }
 
-  async deleteGmailConnection(userId: string): Promise<void> {
-    await this.pool.query("DELETE FROM gmail_connections WHERE user_id = $1", [userId]);
+  async deleteGmailConnection(
+    userId: string,
+    purpose: GmailConnectionPurpose = "finance",
+  ): Promise<void> {
+    await this.pool.query("DELETE FROM gmail_connections WHERE user_id = $1 AND purpose = $2", [
+      userId,
+      purpose,
+    ]);
   }
 
-  async listGmailConnections(): Promise<DbGmailConnectionRecord[]> {
-    const res = await this.pool.query("SELECT * FROM gmail_connections");
+  async listGmailConnections(purpose?: GmailConnectionPurpose): Promise<DbGmailConnectionRecord[]> {
+    const res = purpose
+      ? await this.pool.query("SELECT * FROM gmail_connections WHERE purpose = $1", [purpose])
+      : await this.pool.query("SELECT * FROM gmail_connections");
     return (res.rows as Record<string, unknown>[]).map(mapGmailConnectionRow);
   }
 

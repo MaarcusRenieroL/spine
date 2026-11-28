@@ -12,9 +12,30 @@ export const SAFETY_WHITELIST_APPS = [
   "Emergency SOS",
 ] as const;
 
+export const SAFETY_WHITELIST_PACKAGES = [
+  "com.google.android.dialer",
+  "com.android.dialer",
+  "com.android.incallui",
+  "com.oneplus.dialer",
+  "com.google.android.apps.maps",
+  "com.android.camera",
+  "com.android.camera2",
+  "com.oneplus.camera",
+  "com.oplus.camera",
+  "com.google.android.apps.nbu.paisa.user",
+  "com.phonepe.app",
+  "net.one97.paytm",
+  "in.org.npci.upiapp",
+  "com.android.emergency",
+] as const;
+
 export function isSafetyWhitelisted(appOrPackage: string): boolean {
   const normalized = appOrPackage.trim().toLowerCase();
-  return SAFETY_WHITELIST_APPS.some((safe) => safe.toLowerCase() === normalized);
+  if (!normalized) return false;
+  return (
+    SAFETY_WHITELIST_APPS.some((safe) => safe.toLowerCase() === normalized) ||
+    SAFETY_WHITELIST_PACKAGES.some((pkg) => pkg === normalized)
+  );
 }
 
 export function getBlockerRulePayload(record: LocalEntityRecord): AppBlockerRulePayload {
@@ -66,11 +87,32 @@ export class BlockerService {
       .sort((a, b) => a.created_at_ms - b.created_at_ms);
   }
 
-  async upsertRule(input: UpsertBlockerRuleInput): Promise<LocalEntityRecord> {
+  async upsertRule(
+    input: UpsertBlockerRuleInput,
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
     if (input.package_or_domain && isSafetyWhitelisted(input.package_or_domain)) {
       throw new Error(
         `${input.package_or_domain} is on the Safety Whitelist and cannot be blocked`,
       );
+    }
+    if (input.id) {
+      const existing = await this.db.getEntity("app_blocker_rule", input.id);
+      if (existing) {
+        const prev = getBlockerRulePayload(existing);
+        if (prev.anti_tamper_lock_until_ms && nowMs < prev.anti_tamper_lock_until_ms) {
+          const isDisabling = input.is_enabled === false;
+          const isClearingLock =
+            input.anti_tamper_lock_until_ms === null ||
+            (typeof input.anti_tamper_lock_until_ms === "number" &&
+              input.anti_tamper_lock_until_ms < prev.anti_tamper_lock_until_ms);
+          if (isDisabling || isClearingLock) {
+            throw new Error(
+              "Anti-Tamper Lock is active; rule cannot be disabled or unlocked until cooldown ends",
+            );
+          }
+        }
+      }
     }
     const payload: AppBlockerRulePayload = {
       rule_type: input.rule_type,
@@ -140,6 +182,9 @@ export class BlockerService {
     mins: number,
     options: { todayDateStr?: string } = {},
   ): Promise<LocalEntityRecord> {
+    if (!Number.isFinite(mins) || mins <= 0) {
+      throw new Error("Grace minutes to spend must be a positive number");
+    }
     const existing = await this.db.getEntity("app_blocker_rule", ruleId);
     if (!existing) throw new Error("Allowlist rule not found");
     const p = getBlockerRulePayload(existing);
@@ -165,11 +210,21 @@ export class BlockerService {
     );
   }
 
-  async resetWeeklyGrace(ruleId: string): Promise<LocalEntityRecord> {
+  async resetWeeklyGrace(ruleId: string, nowMs: number = Date.now()): Promise<LocalEntityRecord> {
     const existing = await this.db.getEntity("app_blocker_rule", ruleId);
     if (!existing) throw new Error("Allowlist rule not found");
     const p = getBlockerRulePayload(existing);
-    return this.db.upsertEntity("app_blocker_rule", { ...p, used_grace_mins: 0 }, { id: ruleId });
+    if (p.anti_tamper_lock_until_ms && nowMs < p.anti_tamper_lock_until_ms) {
+      throw new Error("Anti-Tamper Lock is active; weekly grace cannot be reset");
+    }
+    if (p.used_grace_mins === 0) {
+      return existing;
+    }
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, used_grace_mins: 0 },
+      { id: ruleId, nowMs },
+    );
   }
 
   async incrementReelsBlocked(ruleId: string, delta = 1): Promise<LocalEntityRecord> {

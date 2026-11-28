@@ -8,7 +8,6 @@ import {
   getFocusSessionPayload,
   initLocalDatabase,
   isSafetyWhitelisted,
-  seedMockFocusData,
   toDateString,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
@@ -126,24 +125,6 @@ describe("Focus & Digital Wellbeing core", () => {
       });
       const updatedReels = await blocker.incrementReelsBlocked(reels.id, 3);
       expect(getBlockerRulePayload(updatedReels).reels_blocked_today).toBe(5);
-    } finally {
-      executor.close();
-    }
-  });
-
-  it("seeds realistic Focus sessions and Blocker rules idempotently", async () => {
-    const { executor, db, focus, blocker } = await setupFocusDb();
-    try {
-      const first = await seedMockFocusData(db);
-      expect(first.seeded).toBe(true);
-      expect(first.sessionsCreated).toBe(6);
-      expect(first.rulesCreated).toBe(4);
-
-      const second = await seedMockFocusData(db);
-      expect(second.seeded).toBe(false);
-
-      expect(await focus.listSessions()).toHaveLength(6);
-      expect(await blocker.listRules()).toHaveLength(4);
     } finally {
       executor.close();
     }

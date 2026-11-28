@@ -247,6 +247,37 @@ CREATE TABLE IF NOT EXISTS gcal_connections (
 );
 `;
 
+function ensureSqliteGmailPurposeColumn(db: DatabaseSync): void {
+  const columns = db.prepare("PRAGMA table_info(gmail_connections)").all() as Array<{
+    name?: string;
+  }>;
+  if (columns.some((col) => col.name === "purpose")) return;
+
+  db.exec(`
+    CREATE TABLE gmail_connections_new (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL DEFAULT 'finance',
+      email TEXT,
+      refresh_token_encrypted_json TEXT NOT NULL,
+      query TEXT NOT NULL,
+      last_synced_at_ms INTEGER,
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (user_id, purpose)
+    );
+    INSERT INTO gmail_connections_new (
+      user_id, purpose, email, refresh_token_encrypted_json, query,
+      last_synced_at_ms, created_at_ms, updated_at_ms
+    )
+    SELECT
+      user_id, 'finance', email, refresh_token_encrypted_json, query,
+      last_synced_at_ms, created_at_ms, updated_at_ms
+    FROM gmail_connections;
+    DROP TABLE gmail_connections;
+    ALTER TABLE gmail_connections_new RENAME TO gmail_connections;
+  `);
+}
+
 export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
@@ -257,5 +288,7 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "006_vault_key_revisions", "SELECT 1;");
   applySqliteMigration(db, "007_gmail_connections", SQLITE_MIGRATION_007);
   applySqliteMigration(db, "008_gcal_connections", SQLITE_MIGRATION_008);
+  ensureSqliteGmailPurposeColumn(db);
+  applySqliteMigration(db, "009_gmail_connections_purpose", "SELECT 1;");
   db.exec(buildEntityTableDdl("sqlite", "server"));
 }

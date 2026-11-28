@@ -377,6 +377,7 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "linked_task_id", type: "text" },
       { name: "linked_project_id", type: "text" },
       { name: "started_at_ms", type: "timestamp", notNull: true },
+      { name: "resumed_at_ms", type: "timestamp" },
       { name: "ended_at_ms", type: "timestamp" },
       { name: "notes", type: "text" },
     ],

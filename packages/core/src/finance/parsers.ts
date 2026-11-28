@@ -317,3 +317,85 @@ export function parseBankCsvStatement(csvText: string): ParsedFinanceTransaction
 
   return results;
 }
+
+const PDF_LINE_DATE_RE = /^(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{2}\s+[A-Za-z]{3}\s+\d{2,4})\s+(.+)$/;
+const PDF_AMOUNT_DRCR_RE =
+  /(?:(?:₹|rs\.?|inr)\s*)?([\d,]+(?:\.\d{1,2})?)\s*(cr|dr|credit|debit)?\s*$/i;
+
+/**
+ * Extracts ledger transactions from text extracted out of Indian bank PDF statements
+ * (HDFC, SBI, ICICI, Canara, Axis). Looks for lines starting with a transaction date,
+ * followed by narration and a trailing amount + optional Dr/Cr marker.
+ */
+export function parseBankPdfStatementText(rawText: string): ParsedFinanceTransaction[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter((l) => l.length > 0);
+
+  const results: ParsedFinanceTransaction[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const dateMatch = PDF_LINE_DATE_RE.exec(line);
+    if (!dateMatch) continue;
+
+    const dateStr = dateMatch[1]!;
+    const rest = dateMatch[2]!.trim();
+    const occurredAtMs = parseFlexibleDate(dateStr);
+    if (!occurredAtMs) continue;
+
+    // Strip trailing balance column if two amounts appear at the end (e.g. "450.00 12,500.00")
+    const working = rest;
+    const twoAmounts = /^(.+?)\s+([\d,]+\.\d{2})\s*(cr|dr)?\s+([\d,]+\.\d{2})\s*(cr|dr)?$/i.exec(
+      working,
+    );
+    let amountStr = "";
+    let drCr = "";
+    let descPart = "";
+
+    if (twoAmounts) {
+      descPart = twoAmounts[1]!.trim();
+      amountStr = twoAmounts[2]!;
+      drCr = (twoAmounts[3] ?? "").toLowerCase();
+    } else {
+      const amtMatch = PDF_AMOUNT_DRCR_RE.exec(working);
+      if (!amtMatch) continue;
+      amountStr = amtMatch[1]!;
+      drCr = (amtMatch[2] ?? "").toLowerCase();
+      descPart = working.slice(0, amtMatch.index).trim();
+    }
+
+    const amountPaise = parseRupeeStringToPaise(amountStr);
+    if (!amountPaise || amountPaise <= 0) continue;
+
+    const lowerDesc = descPart.toLowerCase();
+    const entryType: "EXPENSE" | "INCOME" =
+      drCr === "cr" ||
+      drCr === "credit" ||
+      (!drCr && /\b(salary|refund|cashback|interest|credited|deposit)\b/i.test(lowerDesc))
+        ? "INCOME"
+        : "EXPENSE";
+
+    const merchant = descPart ? normalizeMerchant(descPart) || descPart.slice(0, 80) : null;
+    const sourceRef = `pdf:line:${i + 1}`;
+
+    results.push({
+      entry_type: entryType,
+      amount_paise: amountPaise,
+      merchant,
+      note: descPart ? descPart.slice(0, 240) : null,
+      occurred_at_ms: occurredAtMs,
+      source: "PDF_CSV",
+      source_ref: sourceRef,
+      account_last4: null,
+      deduplication_hash: computeFinanceDeduplicationHash({
+        amountPaise,
+        occurredAtMs,
+        merchant,
+        sourceRef,
+      }),
+    });
+  }
+
+  return results;
+}

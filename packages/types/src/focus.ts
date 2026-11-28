@@ -17,6 +17,7 @@ export const FocusSessionPayloadSchema = z.object({
   linked_task_id: z.string().nullable().default(null),
   linked_project_id: z.string().nullable().default(null),
   started_at_ms: z.number().int(),
+  resumed_at_ms: z.number().int().nullable().default(null),
   ended_at_ms: z.number().int().nullable().default(null),
   notes: z.string().max(1000).nullable().default(null),
 });
