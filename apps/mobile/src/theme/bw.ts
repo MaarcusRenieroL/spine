@@ -7,6 +7,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useThemeStore } from "../state/theme-store";
+import { FONT_PRESETS, type FontId } from "./fonts";
 import type { ThemePalette } from "./themes";
 
 export const BW = {
@@ -26,6 +27,20 @@ export const BW = {
 
 export function useThemePalette(): ThemePalette {
   return useThemeStore((s) => s.palette);
+}
+
+export function useFontFamily(): string | undefined {
+  const fontId = useThemeStore((s) => s.fontId);
+  const preset = FONT_PRESETS[fontId];
+  return Platform.select({
+    ios: preset.ios,
+    android: preset.android,
+    default: preset.android,
+  });
+}
+
+export function useFontId(): FontId {
+  return useThemeStore((s) => s.fontId);
 }
 
 export function useThemedStyles<T>(factory: (palette: ThemePalette) => T): T {

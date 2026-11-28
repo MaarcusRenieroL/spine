@@ -1,5 +1,5 @@
 import { Text as RNText, StyleSheet, type TextProps } from "react-native";
-import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, useFontFamily, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
 export type UiTextVariant =
@@ -18,6 +18,7 @@ export function Text({
 }: TextProps & { variant?: UiTextVariant }) {
   const styles = useThemedStyles(createStyles);
   const palette = useThemePalette();
+  const fontFamily = useFontFamily();
   const variantColor =
     variant === "muted"
       ? palette.fgMuted
@@ -25,7 +26,16 @@ export function Text({
         ? palette.fgSubtle
         : palette.fg;
   return (
-    <RNText {...props} style={[styles.base, styles[variant], { color: variantColor }, style]} />
+    <RNText
+      {...props}
+      style={[
+        styles.base,
+        variant !== "mono" && fontFamily ? { fontFamily } : null,
+        styles[variant],
+        { color: variantColor },
+        style,
+      ]}
+    />
   );
 }
 

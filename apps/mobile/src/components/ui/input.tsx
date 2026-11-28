@@ -9,7 +9,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, useFontFamily, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
 export function Input({
@@ -33,6 +33,7 @@ export function Input({
 }) {
   const styles = useThemedStyles(createStyles);
   const palette = useThemePalette();
+  const fontFamily = useFontFamily();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const isSecret = Boolean(secureTextEntry);
@@ -68,6 +69,7 @@ export function Input({
           }}
           style={[
             styles.field,
+            !mono && fontFamily ? { fontFamily } : null,
             { color: palette.fg },
             mono && styles.mono,
             props.multiline && styles.multiline,
