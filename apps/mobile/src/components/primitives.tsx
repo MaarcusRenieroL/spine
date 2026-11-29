@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -5,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -15,7 +17,10 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { BW, MONO_FONT } from "../theme/bw";
+import { useAuthStore } from "../state/auth-store";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
+import { shouldShowBottomDock } from "./bottom-tab-bar";
 
 export function NavHeader({
   title,
@@ -26,19 +31,21 @@ export function NavHeader({
   onBack?: () => void;
   right?: ReactNode;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   return (
-    <View style={styles.navHeader}>
+    <View style={[styles.navHeader, { borderBottomColor: palette.border }]}>
       <View style={styles.navSide}>
         {onBack ? (
           <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
-            <Text style={styles.backArrow}>‹</Text>
-            <Text style={styles.backLabel}>Back</Text>
+            <Text style={[styles.backArrow, { color: palette.fg }]}>‹</Text>
+            <Text style={[styles.backLabel, { color: palette.fg }]}>Back</Text>
           </Pressable>
         ) : null}
       </View>
       <View style={styles.navCenter}>
         {title ? (
-          <Text style={styles.navTitle} numberOfLines={1}>
+          <Text style={[styles.navTitle, { color: palette.fg }]} numberOfLines={1}>
             {title}
           </Text>
         ) : null}
@@ -54,6 +61,8 @@ export function Screen({
   footer,
   footerFlush = false,
   scroll = true,
+  refreshing = false,
+  onRefresh,
   contentStyle,
 }: {
   children: ReactNode;
@@ -61,13 +70,30 @@ export function Screen({
   footer?: ReactNode;
   footerFlush?: boolean;
   scroll?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void | Promise<void>;
   contentStyle?: ViewStyle;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
+  const pathname = usePathname();
+  const hasGlobalHeader =
+    useAuthStore((s) => Boolean(s.user && s.tokens && !s.locked && s.onboardingStep === null)) &&
+    shouldShowBottomDock(pathname);
   const inner = scroll ? (
     <ScrollView
       contentContainerStyle={[styles.scrollContent, contentStyle]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={palette.fg}
+          />
+        ) : undefined
+      }
     >
       {children}
     </ScrollView>
@@ -76,7 +102,10 @@ export function Screen({
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: palette.bg }]}
+      edges={hasGlobalHeader ? ["left", "right", "bottom"] : ["top", "left", "right", "bottom"]}
+    >
       {header}
       <KeyboardAvoidingView
         style={styles.flex}
@@ -84,7 +113,15 @@ export function Screen({
       >
         {inner}
         {footer ? (
-          <View style={footerFlush ? styles.footerFlush : styles.footer}>{footer}</View>
+          <View
+            style={
+              footerFlush
+                ? [styles.footerFlush, { backgroundColor: palette.surface }]
+                : [styles.footer, { backgroundColor: palette.bg, borderTopColor: palette.border }]
+            }
+          >
+            {footer}
+          </View>
         ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -103,10 +140,16 @@ export function ModalSafeArea({
   children: ReactNode;
   style?: ViewStyle;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const insets = useSafeAreaInsets();
   return (
     <View
-      style={[styles.safeArea, { paddingTop: insets.top, paddingBottom: insets.bottom }, style]}
+      style={[
+        styles.safeArea,
+        { backgroundColor: palette.bg, paddingTop: insets.top, paddingBottom: insets.bottom },
+        style,
+      ]}
     >
       {children}
     </View>
@@ -120,15 +163,26 @@ export function Card({
   children: ReactNode;
   style?: ViewStyle;
 }) {
+  const styles = useThemedStyles(createStyles);
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 export function SectionLabel({ label }: { label: string }) {
-  return <Text style={styles.sectionLabel}>{label}</Text>;
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
+  return <Text style={[styles.sectionLabel, { color: palette.fgMuted }]}>{label}</Text>;
 }
 
 export function ListGroup({ children }: { children: ReactNode }) {
-  return <View style={styles.listGroup}>{children}</View>;
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
+  return (
+    <View
+      style={[styles.listGroup, { backgroundColor: palette.surface, borderColor: palette.border }]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function ListRow({
@@ -138,6 +192,7 @@ export function ListRow({
   onPress,
   chevron = false,
   isLast = false,
+  left,
   right,
   mono = false,
 }: {
@@ -147,23 +202,37 @@ export function ListRow({
   onPress?: () => void;
   chevron?: boolean;
   isLast?: boolean;
+  left?: ReactNode;
   right?: ReactNode;
   mono?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const content = (
-    <View style={[styles.listRow, !isLast && styles.listRowBorder]}>
+    <View
+      style={[
+        styles.listRow,
+        !isLast && { borderBottomWidth: 1, borderBottomColor: palette.border },
+      ]}
+    >
+      {left ? <View style={styles.listRowLeft}>{left}</View> : null}
       <View style={styles.flex}>
-        <Text style={styles.listRowLabel}>{label}</Text>
-        {subtitle ? <Text style={styles.listRowSubtitle}>{subtitle}</Text> : null}
+        <Text style={[styles.listRowLabel, { color: palette.fg }]}>{label}</Text>
+        {subtitle ? (
+          <Text style={[styles.listRowSubtitle, { color: palette.fgMuted }]}>{subtitle}</Text>
+        ) : null}
       </View>
       <View style={styles.listRowRight}>
         {value ? (
-          <Text style={[styles.listRowValue, mono && styles.monoText]} numberOfLines={1}>
+          <Text
+            style={[styles.listRowValue, { color: palette.fgMuted }, mono && styles.monoText]}
+            numberOfLines={1}
+          >
             {value}
           </Text>
         ) : null}
         {right}
-        {chevron ? <Text style={styles.chevron}>›</Text> : null}
+        {chevron ? <Text style={[styles.chevron, { color: palette.fgSubtle }]}>›</Text> : null}
       </View>
     </View>
   );
@@ -208,11 +277,15 @@ export function SectionHeader({
   subtitle?: string;
   right?: ReactNode;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   return (
     <View style={styles.sectionHeader}>
       <View style={styles.flex}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
+        <Text style={[styles.sectionTitle, { color: palette.fg }]}>{title}</Text>
+        {subtitle ? (
+          <Text style={[styles.sectionSubtitle, { color: palette.fgMuted }]}>{subtitle}</Text>
+        ) : null}
       </View>
       {right}
     </View>
@@ -234,8 +307,17 @@ export function Button({
   loading?: boolean;
   compact?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const scale = useRef(new Animated.Value(1)).current;
   const isDisabled = disabled || loading;
+
+  const variantStyle =
+    variant === "primary"
+      ? { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg }
+      : variant === "secondary"
+        ? { backgroundColor: palette.card, borderColor: palette.borderStrong }
+        : undefined;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -262,22 +344,24 @@ export function Button({
         style={({ pressed }) => [
           styles.btnBase,
           compact && styles.btnCompact,
-          variant === "primary" && styles.btnPrimary,
-          variant === "secondary" && styles.btnSecondary,
           variant === "ghost" && styles.btnGhost,
+          variantStyle,
           pressed && !isDisabled && styles.btnPressed,
           loading && styles.btnLoading,
           !loading && disabled && styles.btnDisabled,
         ]}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={variant === "primary" ? BW.invertedFg : BW.fg} />
+          <ActivityIndicator
+            size="small"
+            color={variant === "primary" ? palette.invertedFg : palette.fg}
+          />
         ) : null}
         <Text
           style={[
             styles.btnText,
             compact && styles.btnTextCompact,
-            variant === "primary" ? styles.btnTextPrimary : styles.btnTextSecondary,
+            { color: variant === "primary" ? palette.invertedFg : palette.fg },
           ]}
         >
           {label}
@@ -298,6 +382,8 @@ export function SegmentedControl<T extends string>({
   onChange: (val: T) => void;
   scrollable?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const [trackWidth, setTrackWidth] = useState(0);
   const translateX = useRef(new Animated.Value(0)).current;
   const activeIndex = Math.max(
@@ -319,7 +405,12 @@ export function SegmentedControl<T extends string>({
 
   if (scrollable) {
     return (
-      <View style={styles.segmentScrollWrap}>
+      <View
+        style={[
+          styles.segmentScrollWrap,
+          { backgroundColor: palette.elevated, borderColor: palette.border },
+        ]}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -331,11 +422,11 @@ export function SegmentedControl<T extends string>({
               <Pressable
                 key={opt.value}
                 onPress={() => onChange(opt.value)}
-                style={[styles.segmentScrollItem, active && styles.segmentScrollItemActive]}
+                style={[styles.segmentScrollItem, active && { backgroundColor: palette.card }]}
               >
                 <Text
                   numberOfLines={1}
-                  style={[styles.segmentText, active && styles.segmentTextActive]}
+                  style={[styles.segmentText, { color: active ? palette.fg : palette.fgMuted }]}
                 >
                   {opt.label}
                 </Text>
@@ -348,10 +439,19 @@ export function SegmentedControl<T extends string>({
   }
 
   return (
-    <View style={styles.segmentTrack} onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
+    <View
+      style={[
+        styles.segmentTrack,
+        { backgroundColor: palette.elevated, borderColor: palette.border },
+      ]}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+    >
       {itemWidth > 0 ? (
         <Animated.View
-          style={[styles.segmentIndicator, { width: itemWidth, transform: [{ translateX }] }]}
+          style={[
+            styles.segmentIndicator,
+            { backgroundColor: palette.card, width: itemWidth, transform: [{ translateX }] },
+          ]}
         />
       ) : null}
       {options.map((opt) => {
@@ -360,7 +460,7 @@ export function SegmentedControl<T extends string>({
           <Pressable key={opt.value} onPress={() => onChange(opt.value)} style={styles.segmentItem}>
             <Text
               numberOfLines={1}
-              style={[styles.segmentText, active && styles.segmentTextActive]}
+              style={[styles.segmentText, { color: active ? palette.fg : palette.fgMuted }]}
             >
               {opt.label}
             </Text>
@@ -380,22 +480,25 @@ export function Input({
   label?: string;
   mono?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const isSecret = Boolean(secureTextEntry);
 
   return (
     <View style={styles.inputWrap}>
-      {label ? <Text style={styles.inputLabel}>{label}</Text> : null}
+      {label ? <Text style={[styles.inputLabel, { color: palette.fgMuted }]}>{label}</Text> : null}
       <View
         style={[
           styles.inputBox,
-          focused && styles.inputBoxFocused,
+          { backgroundColor: palette.elevated, borderColor: palette.border },
+          focused && { backgroundColor: palette.card, borderColor: palette.fg },
           props.multiline && styles.inputBoxMultiline,
         ]}
       >
         <TextInput
-          placeholderTextColor={BW.fgSubtle}
+          placeholderTextColor={palette.fgSubtle}
           autoCapitalize="none"
           autoCorrect={false}
           {...props}
@@ -410,6 +513,7 @@ export function Input({
           }}
           style={[
             styles.inputField,
+            { color: palette.fg },
             mono && styles.monoText,
             props.multiline && styles.inputMultiline,
             props.style,
@@ -417,7 +521,9 @@ export function Input({
         />
         {isSecret ? (
           <Pressable onPress={() => setRevealed((v) => !v)} hitSlop={8} style={styles.revealBtn}>
-            <Text style={styles.revealText}>{revealed ? "Hide" : "Show"}</Text>
+            <Text style={[styles.revealText, { color: palette.fgMuted }]}>
+              {revealed ? "Hide" : "Show"}
+            </Text>
           </Pressable>
         ) : null}
       </View>
@@ -432,9 +538,21 @@ export function Badge({
   label: string;
   inverted?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   return (
-    <View style={[styles.badge, inverted && styles.badgeInverted]}>
-      <Text style={[styles.badgeText, inverted && styles.badgeTextInverted]}>{label}</Text>
+    <View
+      style={[
+        styles.badge,
+        {
+          borderColor: inverted ? palette.invertedBg : palette.borderStrong,
+          backgroundColor: inverted ? palette.invertedBg : palette.elevated,
+        },
+      ]}
+    >
+      <Text style={[styles.badgeText, { color: inverted ? palette.invertedFg : palette.fg }]}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -448,10 +566,15 @@ export function Row({
   value: string;
   mono?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   return (
     <View style={styles.kvRow}>
-      <Text style={styles.kvLabel}>{label}</Text>
-      <Text style={[styles.kvValue, mono && styles.monoText]} numberOfLines={1}>
+      <Text style={[styles.kvLabel, { color: palette.fgMuted }]}>{label}</Text>
+      <Text
+        style={[styles.kvValue, { color: palette.fg }, mono && styles.monoText]}
+        numberOfLines={1}
+      >
         {value}
       </Text>
     </View>
@@ -459,7 +582,9 @@ export function Row({
 }
 
 export function Divider() {
-  return <View style={styles.divider} />;
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
+  return <View style={[styles.divider, { backgroundColor: palette.border }]} />;
 }
 
 export function SwitchRow({
@@ -467,267 +592,305 @@ export function SwitchRow({
   description,
   value,
   onValueChange,
+  bordered = false,
+  disabled = false,
 }: {
   label: string;
   description?: string;
   value: boolean;
   onValueChange: (val: boolean) => void;
+  bordered?: boolean;
+  disabled?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   return (
-    <View style={styles.switchRow}>
+    <View
+      style={[styles.switchRow, bordered && { borderTopWidth: 1, borderTopColor: palette.border }]}
+    >
       <View style={styles.flex}>
-        <Text style={styles.switchLabel}>{label}</Text>
-        {description ? <Text style={styles.switchDesc}>{description}</Text> : null}
+        <Text style={[styles.switchLabel, { color: palette.fg }]}>{label}</Text>
+        {description ? (
+          <Text style={[styles.switchDesc, { color: palette.fgMuted }]}>{description}</Text>
+        ) : null}
       </View>
       <Switch
         value={value}
         onValueChange={onValueChange}
-        trackColor={{ false: BW.borderStrong, true: BW.fg }}
-        thumbColor={BW.surface}
+        disabled={disabled}
+        trackColor={{ false: palette.borderStrong, true: palette.fg }}
+        thumbColor={palette.card}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safeArea: { flex: 1, backgroundColor: BW.bg },
-  navHeader: {
-    height: 48,
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  navSide: { minWidth: 72, flexDirection: "row", alignItems: "center" },
-  navRight: { justifyContent: "flex-end", flexShrink: 0 },
-  navCenter: { flex: 1, alignItems: "center" },
-  navTitle: { color: BW.fg, fontSize: 15, fontWeight: "600" },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 3 },
-  backArrow: { color: BW.fg, fontSize: 24, lineHeight: 24, marginTop: -2 },
-  backLabel: { color: BW.fg, fontSize: 15, fontWeight: "500" },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, gap: 16 },
-  fixedContent: { flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
-  footer: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 14,
-    backgroundColor: BW.bg,
-    borderTopWidth: 1,
-    borderTopColor: BW.border,
-    gap: 10,
-  },
-  footerFlush: {
-    backgroundColor: BW.surface,
-  },
-  card: {
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 14,
-    padding: 16,
-    gap: 14,
-    shadowColor: "#000000",
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  sectionLabel: {
-    color: BW.fgMuted,
-    fontSize: 11.5,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    marginLeft: 4,
-    marginBottom: -6,
-  },
-  listGroup: {
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 14,
-    overflow: "hidden",
-  },
-  listRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  listRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  rowPressed: { backgroundColor: BW.surfaceAlt },
-  listRowLabel: { color: BW.fg, fontSize: 15, fontWeight: "500" },
-  listRowSubtitle: { color: BW.fgMuted, fontSize: 12.5, marginTop: 2 },
-  listRowRight: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "55%" },
-  listRowValue: { color: BW.fgMuted, fontSize: 13.5 },
-  chevron: { color: BW.fgSubtle, fontSize: 20, lineHeight: 20, marginTop: -2 },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  sectionTitle: {
-    color: BW.fg,
-    fontSize: 20,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-  },
-  sectionSubtitle: {
-    color: BW.fgMuted,
-    fontSize: 13.5,
-    marginTop: 3,
-    lineHeight: 19,
-  },
-  btnBase: {
-    height: 48,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  btnCompact: {
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 9,
-  },
-  btnPrimary: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  btnSecondary: {
-    backgroundColor: BW.surface,
-    borderColor: BW.borderStrong,
-  },
-  btnGhost: {
-    backgroundColor: "transparent",
-    borderColor: "transparent",
-    height: 40,
-  },
-  btnPressed: { opacity: 0.72 },
-  btnLoading: { opacity: 0.75 },
-  btnDisabled: { opacity: 0.35 },
-  btnText: { fontSize: 15, fontWeight: "600" },
-  btnTextCompact: { fontSize: 13 },
-  btnTextPrimary: { color: BW.invertedFg },
-  btnTextSecondary: { color: BW.fg },
-  segmentTrack: {
-    position: "relative",
-    flexDirection: "row",
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-    padding: 3,
-  },
-  segmentIndicator: {
-    position: "absolute",
-    top: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 8,
-    backgroundColor: BW.surface,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: "center",
-    zIndex: 1,
-  },
-  segmentScrollWrap: {
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-  },
-  segmentScrollContent: {
-    padding: 3,
-    gap: 4,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  segmentScrollItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  segmentScrollItemActive: {
-    backgroundColor: BW.surface,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-  },
-  segmentText: { color: BW.fgMuted, fontSize: 13, fontWeight: "600" },
-  segmentTextActive: { color: BW.fg },
-  inputWrap: { gap: 6 },
-  inputLabel: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  inputBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: "transparent",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  inputBoxFocused: {
-    backgroundColor: BW.surface,
-    borderColor: BW.fg,
-  },
-  inputBoxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
-  inputField: {
-    flex: 1,
-    color: BW.fg,
-    paddingVertical: 11,
-    fontSize: 15,
-  },
-  inputMultiline: { minHeight: 88, textAlignVertical: "top", paddingVertical: 4 },
-  revealBtn: { paddingLeft: 10, paddingVertical: 6 },
-  revealText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "600" },
-  monoText: { fontFamily: MONO_FONT, fontSize: 13 },
-  badge: {
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    backgroundColor: BW.surfaceAlt,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-    alignSelf: "flex-start",
-  },
-  badgeInverted: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  badgeText: { color: BW.fg, fontSize: 11, fontWeight: "600", letterSpacing: 0.3 },
-  badgeTextInverted: { color: BW.invertedFg },
-  kvRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 2,
-  },
-  kvLabel: { color: BW.fgMuted, fontSize: 13.5 },
-  kvValue: { color: BW.fg, fontSize: 13.5, maxWidth: "60%", textAlign: "right", fontWeight: "500" },
-  divider: { height: 1, backgroundColor: BW.border },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  switchLabel: { color: BW.fg, fontSize: 15, fontWeight: "500" },
-  switchDesc: { color: BW.fgMuted, fontSize: 12.5, marginTop: 2 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    safeArea: { flex: 1, backgroundColor: palette.bg },
+    navHeader: {
+      minHeight: 52,
+      paddingHorizontal: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: palette.border,
+    },
+    navSide: { minWidth: 64, flexDirection: "row", alignItems: "center" },
+    navRight: { justifyContent: "flex-end", flexShrink: 0 },
+    navCenter: { flex: 1, alignItems: "center", paddingHorizontal: 8 },
+    navTitle: { color: palette.fg, fontSize: 15.5, fontWeight: "700", letterSpacing: -0.2 },
+    backBtn: { flexDirection: "row", alignItems: "center", gap: 3 },
+    backArrow: { color: palette.fg, fontSize: 24, lineHeight: 24, marginTop: -2 },
+    backLabel: { color: palette.fg, fontSize: 15, fontWeight: "500" },
+    scrollContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, gap: 16 },
+    fixedContent: { flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
+    footer: {
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      paddingBottom: 14,
+      backgroundColor: palette.bg,
+      borderTopWidth: 1,
+      borderTopColor: palette.border,
+      gap: 10,
+    },
+    footerFlush: {
+      backgroundColor: palette.surface,
+    },
+    card: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 16,
+      padding: 16,
+      gap: 14,
+      shadowColor: "#000000",
+      shadowOpacity: 0.04,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+    },
+    sectionLabel: {
+      color: palette.fgMuted,
+      fontSize: 11,
+      fontWeight: "600",
+      letterSpacing: 0.7,
+      textTransform: "uppercase",
+      marginLeft: 4,
+      marginTop: 4,
+      marginBottom: 0,
+    },
+    listGroup: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 16,
+      overflow: "hidden",
+    },
+    listRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      gap: 12,
+    },
+    listRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    rowPressed: { backgroundColor: palette.surfaceAlt },
+    listRowLeft: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    listRowLabel: { color: palette.fg, fontSize: 15, fontWeight: "500" },
+    listRowSubtitle: { color: palette.fgMuted, fontSize: 12.5, marginTop: 2 },
+    listRowRight: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "55%" },
+    listRowValue: { color: palette.fgMuted, fontSize: 13.5 },
+    chevron: { color: palette.fgSubtle, fontSize: 20, lineHeight: 20, marginTop: -2 },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    sectionTitle: {
+      color: palette.fg,
+      fontSize: 20,
+      fontWeight: "700",
+      letterSpacing: -0.4,
+    },
+    sectionSubtitle: {
+      color: palette.fgMuted,
+      fontSize: 13.5,
+      marginTop: 3,
+      lineHeight: 19,
+    },
+    btnBase: {
+      height: 48,
+      borderRadius: 12,
+      paddingHorizontal: 18,
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+    },
+    btnCompact: {
+      height: 36,
+      paddingHorizontal: 12,
+      borderRadius: 9,
+    },
+    btnPrimary: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    btnSecondary: {
+      backgroundColor: palette.surface,
+      borderColor: palette.borderStrong,
+    },
+    btnGhost: {
+      backgroundColor: "transparent",
+      borderColor: "transparent",
+      height: 40,
+    },
+    btnPressed: { opacity: 0.72 },
+    btnLoading: { opacity: 0.75 },
+    btnDisabled: { opacity: 0.35 },
+    btnText: { fontSize: 15, fontWeight: "600" },
+    btnTextCompact: { fontSize: 13 },
+    btnTextPrimary: { color: palette.invertedFg },
+    btnTextSecondary: { color: palette.fg },
+    segmentTrack: {
+      position: "relative",
+      flexDirection: "row",
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      padding: 4,
+    },
+    segmentIndicator: {
+      position: "absolute",
+      top: 4,
+      bottom: 4,
+      left: 4,
+      borderRadius: 9,
+      backgroundColor: palette.surface,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+    },
+    segmentItem: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 8,
+      alignItems: "center",
+      zIndex: 1,
+    },
+    segmentScrollWrap: {
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 10,
+    },
+    segmentScrollContent: {
+      padding: 3,
+      gap: 4,
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    segmentScrollItem: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    segmentScrollItemActive: {
+      backgroundColor: palette.surface,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+    },
+    segmentText: { color: palette.fgMuted, fontSize: 13, fontWeight: "600" },
+    segmentTextActive: { color: palette.fg },
+    inputWrap: { gap: 6 },
+    inputLabel: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    inputBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: "transparent",
+      borderRadius: 10,
+      paddingHorizontal: 12,
+    },
+    inputBoxFocused: {
+      backgroundColor: palette.surface,
+      borderColor: palette.fg,
+    },
+    inputBoxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
+    inputField: {
+      flex: 1,
+      color: palette.fg,
+      paddingVertical: 11,
+      fontSize: 15,
+    },
+    inputMultiline: { minHeight: 88, textAlignVertical: "top", paddingVertical: 4 },
+    revealBtn: { paddingLeft: 10, paddingVertical: 6 },
+    revealText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "600" },
+    monoText: { fontFamily: MONO_FONT, fontSize: 13 },
+    badge: {
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      backgroundColor: palette.surfaceAlt,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
+      alignSelf: "flex-start",
+    },
+    badgeInverted: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    badgeText: { color: palette.fg, fontSize: 11, fontWeight: "600", letterSpacing: 0.3 },
+    badgeTextInverted: { color: palette.invertedFg },
+    kvRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 2,
+    },
+    kvLabel: { color: palette.fgMuted, fontSize: 13.5 },
+    kvValue: {
+      color: palette.fg,
+      fontSize: 13.5,
+      maxWidth: "60%",
+      textAlign: "right",
+      fontWeight: "500",
+    },
+    divider: { height: 1, backgroundColor: palette.border },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      minHeight: 48,
+      paddingHorizontal: 4,
+      paddingVertical: 10,
+    },
+    switchRowBordered: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    switchLabel: { color: palette.fg, fontSize: 15, fontWeight: "500" },
+    switchDesc: { color: palette.fgMuted, fontSize: 12.5, marginTop: 2 },
+  });

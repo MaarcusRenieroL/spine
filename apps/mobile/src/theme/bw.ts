@@ -1,10 +1,19 @@
-import { Platform } from "react-native";
+import { useMemo } from "react";
+import {
+  type ImageStyle,
+  Platform,
+  StyleSheet,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
+import { useThemeStore } from "../state/theme-store";
+import type { ThemePalette } from "./themes";
 
 export const BW = {
-  bg: "#F7F7F8",
+  bg: "#F6F6F7",
   surface: "#FFFFFF",
   surfaceAlt: "#F0F0F2",
-  border: "#E4E4E7",
+  border: "#E6E6EA",
   borderStrong: "#D4D4D8",
   fg: "#09090B",
   fgMuted: "#52525B",
@@ -15,8 +24,21 @@ export const BW = {
   dangerSurface: "#FEF2F2",
 } as const;
 
+export function useThemePalette(): ThemePalette {
+  return useThemeStore((s) => s.palette);
+}
+
+export function useThemedStyles<T>(factory: (palette: ThemePalette) => T): T {
+  const palette = useThemePalette();
+  return useMemo(() => factory(palette), [factory, palette]);
+}
+
 export const MONO_FONT = Platform.select({
   ios: "Menlo",
   android: "monospace",
   default: "monospace",
 });
+
+export const TABULAR_NUMS: TextStyle = {
+  fontVariant: ["tabular-nums"],
+};

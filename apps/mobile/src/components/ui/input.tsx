@@ -9,7 +9,8 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 export function Input({
   label,
@@ -30,6 +31,8 @@ export function Input({
   onClear?: () => void;
   containerStyle?: ViewStyle;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const isSecret = Boolean(secureTextEntry);
@@ -37,18 +40,19 @@ export function Input({
 
   return (
     <View style={[styles.wrap, containerStyle]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: palette.fgMuted }]}>{label}</Text> : null}
       <View
         style={[
           styles.box,
-          focused && styles.boxFocused,
-          error ? styles.boxError : null,
+          { backgroundColor: palette.elevated, borderColor: palette.border },
+          focused && { backgroundColor: palette.card, borderColor: palette.fg },
+          error ? { borderColor: palette.danger } : null,
           props.multiline && styles.boxMultiline,
         ]}
       >
         {leftIcon ? <View style={styles.leftIcon}>{leftIcon}</View> : null}
         <TextInput
-          placeholderTextColor={BW.fgSubtle}
+          placeholderTextColor={palette.fgSubtle}
           autoCapitalize="none"
           autoCorrect={false}
           numberOfLines={props.multiline ? undefined : 1}
@@ -64,6 +68,7 @@ export function Input({
           }}
           style={[
             styles.field,
+            { color: palette.fg },
             mono && styles.mono,
             props.multiline && styles.multiline,
             props.style,
@@ -79,49 +84,52 @@ export function Input({
             accessibilityLabel="Clear text"
             style={styles.clearBtn}
           >
-            <Ionicons name="close-circle" size={16} color={BW.fgSubtle} />
+            <Ionicons name="close-circle" size={16} color={palette.fgSubtle} />
           </Pressable>
         ) : null}
         {isSecret ? (
           <Pressable onPress={() => setRevealed((v) => !v)} hitSlop={8} style={styles.revealBtn}>
-            <Text style={styles.revealText}>{revealed ? "Hide" : "Show"}</Text>
+            <Text style={[styles.revealText, { color: palette.fgMuted }]}>
+              {revealed ? "Hide" : "Show"}
+            </Text>
           </Pressable>
         ) : null}
       </View>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { width: "100%", gap: 5 },
-  label: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  box: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 44,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: "transparent",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  boxFocused: { backgroundColor: BW.surface, borderColor: BW.fg },
-  boxError: { backgroundColor: BW.dangerSurface, borderColor: BW.danger },
-  boxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
-  leftIcon: { marginRight: 8 },
-  field: {
-    flex: 1,
-    color: BW.fg,
-    paddingVertical: 10,
-    fontSize: 15,
-    letterSpacing: 0,
-    includeFontPadding: false,
-  },
-  multiline: { minHeight: 84, textAlignVertical: "top", paddingVertical: 4 },
-  mono: { fontFamily: MONO_FONT, fontSize: 13 },
-  clearBtn: { paddingLeft: 8, paddingVertical: 6 },
-  revealBtn: { paddingLeft: 10, paddingVertical: 6 },
-  revealText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "600" },
-  errorText: { color: BW.danger, fontSize: 12, fontWeight: "500", marginTop: 1 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    wrap: { width: "100%", gap: 5 },
+    label: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    box: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 44,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: "transparent",
+      borderRadius: 10,
+      paddingHorizontal: 12,
+    },
+    boxFocused: { backgroundColor: palette.surface, borderColor: palette.fg },
+    boxError: { backgroundColor: palette.dangerSurface, borderColor: palette.danger },
+    boxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
+    leftIcon: { marginRight: 8 },
+    field: {
+      flex: 1,
+      color: palette.fg,
+      paddingVertical: 10,
+      fontSize: 15,
+      letterSpacing: 0,
+      includeFontPadding: false,
+    },
+    multiline: { minHeight: 84, textAlignVertical: "top", paddingVertical: 4 },
+    mono: { fontFamily: MONO_FONT, fontSize: 13 },
+    clearBtn: { paddingLeft: 8, paddingVertical: 6 },
+    revealBtn: { paddingLeft: 10, paddingVertical: 6 },
+    revealText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "600" },
+    errorText: { color: palette.danger, fontSize: 12, fontWeight: "500", marginTop: 1 },
+  });

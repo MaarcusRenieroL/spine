@@ -3,7 +3,8 @@ import { addDays, toDateString } from "@spine/core";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 const MONTH_NAMES = [
   "January",
@@ -39,6 +40,8 @@ export function DatePicker({
   clearable?: boolean;
   error?: string;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
 
@@ -90,7 +93,7 @@ export function DatePicker({
           pressed && styles.pressed,
         ]}
       >
-        <Ionicons name="calendar-outline" size={16} color={BW.fgMuted} />
+        <Ionicons name="calendar-outline" size={16} color={palette.fgMuted} />
         <RNText numberOfLines={1} style={[styles.triggerText, !value && styles.triggerPlaceholder]}>
           {value || placeholder}
         </RNText>
@@ -102,10 +105,10 @@ export function DatePicker({
             }}
             hitSlop={8}
           >
-            <Ionicons name="close-circle" size={16} color={BW.fgSubtle} />
+            <Ionicons name="close-circle" size={16} color={palette.fgSubtle} />
           </Pressable>
         ) : (
-          <Ionicons name="chevron-down" size={16} color={BW.fgMuted} />
+          <Ionicons name="chevron-down" size={16} color={palette.fgMuted} />
         )}
       </Pressable>
       {error ? <RNText style={styles.errorText}>{error}</RNText> : null}
@@ -117,7 +120,7 @@ export function DatePicker({
             <View style={styles.sheetHeader}>
               <RNText style={styles.sheetTitle}>{label || "Select Date"}</RNText>
               <Pressable onPress={() => setOpen(false)} hitSlop={8}>
-                <Ionicons name="close" size={20} color={BW.fg} />
+                <Ionicons name="close" size={20} color={palette.fg} />
               </Pressable>
             </View>
 
@@ -162,7 +165,7 @@ export function DatePicker({
                 hitSlop={8}
                 style={styles.navBtn}
               >
-                <Ionicons name="chevron-back" size={16} color={BW.fg} />
+                <Ionicons name="chevron-back" size={16} color={palette.fg} />
               </Pressable>
               <RNText style={styles.monthTitle}>
                 {MONTH_NAMES[viewMonth]} {viewYear}
@@ -179,7 +182,7 @@ export function DatePicker({
                 hitSlop={8}
                 style={styles.navBtn}
               >
-                <Ionicons name="chevron-forward" size={16} color={BW.fg} />
+                <Ionicons name="chevron-forward" size={16} color={palette.fg} />
               </Pressable>
             </View>
 
@@ -234,92 +237,93 @@ export function DatePicker({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { width: "100%", gap: 5 },
-  label: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 44,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  triggerError: { borderColor: BW.danger },
-  triggerText: { flex: 1, fontSize: 15, color: BW.fg, fontFamily: MONO_FONT },
-  triggerPlaceholder: { color: BW.fgSubtle, fontFamily: undefined },
-  errorText: { color: BW.danger, fontSize: 12, fontWeight: "500" },
-  pressed: { opacity: 0.72 },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: BW.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 18,
-    gap: 14,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sheetTitle: { fontSize: 16, fontWeight: "700", color: BW.fg },
-  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  quickChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-  },
-  quickChipActive: { backgroundColor: BW.invertedBg, borderColor: BW.invertedBg },
-  quickChipText: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  quickChipTextActive: { color: BW.invertedFg },
-  monthHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  navBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthTitle: { fontSize: 15, fontWeight: "700", color: BW.fg },
-  dowRow: { flexDirection: "row", gap: 6 },
-  dowText: {
-    flex: 1,
-    textAlign: "center",
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: "600",
-    color: BW.fgMuted,
-  },
-  weeksCol: { gap: 6 },
-  weekRow: { flexDirection: "row", gap: 6 },
-  dayEmpty: { flex: 1, height: 36 },
-  dayCell: {
-    flex: 1,
-    height: 36,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BW.surfaceAlt,
-  },
-  dayCellSelected: { backgroundColor: BW.invertedBg },
-  dayCellToday: { borderWidth: 1.5, borderColor: BW.fg },
-  dayText: { fontFamily: MONO_FONT, fontSize: 13, fontWeight: "700", color: BW.fg },
-  dayTextSelected: { color: BW.invertedFg },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    wrap: { width: "100%", gap: 5 },
+    label: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 44,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      gap: 8,
+    },
+    triggerError: { borderColor: palette.danger },
+    triggerText: { flex: 1, fontSize: 15, color: palette.fg, fontFamily: MONO_FONT },
+    triggerPlaceholder: { color: palette.fgSubtle, fontFamily: undefined },
+    errorText: { color: palette.danger, fontSize: 12, fontWeight: "500" },
+    pressed: { opacity: 0.72 },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: palette.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 18,
+      gap: 14,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    sheetTitle: { fontSize: 16, fontWeight: "700", color: palette.fg },
+    quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    quickChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+    },
+    quickChipActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    quickChipText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    quickChipTextActive: { color: palette.invertedFg },
+    monthHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    navBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    monthTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
+    dowRow: { flexDirection: "row", gap: 6 },
+    dowText: {
+      flex: 1,
+      textAlign: "center",
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "600",
+      color: palette.fgMuted,
+    },
+    weeksCol: { gap: 6 },
+    weekRow: { flexDirection: "row", gap: 6 },
+    dayEmpty: { flex: 1, height: 36 },
+    dayCell: {
+      flex: 1,
+      height: 36,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surfaceAlt,
+    },
+    dayCellSelected: { backgroundColor: palette.invertedBg },
+    dayCellToday: { borderWidth: 1.5, borderColor: palette.fg },
+    dayText: { fontFamily: MONO_FONT, fontSize: 13, fontWeight: "700", color: palette.fg },
+    dayTextSelected: { color: palette.invertedFg },
+  });

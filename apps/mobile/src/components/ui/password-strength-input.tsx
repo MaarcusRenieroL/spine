@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { SpringScale } from "../motion";
 import { Input } from "./input";
 
@@ -60,6 +61,7 @@ export function PasswordStrengthInput({
   placeholder?: string;
   error?: string;
 }) {
+  const styles = useThemedStyles(createStyles);
   const { score, label: strengthLabel, requirements } = evaluatePasswordStrength(value);
 
   return (
@@ -112,46 +114,47 @@ export function PasswordStrengthInput({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  meterWrap: { gap: 6 },
-  barsRow: { flexDirection: "row", gap: 5 },
-  barSegment: {
-    flex: 1,
-    height: 5,
-    borderRadius: 999,
-    backgroundColor: BW.border,
-  },
-  barSegmentActive: { backgroundColor: BW.fg },
-  metaRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  strengthLabel: { color: BW.fg, fontSize: 12.5, fontWeight: "600" },
-  scoreText: { color: BW.fgMuted, fontFamily: MONO_FONT, fontSize: 11.5 },
-  checklist: {
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-    padding: 12,
-    gap: 8,
-  },
-  reqRow: { flexDirection: "row", alignItems: "center", gap: 9 },
-  checkCircle: {
-    width: 17,
-    height: 17,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: BW.borderStrong,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BW.surface,
-  },
-  checkCircleMet: {
-    backgroundColor: BW.fg,
-    borderColor: BW.fg,
-  },
-  checkIcon: { color: BW.invertedFg, fontSize: 10, fontWeight: "800" },
-  reqText: { color: BW.fgMuted, fontSize: 12.5 },
-  reqTextMet: { color: BW.fg, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    wrap: { gap: 10 },
+    meterWrap: { gap: 6 },
+    barsRow: { flexDirection: "row", gap: 5 },
+    barSegment: {
+      flex: 1,
+      height: 5,
+      borderRadius: 999,
+      backgroundColor: palette.border,
+    },
+    barSegmentActive: { backgroundColor: palette.fg },
+    metaRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    strengthLabel: { color: palette.fg, fontSize: 12.5, fontWeight: "600" },
+    scoreText: { color: palette.fgMuted, fontFamily: MONO_FONT, fontSize: 11.5 },
+    checklist: {
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 10,
+      padding: 12,
+      gap: 8,
+    },
+    reqRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+    checkCircle: {
+      width: 17,
+      height: 17,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: palette.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surface,
+    },
+    checkCircleMet: {
+      backgroundColor: palette.fg,
+      borderColor: palette.fg,
+    },
+    checkIcon: { color: palette.invertedFg, fontSize: 10, fontWeight: "800" },
+    reqText: { color: palette.fgMuted, fontSize: 12.5 },
+    reqTextMet: { color: palette.fg, fontWeight: "500" },
+  });

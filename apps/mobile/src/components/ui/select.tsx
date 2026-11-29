@@ -9,7 +9,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { Input } from "./input";
 import { Text } from "./text";
 
@@ -57,6 +58,8 @@ export function Select<T extends string = string>({
   searchable?: boolean;
   error?: string;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<AnchorRect | null>(null);
@@ -84,39 +87,51 @@ export function Select<T extends string = string>({
 
   return (
     <View style={styles.wrap}>
-      {label ? <RNText style={styles.label}>{label}</RNText> : null}
+      {label ? <RNText style={[styles.label, { color: palette.fgMuted }]}>{label}</RNText> : null}
       <View ref={triggerRef} collapsable={false}>
         <Pressable
           onPress={handleOpen}
           style={({ pressed }) => [
             styles.trigger,
-            open && styles.triggerOpen,
-            error ? styles.triggerError : null,
+            { backgroundColor: palette.elevated, borderColor: palette.border },
+            open && { backgroundColor: palette.card, borderColor: palette.fg },
+            error ? { borderColor: palette.danger } : null,
             pressed && styles.pressed,
           ]}
         >
           <RNText
             numberOfLines={1}
-            style={[styles.triggerText, !selectedOpt && styles.triggerPlaceholder]}
+            style={[styles.triggerText, { color: selectedOpt ? palette.fg : palette.fgSubtle }]}
           >
             {selectedOpt ? selectedOpt.label : placeholder}
           </RNText>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={BW.fgMuted} />
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={palette.fgMuted} />
         </Pressable>
       </View>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdropWrap}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-          <View style={[styles.menu, { top: pos.top, left: pos.left, width: pos.width }]}>
+          <View
+            style={[
+              styles.menu,
+              {
+                top: pos.top,
+                left: pos.left,
+                width: pos.width,
+                backgroundColor: palette.card,
+                borderColor: palette.borderStrong,
+              },
+            ]}
+          >
             {showSearch ? (
-              <View style={styles.searchWrap}>
+              <View style={[styles.searchWrap, { borderBottomColor: palette.border }]}>
                 <Input
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Filter..."
                   clearable
-                  leftIcon={<Ionicons name="search-outline" size={14} color={BW.fgMuted} />}
+                  leftIcon={<Ionicons name="search-outline" size={14} color={palette.fgMuted} />}
                 />
               </View>
             ) : null}
@@ -137,19 +152,26 @@ export function Select<T extends string = string>({
                       }}
                       style={({ pressed }) => [
                         styles.optionRow,
-                        active && styles.optionRowActive,
-                        idx < filtered.length - 1 && styles.optionBorder,
+                        active && { backgroundColor: palette.elevated },
+                        idx < filtered.length - 1 && {
+                          borderBottomWidth: 1,
+                          borderBottomColor: palette.border,
+                        },
                         pressed && styles.pressed,
                       ]}
                     >
                       <RNText
                         numberOfLines={1}
-                        style={[styles.optionLabel, active && styles.optionLabelActive]}
+                        style={[
+                          styles.optionLabel,
+                          { color: palette.fg },
+                          active && styles.optionLabelActive,
+                        ]}
                       >
                         {opt.label}
                         {opt.count !== undefined ? ` (${opt.count})` : ""}
                       </RNText>
-                      {active ? <Ionicons name="checkmark" size={16} color={BW.fg} /> : null}
+                      {active ? <Ionicons name="checkmark" size={16} color={palette.fg} /> : null}
                     </Pressable>
                   );
                 })
@@ -158,7 +180,9 @@ export function Select<T extends string = string>({
           </View>
         </View>
       </Modal>
-      {error ? <RNText style={styles.errorText}>{error}</RNText> : null}
+      {error ? (
+        <RNText style={[styles.errorText, { color: palette.danger }]}>{error}</RNText>
+      ) : null}
     </View>
   );
 }
@@ -180,6 +204,8 @@ export function MultiSelect<T extends string = string>({
   searchable?: boolean;
   error?: string;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<AnchorRect | null>(null);
@@ -214,39 +240,54 @@ export function MultiSelect<T extends string = string>({
 
   return (
     <View style={styles.wrap}>
-      {label ? <RNText style={styles.label}>{label}</RNText> : null}
+      {label ? <RNText style={[styles.label, { color: palette.fgMuted }]}>{label}</RNText> : null}
       <View ref={triggerRef} collapsable={false}>
         <Pressable
           onPress={handleOpen}
           style={({ pressed }) => [
             styles.trigger,
-            open && styles.triggerOpen,
-            error ? styles.triggerError : null,
+            { backgroundColor: palette.elevated, borderColor: palette.border },
+            open && { backgroundColor: palette.card, borderColor: palette.fg },
+            error ? { borderColor: palette.danger } : null,
             pressed && styles.pressed,
           ]}
         >
           <RNText
             numberOfLines={1}
-            style={[styles.triggerText, selected.length === 0 && styles.triggerPlaceholder]}
+            style={[
+              styles.triggerText,
+              { color: selected.length === 0 ? palette.fgSubtle : palette.fg },
+            ]}
           >
             {summary}
           </RNText>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={BW.fgMuted} />
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={palette.fgMuted} />
         </Pressable>
       </View>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdropWrap}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-          <View style={[styles.menu, { top: pos.top, left: pos.left, width: pos.width }]}>
+          <View
+            style={[
+              styles.menu,
+              {
+                top: pos.top,
+                left: pos.left,
+                width: pos.width,
+                backgroundColor: palette.card,
+                borderColor: palette.borderStrong,
+              },
+            ]}
+          >
             {showSearch ? (
-              <View style={styles.searchWrap}>
+              <View style={[styles.searchWrap, { borderBottomColor: palette.border }]}>
                 <Input
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Filter..."
                   clearable
-                  leftIcon={<Ionicons name="search-outline" size={14} color={BW.fgMuted} />}
+                  leftIcon={<Ionicons name="search-outline" size={14} color={palette.fgMuted} />}
                 />
               </View>
             ) : null}
@@ -264,19 +305,26 @@ export function MultiSelect<T extends string = string>({
                       onPress={() => onToggle(opt.value)}
                       style={({ pressed }) => [
                         styles.optionRow,
-                        active && styles.optionRowActive,
-                        idx < filtered.length - 1 && styles.optionBorder,
+                        active && { backgroundColor: palette.elevated },
+                        idx < filtered.length - 1 && {
+                          borderBottomWidth: 1,
+                          borderBottomColor: palette.border,
+                        },
                         pressed && styles.pressed,
                       ]}
                     >
                       <RNText
                         numberOfLines={1}
-                        style={[styles.optionLabel, active && styles.optionLabelActive]}
+                        style={[
+                          styles.optionLabel,
+                          { color: palette.fg },
+                          active && styles.optionLabelActive,
+                        ]}
                       >
                         {opt.label}
                         {opt.count !== undefined ? ` (${opt.count})` : ""}
                       </RNText>
-                      {active ? <Ionicons name="checkmark" size={16} color={BW.fg} /> : null}
+                      {active ? <Ionicons name="checkmark" size={16} color={palette.fg} /> : null}
                     </Pressable>
                   );
                 })
@@ -285,83 +333,86 @@ export function MultiSelect<T extends string = string>({
           </View>
         </View>
       </Modal>
-      {error ? <RNText style={styles.errorText}>{error}</RNText> : null}
+      {error ? (
+        <RNText style={[styles.errorText, { color: palette.danger }]}>{error}</RNText>
+      ) : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { width: "100%", gap: 5 },
-  label: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  trigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 44,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  triggerOpen: {
-    backgroundColor: BW.surface,
-    borderColor: BW.fg,
-  },
-  triggerError: {
-    borderColor: BW.danger,
-  },
-  errorText: {
-    color: BW.danger,
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  triggerText: { flex: 1, fontSize: 15, color: BW.fg },
-  triggerPlaceholder: { color: BW.fgSubtle },
-  pressed: { opacity: 0.7 },
-  backdropWrap: {
-    flex: 1,
-    backgroundColor: "rgba(9, 9, 11, 0.14)",
-  },
-  menu: {
-    position: "absolute",
-    maxHeight: MAX_MENU_HEIGHT,
-    backgroundColor: BW.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    shadowColor: "#000000",
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-    overflow: "hidden",
-  },
-  searchWrap: {
-    padding: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  menuScroll: {
-    maxHeight: MAX_MENU_HEIGHT,
-  },
-  optionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    gap: 10,
-  },
-  optionRowActive: {
-    backgroundColor: BW.surfaceAlt,
-  },
-  optionBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  optionLabel: { flex: 1, fontSize: 14.5, color: BW.fg, fontWeight: "400" },
-  optionLabelActive: { fontWeight: "600" },
-  emptyWrap: { padding: 14, alignItems: "center" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    wrap: { width: "100%", gap: 5 },
+    label: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    trigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      minHeight: 44,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      gap: 8,
+    },
+    triggerOpen: {
+      backgroundColor: palette.surface,
+      borderColor: palette.fg,
+    },
+    triggerError: {
+      borderColor: palette.danger,
+    },
+    errorText: {
+      color: palette.danger,
+      fontSize: 12,
+      fontWeight: "500",
+    },
+    triggerText: { flex: 1, fontSize: 15, color: palette.fg },
+    triggerPlaceholder: { color: palette.fgSubtle },
+    pressed: { opacity: 0.7 },
+    backdropWrap: {
+      flex: 1,
+      backgroundColor: "rgba(9, 9, 11, 0.14)",
+    },
+    menu: {
+      position: "absolute",
+      maxHeight: MAX_MENU_HEIGHT,
+      backgroundColor: palette.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      shadowColor: "#000000",
+      shadowOpacity: 0.12,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 8,
+      overflow: "hidden",
+    },
+    searchWrap: {
+      padding: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    menuScroll: {
+      maxHeight: MAX_MENU_HEIGHT,
+    },
+    optionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      gap: 10,
+    },
+    optionRowActive: {
+      backgroundColor: palette.surfaceAlt,
+    },
+    optionBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    optionLabel: { flex: 1, fontSize: 14.5, color: palette.fg, fontWeight: "400" },
+    optionLabelActive: { fontWeight: "600" },
+    emptyWrap: { padding: 14, alignItems: "center" },
+  });

@@ -22,7 +22,8 @@ import {
   toggleMarkdownCheckboxAtLine,
   wrapSelection,
 } from "../../lib/markdown-utils";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea } from "../primitives";
 
 const SAFE_LINK_RE = /^(https?:\/\/|mailto:)/i;
@@ -33,7 +34,7 @@ function openSafeLink(url: string) {
   void Linking.openURL(url).catch(() => {});
 }
 
-function renderInlineFormatted(text: string) {
+function renderInlineFormatted(text: string, styles: ReturnType<typeof createStyles>) {
   const tokenRe = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/g;
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -212,6 +213,8 @@ export function MarkdownPreview({
   markdown: string;
   onToggleCheckbox?: (nextMarkdown: string) => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const blocks = parseMarkdownBlocks(markdown);
 
   return (
@@ -235,13 +238,15 @@ export function MarkdownPreview({
                 key={block.key}
                 style={block.level === 1 ? styles.h1 : block.level === 2 ? styles.h2 : styles.h3}
               >
-                {renderInlineFormatted(block.text)}
+                {renderInlineFormatted(block.text, styles)}
               </RNText>
             );
           case "quote":
             return (
               <View key={block.key} style={styles.quoteBox}>
-                <RNText style={styles.quoteText}>{renderInlineFormatted(block.text)}</RNText>
+                <RNText style={styles.quoteText}>
+                  {renderInlineFormatted(block.text, styles)}
+                </RNText>
               </View>
             );
           case "checkbox":
@@ -260,7 +265,7 @@ export function MarkdownPreview({
                 <Ionicons
                   name={block.checked ? "checkbox" : "square-outline"}
                   size={20}
-                  color={block.checked ? BW.fgMuted : BW.fg}
+                  color={block.checked ? palette.fgMuted : palette.fg}
                   style={styles.checkboxIcon}
                 />
                 <RNText
@@ -270,7 +275,7 @@ export function MarkdownPreview({
                     block.checked ? styles.checkedLine : null,
                   ]}
                 >
-                  {renderInlineFormatted(block.text)}
+                  {renderInlineFormatted(block.text, styles)}
                 </RNText>
               </Pressable>
             );
@@ -279,7 +284,7 @@ export function MarkdownPreview({
               <View key={block.key} style={styles.listRow}>
                 <RNText style={styles.bulletMarker}>•</RNText>
                 <RNText style={[styles.bodyLine, styles.listText]}>
-                  {renderInlineFormatted(block.text)}
+                  {renderInlineFormatted(block.text, styles)}
                 </RNText>
               </View>
             );
@@ -288,14 +293,14 @@ export function MarkdownPreview({
               <View key={block.key} style={styles.listRow}>
                 <RNText style={styles.orderedMarker}>{block.num}.</RNText>
                 <RNText style={[styles.bodyLine, styles.listText]}>
-                  {renderInlineFormatted(block.text)}
+                  {renderInlineFormatted(block.text, styles)}
                 </RNText>
               </View>
             );
           case "paragraph":
             return (
               <RNText key={block.key} style={styles.bodyLine}>
-                {renderInlineFormatted(block.text)}
+                {renderInlineFormatted(block.text, styles)}
               </RNText>
             );
         }
@@ -328,6 +333,8 @@ export function MarkdownEditor({
   placeholder?: string;
   error?: string;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [expanded, setExpanded] = useState(false);
   const [selection, setSelection] = useState<SelectionRange>({
@@ -495,7 +502,11 @@ export function MarkdownEditor({
           ]}
         >
           {tool.icon ? (
-            <Ionicons name={tool.icon} size={19} color={tool.disabled ? BW.fgSubtle : BW.fg} />
+            <Ionicons
+              name={tool.icon}
+              size={19}
+              color={tool.disabled ? palette.fgSubtle : palette.fg}
+            />
           ) : (
             <RNText
               style={[
@@ -543,7 +554,7 @@ export function MarkdownEditor({
             hitSlop={6}
             style={styles.expandBtn}
           >
-            <Ionicons name="expand-outline" size={18} color={BW.fg} />
+            <Ionicons name="expand-outline" size={18} color={palette.fg} />
           </Pressable>
         </View>
       </View>
@@ -557,7 +568,7 @@ export function MarkdownEditor({
             onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
             selection={selection}
             placeholder={placeholder}
-            placeholderTextColor={BW.fgSubtle}
+            placeholderTextColor={palette.fgSubtle}
             multiline
             textAlignVertical="top"
             style={styles.textInput}
@@ -610,7 +621,7 @@ export function MarkdownEditor({
                   onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
                   selection={selection}
                   placeholder={placeholder}
-                  placeholderTextColor={BW.fgSubtle}
+                  placeholderTextColor={palette.fgSubtle}
                   multiline
                   autoFocus
                   textAlignVertical="top"
@@ -638,183 +649,190 @@ export function MarkdownEditor({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  wrap: { width: "100%", gap: 5 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-  label: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  modePills: {
-    flexDirection: "row",
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 8,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: BW.border,
-  },
-  modePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7 },
-  modePillActive: { backgroundColor: BW.surface },
-  modeText: { fontSize: 12.5, fontWeight: "600", color: BW.fgMuted },
-  modeTextActive: { color: BW.fg },
-  expandBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  editorBox: {
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-  editorBoxError: { borderColor: BW.danger },
-  toolbar: {
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-    backgroundColor: BW.surface,
-    flexGrow: 0,
-  },
-  toolbarContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  toolBtn: {
-    minWidth: 40,
-    height: 38,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  toolBtnDisabled: { opacity: 0.4 },
-  toolBtnPressed: { opacity: 0.7 },
-  toolBtnText: { fontFamily: MONO_FONT, fontSize: 15, fontWeight: "700", color: BW.fg },
-  toolItalic: { fontStyle: "italic" },
-  toolStrike: { textDecorationLine: "line-through" },
-  textInput: {
-    minHeight: 116,
-    padding: 12,
-    fontSize: 14,
-    lineHeight: 20,
-    color: BW.fg,
-  },
-  footerRow: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderTopWidth: 1,
-    borderTopColor: BW.border,
-    backgroundColor: BW.surface,
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-  statsText: {
-    fontSize: 10.5,
-    color: BW.fgSubtle,
-    fontWeight: "500",
-  },
-  previewBox: {
-    minHeight: 116,
-    padding: 12,
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 10,
-  },
-  emptyPreview: { fontSize: 13, color: BW.fgSubtle },
-  previewWrap: { gap: 5 },
-  blankLine: { height: 6 },
-  hrLine: { height: 1, backgroundColor: BW.border, marginVertical: 6 },
-  h1: { fontSize: 17, fontWeight: "800", color: BW.fg, marginTop: 2 },
-  h2: { fontSize: 15, fontWeight: "700", color: BW.fg, marginTop: 2 },
-  h3: { fontSize: 14, fontWeight: "700", color: BW.fg, marginTop: 2 },
-  bodyLine: { fontSize: 14, color: BW.fg, lineHeight: 20 },
-  listRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 3 },
-  listText: { flex: 1 },
-  checkboxIcon: { marginTop: 2 },
-  checkboxPressed: { opacity: 0.65 },
-  bulletMarker: { fontSize: 14, color: BW.fgMuted, lineHeight: 20, width: 12, textAlign: "center" },
-  orderedMarker: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: BW.fgMuted,
-    lineHeight: 20,
-    minWidth: 16,
-  },
-  checkedLine: { color: BW.fgMuted, textDecorationLine: "line-through" },
-  quoteBox: {
-    borderLeftWidth: 3,
-    borderLeftColor: BW.fgMuted,
-    backgroundColor: BW.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 4,
-  },
-  quoteText: { fontSize: 13.5, color: BW.fgMuted, fontStyle: "italic", lineHeight: 19 },
-  codeBlock: {
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 8,
-    padding: 10,
-    gap: 4,
-  },
-  codeLang: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    color: BW.fgSubtle,
-    textTransform: "uppercase",
-    fontWeight: "600",
-  },
-  codeBlockText: { fontFamily: MONO_FONT, fontSize: 12.5, color: BW.fg, lineHeight: 18 },
-  boldText: { fontWeight: "700" },
-  italicText: { fontStyle: "italic" },
-  strikeText: { textDecorationLine: "line-through", color: BW.fgMuted },
-  linkText: { color: BW.fg, textDecorationLine: "underline", fontWeight: "600" },
-  inlineCode: {
-    fontFamily: MONO_FONT,
-    fontSize: 12.5,
-    backgroundColor: BW.surface,
-    color: BW.fg,
-  },
-  errorText: { color: BW.danger, fontSize: 12, fontWeight: "500" },
-  modalRoot: { flex: 1, backgroundColor: BW.bg },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  modalTitle: { fontSize: 16, fontWeight: "700", color: BW.fg },
-  doneBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: BW.invertedBg,
-  },
-  doneBtnText: { fontSize: 13, fontWeight: "700", color: BW.invertedFg },
-  modalEditorWrap: { flex: 1, backgroundColor: BW.surfaceAlt },
-  modalTextInput: {
-    flex: 1,
-    padding: 16,
-    fontSize: 15,
-    lineHeight: 22,
-    color: BW.fg,
-  },
-  modalPreviewContent: { padding: 16 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    wrap: { width: "100%", gap: 5 },
+    headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+    label: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    modePills: {
+      flexDirection: "row",
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 8,
+      padding: 2,
+      borderWidth: 1,
+      borderColor: palette.border,
+    },
+    modePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7 },
+    modePillActive: { backgroundColor: palette.surface },
+    modeText: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted },
+    modeTextActive: { color: palette.fg },
+    expandBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    editorBox: {
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 10,
+      overflow: "hidden",
+    },
+    editorBoxError: { borderColor: palette.danger },
+    toolbar: {
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      backgroundColor: palette.surface,
+      flexGrow: 0,
+    },
+    toolbarContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    toolBtn: {
+      minWidth: 40,
+      height: 38,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    toolBtnDisabled: { opacity: 0.4 },
+    toolBtnPressed: { opacity: 0.7 },
+    toolBtnText: { fontFamily: MONO_FONT, fontSize: 15, fontWeight: "700", color: palette.fg },
+    toolItalic: { fontStyle: "italic" },
+    toolStrike: { textDecorationLine: "line-through" },
+    textInput: {
+      minHeight: 116,
+      padding: 12,
+      fontSize: 14,
+      lineHeight: 20,
+      color: palette.fg,
+    },
+    footerRow: {
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderTopWidth: 1,
+      borderTopColor: palette.border,
+      backgroundColor: palette.surface,
+      flexDirection: "row",
+      justifyContent: "flex-end",
+    },
+    statsText: {
+      fontSize: 10.5,
+      color: palette.fgSubtle,
+      fontWeight: "500",
+    },
+    previewBox: {
+      minHeight: 116,
+      padding: 12,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 10,
+    },
+    emptyPreview: { fontSize: 13, color: palette.fgSubtle },
+    previewWrap: { gap: 5 },
+    blankLine: { height: 6 },
+    hrLine: { height: 1, backgroundColor: palette.border, marginVertical: 6 },
+    h1: { fontSize: 17, fontWeight: "800", color: palette.fg, marginTop: 2 },
+    h2: { fontSize: 15, fontWeight: "700", color: palette.fg, marginTop: 2 },
+    h3: { fontSize: 14, fontWeight: "700", color: palette.fg, marginTop: 2 },
+    bodyLine: { fontSize: 14, color: palette.fg, lineHeight: 20 },
+    listRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 3 },
+    listText: { flex: 1 },
+    checkboxIcon: { marginTop: 2 },
+    checkboxPressed: { opacity: 0.65 },
+    bulletMarker: {
+      fontSize: 14,
+      color: palette.fgMuted,
+      lineHeight: 20,
+      width: 12,
+      textAlign: "center",
+    },
+    orderedMarker: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: palette.fgMuted,
+      lineHeight: 20,
+      minWidth: 16,
+    },
+    checkedLine: { color: palette.fgMuted, textDecorationLine: "line-through" },
+    quoteBox: {
+      borderLeftWidth: 3,
+      borderLeftColor: palette.fgMuted,
+      backgroundColor: palette.surface,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 4,
+    },
+    quoteText: { fontSize: 13.5, color: palette.fgMuted, fontStyle: "italic", lineHeight: 19 },
+    codeBlock: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 8,
+      padding: 10,
+      gap: 4,
+    },
+    codeLang: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      color: palette.fgSubtle,
+      textTransform: "uppercase",
+      fontWeight: "600",
+    },
+    codeBlockText: { fontFamily: MONO_FONT, fontSize: 12.5, color: palette.fg, lineHeight: 18 },
+    boldText: { fontWeight: "700" },
+    italicText: { fontStyle: "italic" },
+    strikeText: { textDecorationLine: "line-through", color: palette.fgMuted },
+    linkText: { color: palette.fg, textDecorationLine: "underline", fontWeight: "600" },
+    inlineCode: {
+      fontFamily: MONO_FONT,
+      fontSize: 12.5,
+      backgroundColor: palette.surface,
+      color: palette.fg,
+    },
+    errorText: { color: palette.danger, fontSize: 12, fontWeight: "500" },
+    modalRoot: { flex: 1, backgroundColor: palette.bg },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    modalTitle: { fontSize: 16, fontWeight: "700", color: palette.fg },
+    doneBtn: {
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 8,
+      backgroundColor: palette.invertedBg,
+    },
+    doneBtnText: { fontSize: 13, fontWeight: "700", color: palette.invertedFg },
+    modalEditorWrap: { flex: 1, backgroundColor: palette.surfaceAlt },
+    modalTextInput: {
+      flex: 1,
+      padding: 16,
+      fontSize: 15,
+      lineHeight: 22,
+      color: palette.fg,
+    },
+    modalPreviewContent: { padding: 16 },
+  });
