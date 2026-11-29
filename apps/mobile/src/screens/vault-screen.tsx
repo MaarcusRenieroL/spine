@@ -208,7 +208,7 @@ export function VaultScreen() {
                 hitSlop={8}
                 style={styles.iconBtn}
               >
-                <Ionicons name="lock-closed-outline" size={18} color={palette.invertedFg} />
+                <Ionicons name="lock-closed-outline" size={18} color={palette.fg} />
               </Pressable>
             }
             metrics={[

@@ -544,32 +544,11 @@ export function FinanceScreen() {
               </Card>
             ) : null}
 
-            <View style={styles.actionsRow}>
-              <View style={styles.actionItem}>
-                <Button
-                  label="+ Expense"
-                  variant="default"
-                  size="sm"
-                  onPress={() => setEditorInitial({ kind: "transaction", txKind: "EXPENSE" })}
-                />
-              </View>
-              <View style={styles.actionItem}>
-                <Button
-                  label="+ Income"
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setEditorInitial({ kind: "transaction", txKind: "INCOME" })}
-                />
-              </View>
-              <View style={styles.actionItem}>
-                <Button
-                  label="Transfer"
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setEditorInitial({ kind: "transaction", txKind: "TRANSFER" })}
-                />
-              </View>
-            </View>
+            <Button
+              label="+ Transaction"
+              variant="default"
+              onPress={() => setEditorInitial({ kind: "transaction", txKind: "EXPENSE" })}
+            />
 
             <View style={styles.itemsHeader}>
               <SectionLabel label="Accounts" />
@@ -594,7 +573,10 @@ export function FinanceScreen() {
                   <ListRow
                     key={acc.id}
                     label={acc.payload.name}
-                    subtitle={`${acc.payload.type} · ${acc.payload.sub_type}`}
+                    subtitle={`${acc.payload.type.charAt(0) + acc.payload.type.slice(1).toLowerCase()} · ${acc.payload.sub_type
+                      .replace(/_/g, " ")
+                      .toLowerCase()
+                      .replace(/\b\w/g, (c) => c.toUpperCase())}`}
                     value={formatPaise(acc.payload.balance_paise)}
                     mono
                     chevron

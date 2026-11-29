@@ -25,6 +25,7 @@ import {
   ErrorBanner,
   HeroBanner,
   LoadingState,
+  Select,
   Text,
 } from "../../components/ui";
 import { type GoalViewItem, useGoalsStore } from "../../state/goals-store";
@@ -174,40 +175,17 @@ export function GoalsScreen() {
           ]}
         />
 
-        <View style={styles.filterRow}>
-          {(
-            [
-              { key: "ACTIVE", label: "Active" },
-              { key: "COMPLETED", label: "Completed" },
-              { key: "PAUSED", label: "Paused" },
-              { key: "ALL", label: "All" },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setFilter(tab.key)}
-                style={[styles.filterPill, active && styles.filterPillActive]}
-              >
-                <RNText style={[styles.filterText, active && styles.filterTextActive]}>
-                  {tab.label}
-                </RNText>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {filtered.length > 0 || selectionMode ? (
-          <View style={styles.selectRow}>
-            <Button
-              label={selectionMode ? "Cancel" : "Select"}
-              size="sm"
-              variant="outline"
-              onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
-            />
-          </View>
-        ) : null}
+        <Select
+          label="Status"
+          value={filter}
+          onChange={(v) => setFilter(v as typeof filter)}
+          options={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "COMPLETED", label: "Completed" },
+            { value: "PAUSED", label: "Paused" },
+            { value: "ALL", label: "All" },
+          ]}
+        />
 
         <ErrorBanner message={error} onRetry={() => void loadGoals()} onDismiss={clearError} />
 
@@ -256,6 +234,13 @@ export function GoalsScreen() {
                   ? setSelection((prev) => toggleSelection(prev, item.record.id))
                   : router.push(`/modules/goals/${item.record.id}`)
               }
+              onLongPress={() => {
+                if (!selectionMode) {
+                  setSelectionMode(true);
+                  setSelection((prev) => toggleSelection(prev, item.record.id));
+                }
+              }}
+              delayLongPress={320}
               accessibilityRole={selectionMode ? "checkbox" : "button"}
               accessibilityState={
                 selectionMode ? { checked: selection.has(item.record.id) } : undefined

@@ -103,6 +103,13 @@ export const vaultItemEditorSchema = z
         }
       }
     }
+    if (v.itemType === "LOGIN" && !v.username.trim() && !v.email.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["username"],
+        message: "Enter a username or email",
+      });
+    }
     if (v.itemType === "WIFI" && !v.ssid.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

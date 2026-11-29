@@ -4,7 +4,7 @@ import type { GoalStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { GoalFormModal } from "../../components/goals/goal-form-modal";
 import { NavHeader, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import {
@@ -15,6 +15,7 @@ import {
   Input,
   LoadingState,
   MarkdownPreview,
+  Select,
   Text,
 } from "../../components/ui";
 import {
@@ -140,10 +141,10 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
           ) : null}
         </Card>
 
-        <SectionLabel label="Status" />
-        <SegmentedControl<GoalStatus>
+        <Select
+          label="Status"
           value={p.status}
-          onChange={(next) => void updateGoal(goalId, { status: next })}
+          onChange={(next) => void updateGoal(goalId, { status: next as GoalStatus })}
           options={[
             { value: "ACTIVE", label: "Active" },
             { value: "PAUSED", label: "Paused" },
@@ -174,7 +175,19 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                         {m.title}
                       </RNText>
                     </Pressable>
-                    <Pressable onPress={() => void removeMilestone(goalId, m.id)} hitSlop={8}>
+                    <Pressable
+                      onPress={() =>
+                        Alert.alert("Remove Milestone?", `Delete "${m.title}"?`, [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Remove",
+                            style: "destructive",
+                            onPress: () => void removeMilestone(goalId, m.id),
+                          },
+                        ])
+                      }
+                      hitSlop={8}
+                    >
                       <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
                     </Pressable>
                   </View>

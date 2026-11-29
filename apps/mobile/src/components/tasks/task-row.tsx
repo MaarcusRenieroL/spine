@@ -23,6 +23,7 @@ export function TaskRow({
   isLast = false,
   onToggle,
   onPress,
+  onLongPress,
   selectionMode = false,
   selected = false,
   onSelectToggle,
@@ -31,6 +32,7 @@ export function TaskRow({
   isLast?: boolean;
   onToggle: () => void;
   onPress: () => void;
+  onLongPress?: () => void;
   /** In selection mode the leading checkbox selects instead of completing, and the row stops navigating. */
   selectionMode?: boolean;
   selected?: boolean;
@@ -54,6 +56,8 @@ export function TaskRow({
   return (
     <Pressable
       onPress={selectionMode ? onSelectToggle : onPress}
+      onLongPress={selectionMode ? undefined : onLongPress}
+      delayLongPress={320}
       style={({ pressed }) => [styles.row, !isLast && styles.rowBorder, pressed && styles.pressed]}
       accessibilityRole={selectionMode ? "checkbox" : "button"}
       accessibilityState={selectionMode ? { checked: selected } : undefined}

@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import {
   type DecryptedVaultItem,
   buildWifiQrPayload,
@@ -6,10 +7,18 @@ import {
   generatePassword,
 } from "@spine/core";
 import { useEffect, useState } from "react";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultStore } from "../../state/vault-store";
-import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { ListGroup, ListRow, ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
 import { Badge, Button, Card, QrCode, Text } from "../ui";
@@ -29,6 +38,7 @@ function SecretFieldRow({
   onCopy: (label: string, val: string) => void;
 }) {
   const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const [revealed, setRevealed] = useState(!secret);
   const display = revealed ? value : "•".repeat(Math.min(16, Math.max(8, value.length)));
 
@@ -38,11 +48,31 @@ function SecretFieldRow({
         <Text variant="caption">{label}</Text>
         <View style={styles.fieldActions}>
           {secret ? (
-            <Pressable onPress={() => setRevealed((v) => !v)} hitSlop={8}>
+            <Pressable
+              onPress={() => setRevealed((v) => !v)}
+              hitSlop={6}
+              style={[
+                styles.fieldPillBtn,
+                { borderColor: palette.border, backgroundColor: palette.surfaceAlt },
+              ]}
+            >
+              <Ionicons
+                name={revealed ? "eye-off-outline" : "eye-outline"}
+                size={13}
+                color={palette.fg}
+              />
               <RNText style={styles.fieldActionText}>{revealed ? "Hide" : "Show"}</RNText>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => onCopy(label, value)} hitSlop={8}>
+          <Pressable
+            onPress={() => onCopy(label, value)}
+            hitSlop={6}
+            style={[
+              styles.fieldPillBtn,
+              { borderColor: palette.border, backgroundColor: palette.surfaceAlt },
+            ]}
+          >
+            <Ionicons name="copy-outline" size={13} color={palette.fg} />
             <RNText style={styles.fieldActionText}>Copy</RNText>
           </Pressable>
         </View>
@@ -64,6 +94,7 @@ export function VaultItemDetailModal({
   onEdit: (item: DecryptedVaultItem) => void;
 }) {
   const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const historyByItemId = useVaultStore((s) => s.historyByItemId);
   const loadItemHistory = useVaultStore((s) => s.loadItemHistory);
   const rotateItemPassword = useVaultStore((s) => s.rotateItemPassword);
@@ -144,7 +175,19 @@ export function VaultItemDetailModal({
       <ModalSafeArea style={styles.safe}>
         <NavHeader
           title={s.title}
-          right={<Button label="Done" variant="ghost" size="sm" onPress={onClose} />}
+          onBack={onClose}
+          right={
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable onPress={() => void toggleFavorite(item.id)} hitSlop={8}>
+                <Ionicons
+                  name={item.is_favorite ? "star" : "star-outline"}
+                  size={20}
+                  color={palette.fg}
+                />
+              </Pressable>
+              <Button label="Edit" variant="outline" size="sm" onPress={() => onEdit(item)} />
+            </View>
+          }
         />
         <ScrollView contentContainerStyle={styles.body}>
           <View style={styles.badges}>
@@ -374,22 +417,17 @@ export function VaultItemDetailModal({
           ) : null}
 
           <View style={styles.footerActions}>
-            <Button label="Edit Item" onPress={() => onEdit(item)} />
             <Button
-              label={item.is_favorite ? "Remove Favorite" : "Mark Favorite"}
-              variant="outline"
-              onPress={() => void toggleFavorite(item.id)}
+              label="Delete Item"
+              variant="ghost"
+              loading={saving}
+              onPress={() => {
+                Alert.alert("Delete Vault Item?", `Permanently delete "${s.title}"?`, [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Delete", style: "destructive", onPress: () => void handleDelete() },
+                ]);
+              }}
             />
-            {!confirmDelete ? (
-              <Button label="Delete Item" variant="ghost" onPress={() => setConfirmDelete(true)} />
-            ) : (
-              <Button
-                label="Confirm Permanent Delete"
-                variant="secondary"
-                loading={saving}
-                onPress={() => void handleDelete()}
-              />
-            )}
           </View>
         </ScrollView>
       </ModalSafeArea>
@@ -416,8 +454,17 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "space-between",
     },
-    fieldActions: { flexDirection: "row", gap: 14 },
-    fieldActionText: { fontSize: 12.5, fontWeight: "600", color: palette.fg },
+    fieldActions: { flexDirection: "row", gap: 8 },
+    fieldPillBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    fieldActionText: { fontSize: 12, fontWeight: "600", color: palette.fg },
     fieldValue: { fontSize: 14.5, color: palette.fg, lineHeight: 20 },
     mono: { fontFamily: MONO_FONT },
     pwSection: { gap: 8 },

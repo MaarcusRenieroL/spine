@@ -75,9 +75,13 @@ export function HabitsScreen() {
   }, [loadHabits]);
 
   const dateStrip = useMemo(() => {
+    const anchor = parseDateString(stripEndDate);
+    // Align to Monday..Sunday of the anchor's calendar week (Sun = 0 -> offset 6, Mon = 1 -> 0, ...)
+    const mondayOffset = (anchor.getDay() + 6) % 7;
+    const monday = addDays(stripEndDate, -mondayOffset);
     const items: Array<{ date: string; dayLbl: string; dayNum: number }> = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const date = addDays(stripEndDate, -i);
+    for (let i = 0; i < 7; i += 1) {
+      const date = addDays(monday, i);
       const d = parseDateString(date);
       items.push({
         date,
@@ -169,7 +173,30 @@ export function HabitsScreen() {
 
       {tab === "today" ? (
         <View style={styles.sectionStack}>
-          {/* 7-day Date Strip for Backfill */}
+          {/* Daily Progress Hero */}
+          <View style={styles.heroCard}>
+            <View style={styles.heroLeft}>
+              <RNText style={styles.heroKicker}>
+                {isViewingToday ? "TODAY'S MOMENTUM" : `BACKFILL · ${selectedDate}`}
+              </RNText>
+              <RNText style={styles.heroTitle}>
+                {routineView.completedCount} of {routineView.scheduledCount} completed
+              </RNText>
+              <RNText style={styles.heroSub}>
+                Top streak {longestActiveStreak}d · 30d avg{" "}
+                {insights?.overallCompletionRate30d ?? 0}%
+              </RNText>
+            </View>
+            <ProgressRing
+              size={68}
+              strokeWidth={6}
+              progressPct={routineView.completionPct}
+              label={`${routineView.completionPct}%`}
+              sublabel="Done"
+            />
+          </View>
+
+          {/* 7-day Week Strip */}
           <Card style={styles.stripCard}>
             <View style={styles.stripHeader}>
               <Pressable
@@ -196,7 +223,7 @@ export function HabitsScreen() {
                   </Pressable>
                 ) : null}
                 <Pressable
-                  disabled={stripEndDate >= todayStr}
+                  disabled={dateStrip[6] ? dateStrip[6].date >= todayStr : stripEndDate >= todayStr}
                   onPress={() =>
                     setStripEndDate((d) => {
                       const next = addDays(d, 7);
@@ -204,7 +231,12 @@ export function HabitsScreen() {
                     })
                   }
                   hitSlop={8}
-                  style={[styles.stripNavBtn, stripEndDate >= todayStr && { opacity: 0.3 }]}
+                  style={[
+                    styles.stripNavBtn,
+                    (dateStrip[6] ? dateStrip[6].date >= todayStr : stripEndDate >= todayStr) && {
+                      opacity: 0.3,
+                    },
+                  ]}
                 >
                   <Ionicons name="chevron-forward" size={16} color={palette.fg} />
                 </Pressable>
@@ -237,29 +269,6 @@ export function HabitsScreen() {
               })}
             </View>
           </Card>
-
-          {/* Daily Progress Hero */}
-          <View style={styles.heroCard}>
-            <View style={styles.heroLeft}>
-              <RNText style={styles.heroKicker}>
-                {isViewingToday ? "TODAY'S MOMENTUM" : `BACKFILL · ${selectedDate}`}
-              </RNText>
-              <RNText style={styles.heroTitle}>
-                {routineView.completedCount} of {routineView.scheduledCount} completed
-              </RNText>
-              <RNText style={styles.heroSub}>
-                Top streak {longestActiveStreak}d · 30d avg{" "}
-                {insights?.overallCompletionRate30d ?? 0}%
-              </RNText>
-            </View>
-            <ProgressRing
-              size={68}
-              strokeWidth={6}
-              progressPct={routineView.completionPct}
-              label={`${routineView.completionPct}%`}
-              sublabel="Done"
-            />
-          </View>
 
           {/* Routine Groups */}
           {routineView.groups.length === 0 && !loading ? (

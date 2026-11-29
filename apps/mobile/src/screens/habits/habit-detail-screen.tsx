@@ -5,7 +5,7 @@ import { toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { HabitFormModal } from "../../components/habits/habit-form-modal";
 import { HabitHeatmap } from "../../components/habits/habit-heatmap";
 import { HabitMonthCalendar } from "../../components/habits/habit-month-calendar";
@@ -17,7 +17,16 @@ import {
   SectionLabel,
   SegmentedControl,
 } from "../../components/primitives";
-import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Input,
+  LoadingState,
+  Select,
+  Text,
+} from "../../components/ui";
 import {
   type HabitCheckinNoteValues,
   type HabitRelapseValues,
@@ -197,7 +206,6 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
       <View style={styles.stack}>
         {/* Quick Manage Bar */}
         <View style={styles.manageRow}>
-          <Button label="Edit" variant="outline" size="sm" onPress={() => setFormOpen(true)} />
           <Button
             label={payload.is_archived ? "Unarchive" : "Archive"}
             variant="outline"
@@ -208,10 +216,21 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
           />
           <Button
             label="Delete"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onPress={() => {
-              void deleteHabit(habitId).then(() => router.back());
+              Alert.alert(
+                "Delete Habit?",
+                "This will permanently delete this habit and its check-in history.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: () => void deleteHabit(habitId).then(() => router.back()),
+                  },
+                ],
+              );
             }}
           />
         </View>
@@ -427,14 +446,14 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
         <View style={styles.heatmapHeader}>
           <SectionLabel label="Activity" />
           <View style={styles.rangeWrap}>
-            <SegmentedControl
+            <Select
               value={range}
               onChange={(v) => setRange(v as HeatmapRange)}
               options={[
                 { value: "1M", label: "Month" },
-                { value: "3M", label: "3M" },
-                { value: "6M", label: "6M" },
-                { value: "1Y", label: "1Y" },
+                { value: "3M", label: "3 Months" },
+                { value: "6M", label: "6 Months" },
+                { value: "1Y", label: "1 Year" },
               ]}
             />
           </View>

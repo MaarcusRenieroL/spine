@@ -470,11 +470,25 @@ function TransactionSubForm({
             />
           ) : (
             <Card>
-              <Text variant="subtitle">Split Lines</Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <Text variant="subtitle">Split Lines</Text>
+                <Text variant="mono">
+                  Total: ₹
+                  {txSplits
+                    .reduce((sum, s) => sum + (Number.parseFloat(s.amount) || 0), 0)
+                    .toFixed(2)}
+                </Text>
+              </View>
               {txSplits.map((sp, idx) => {
                 const splitKey = `${sp.category}-${txSplits.slice(0, idx).filter((x) => x.category === sp.category).length}`;
                 return (
-                  <View key={splitKey} style={styles.row}>
+                  <View key={splitKey} style={[styles.row, { alignItems: "flex-end" }]}>
                     <View style={styles.flex}>
                       <Select
                         label={`Category ${idx + 1}`}
@@ -501,6 +515,19 @@ function TransactionSubForm({
                         placeholder="200"
                       />
                     </View>
+                    {txSplits.length > 2 ? (
+                      <View style={{ paddingBottom: 4 }}>
+                        <Button
+                          label="×"
+                          size="sm"
+                          variant="ghost"
+                          onPress={() => {
+                            const next = txSplits.filter((_, i) => i !== idx);
+                            setValue("txSplits", next, { shouldValidate: true });
+                          }}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 );
               })}
@@ -512,9 +539,16 @@ function TransactionSubForm({
                 variant="outline"
                 size="sm"
                 onPress={() =>
-                  setValue("txSplits", [...txSplits, { category: "Shopping", amount: "" }], {
-                    shouldValidate: true,
-                  })
+                  setValue(
+                    "txSplits",
+                    [
+                      ...txSplits,
+                      { category: categoryOptions[0]?.value ?? "Shopping", amount: "" },
+                    ],
+                    {
+                      shouldValidate: true,
+                    },
+                  )
                 }
               />
             </Card>

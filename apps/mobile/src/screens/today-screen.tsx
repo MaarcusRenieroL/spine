@@ -74,7 +74,8 @@ export function TodayView({
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { displayName } = useAuthStore();
+  const { displayName, hydrating, user } = useAuthStore();
+  const userId = user?.id ?? null;
   const { counts, saving: inboxSaving, error: inboxError, captureItem } = useInboxStore();
   const { routineView, loadHabits, toggleHabit } = useHabitsStore();
   const {
@@ -102,12 +103,13 @@ export function TodayView({
   } = useSyncStore();
 
   useEffect(() => {
+    if (hydrating || !userId) return;
     void loadHabits();
     void loadFocus();
     void loadTasks();
     void loadEvents();
     void loadGoals();
-  }, [loadHabits, loadFocus, loadTasks, loadEvents, loadGoals]);
+  }, [hydrating, userId, loadHabits, loadFocus, loadTasks, loadEvents, loadGoals]);
 
   const {
     control,
@@ -229,11 +231,6 @@ export function TodayView({
       <HeroBanner
         kicker={formatTodayDate(now)}
         title={`${greeting}, ${displayName || "Owner"}`}
-        right={
-          <Pressable onPress={() => void syncNow()} hitSlop={8} style={styles.heroSyncPill}>
-            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>{syncPillLabel}</RNText>
-          </Pressable>
-        }
         metrics={[
           { label: "Tasks Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
           { label: "Habits", value: `${routineView.completionPct}%` },
@@ -241,46 +238,52 @@ export function TodayView({
         ]}
       />
 
-      <View
-        style={[
-          styles.syncStatusLine,
-          syncConfidence.tone === "alert" && styles.syncStatusLineAlert,
-        ]}
-      >
-        <Ionicons
-          name={syncStatusIcon(syncConfidence.kind)}
-          size={16}
-          color={syncConfidence.tone === "alert" ? palette.danger : palette.fgMuted}
-        />
-        <View style={styles.syncStatusCopy}>
-          <RNText
-            style={[
-              styles.syncStatusHeadline,
-              syncConfidence.tone === "alert" && styles.syncStatusHeadlineAlert,
-            ]}
-          >
-            {syncConfidence.headline}
-          </RNText>
-          <RNText style={styles.syncStatusDetail} numberOfLines={2}>
-            {syncDetailLine}
-          </RNText>
-        </View>
-        {syncConfidence.canRetry ? (
-          <Pressable onPress={() => void syncNow()} hitSlop={8}>
+      {syncConfidence.kind !== "synced" ? (
+        <View
+          style={[
+            styles.syncStatusLine,
+            syncConfidence.tone === "alert" && styles.syncStatusLineAlert,
+          ]}
+        >
+          <Ionicons
+            name={syncStatusIcon(syncConfidence.kind)}
+            size={16}
+            color={syncConfidence.tone === "alert" ? palette.danger : palette.fgMuted}
+          />
+          <View style={styles.syncStatusCopy}>
             <RNText
-              style={[styles.retryText, syncConfidence.tone === "alert" && styles.retryTextAlert]}
+              style={[
+                styles.syncStatusHeadline,
+                syncConfidence.tone === "alert" && styles.syncStatusHeadlineAlert,
+              ]}
             >
-              Retry
+              {syncConfidence.headline}
             </RNText>
-          </Pressable>
-        ) : null}
-      </View>
+            <RNText style={styles.syncStatusDetail} numberOfLines={2}>
+              {syncDetailLine}
+            </RNText>
+          </View>
+          {syncConfidence.canRetry ? (
+            <Pressable onPress={() => void syncNow()} hitSlop={8}>
+              <RNText
+                style={[styles.retryText, syncConfidence.tone === "alert" && styles.retryTextAlert]}
+              >
+                Retry
+              </RNText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <Card style={styles.captureCard}>
         <View style={styles.captureHeader}>
           <Text variant="subtitle">Quick Capture</Text>
-          <Pressable onPress={onOpenInbox} hitSlop={8}>
-            <RNText style={[styles.linkText, TABULAR_NUMS]}>Open Inbox ({counts.pending})</RNText>
+          <Pressable
+            onPress={onOpenInbox}
+            hitSlop={8}
+            style={({ pressed }) => [styles.inboxPill, pressed && { opacity: 0.7 }]}
+          >
+            <RNText style={[styles.inboxPillText, TABULAR_NUMS]}>Inbox ({counts.pending})</RNText>
           </Pressable>
         </View>
         <View style={styles.captureInlineRow}>
@@ -576,11 +579,18 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "space-between",
       gap: 8,
     },
-    linkText: {
-      fontSize: 13,
+    inboxPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+    },
+    inboxPillText: {
+      fontSize: 12,
       fontWeight: "600",
       color: palette.fg,
-      textDecorationLine: "underline",
     },
     syncStatusLine: {
       flexDirection: "row",

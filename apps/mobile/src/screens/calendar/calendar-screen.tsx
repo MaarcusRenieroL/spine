@@ -327,7 +327,7 @@ export function CalendarScreen() {
             >
               <Ionicons name="chevron-back" size={18} color={palette.fg} />
             </Pressable>
-            <RNText style={styles.miniMonthTitle}>{monthLabel}</RNText>
+            <RNText style={styles.miniMonthTitle}>Select Day</RNText>
             <Pressable
               onPress={() => {
                 const dt = parseDateString(selectedDate);
@@ -386,53 +386,59 @@ export function CalendarScreen() {
         </View>
       ) : null}
 
-      {/* Pinned 7-Day Horizontal Week Strip */}
-      <View style={styles.weekStrip}>
-        <Pressable
-          onPress={() => setSelectedDate((d) => addDays(d, -7))}
-          hitSlop={8}
-          style={styles.stripArrow}
-        >
-          <Ionicons name="chevron-back" size={15} color={palette.fgMuted} />
-        </Pressable>
+      {/* Pinned 7-Day Horizontal Week Strip (hidden while month drawer is open) */}
+      {!miniMonthOpen ? (
+        <View style={styles.weekStrip}>
+          <Pressable
+            onPress={() => setSelectedDate((d) => addDays(d, -7))}
+            hitSlop={8}
+            style={styles.stripArrow}
+          >
+            <Ionicons name="chevron-back" size={15} color={palette.fgMuted} />
+          </Pressable>
 
-        {weekDates.map((date) => {
-          const dt = parseDateString(date);
-          const weekday = dt.toLocaleDateString(undefined, { weekday: "narrow" });
-          const isSelected = date === selectedDate;
-          const isToday = date === todayStr;
-          const hasItems =
-            (occurrencesByDate.get(date)?.length ?? 0) + (overlaysByDate.get(date)?.length ?? 0) >
-            0;
-          return (
-            <Pressable key={date} onPress={() => setSelectedDate(date)} style={styles.stripDayCol}>
-              <RNText style={[styles.stripWeekday, isToday && styles.stripTodayLabel]}>
-                {weekday}
-              </RNText>
-              <View
-                style={[
-                  styles.stripCircle,
-                  isSelected && styles.stripCircleSelected,
-                  !isSelected && isToday && styles.stripCircleToday,
-                ]}
+          {weekDates.map((date) => {
+            const dt = parseDateString(date);
+            const weekday = dt.toLocaleDateString(undefined, { weekday: "narrow" });
+            const isSelected = date === selectedDate;
+            const isToday = date === todayStr;
+            const hasItems =
+              (occurrencesByDate.get(date)?.length ?? 0) + (overlaysByDate.get(date)?.length ?? 0) >
+              0;
+            return (
+              <Pressable
+                key={date}
+                onPress={() => setSelectedDate(date)}
+                style={styles.stripDayCol}
               >
-                <RNText style={[styles.stripDayNum, isSelected && styles.stripDayNumSelected]}>
-                  {dt.getDate()}
+                <RNText style={[styles.stripWeekday, isToday && styles.stripTodayLabel]}>
+                  {weekday}
                 </RNText>
-              </View>
-              <View style={[styles.stripDot, !hasItems && styles.stripDotHidden]} />
-            </Pressable>
-          );
-        })}
+                <View
+                  style={[
+                    styles.stripCircle,
+                    isSelected && styles.stripCircleSelected,
+                    !isSelected && isToday && styles.stripCircleToday,
+                  ]}
+                >
+                  <RNText style={[styles.stripDayNum, isSelected && styles.stripDayNumSelected]}>
+                    {dt.getDate()}
+                  </RNText>
+                </View>
+                <View style={[styles.stripDot, !hasItems && styles.stripDotHidden]} />
+              </Pressable>
+            );
+          })}
 
-        <Pressable
-          onPress={() => setSelectedDate((d) => addDays(d, 7))}
-          hitSlop={8}
-          style={styles.stripArrow}
-        >
-          <Ionicons name="chevron-forward" size={15} color={palette.fgMuted} />
-        </Pressable>
-      </View>
+          <Pressable
+            onPress={() => setSelectedDate((d) => addDays(d, 7))}
+            hitSlop={8}
+            style={styles.stripArrow}
+          >
+            <Ionicons name="chevron-forward" size={15} color={palette.fgMuted} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {error ? (
         <View style={styles.errorBanner}>
@@ -682,7 +688,10 @@ export function CalendarScreen() {
         <ModalSafeArea style={styles.modalRoot}>
           <NavHeader title="Event Details" onBack={() => setDetailEvent(null)} />
           {detailEvent ? (
-            <ScrollView contentContainerStyle={styles.modalContent}>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
+            >
               {(() => {
                 const p = getCalendarEventPayload(detailEvent);
                 return (
@@ -760,7 +769,10 @@ export function CalendarScreen() {
       >
         <ModalSafeArea style={styles.modalRoot}>
           <NavHeader title="Day Routine Templates" onBack={() => setTemplatesOpen(false)} />
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
+          >
             <RNText style={styles.detailMeta}>
               Apply a preset time-blocked routine to {selectedDate}:
             </RNText>
@@ -804,7 +816,10 @@ export function CalendarScreen() {
       >
         <ModalSafeArea style={styles.modalRoot}>
           <NavHeader title="Google Calendar Sync" onBack={() => setGcalOpen(false)} />
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
+          >
             <Card style={styles.detailCard}>
               <View style={styles.gcalHeader}>
                 <Text variant="subtitle">Two-Way Incremental Sync</Text>

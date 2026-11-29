@@ -23,6 +23,7 @@ import {
   Input,
   LoadingState,
   MarkdownPreview,
+  Select,
   Text,
 } from "../../components/ui";
 import { type AddSubtaskValues, addSubtaskSchema } from "../../schemas/app-form-schemas";
@@ -164,8 +165,8 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
           ) : null}
         </Card>
 
-        <SectionLabel label="Status" />
-        <SegmentedControl
+        <Select
+          label="Status"
           value={p.status}
           onChange={(v) => void setTaskStatus(taskId, v as TaskStatus)}
           options={[

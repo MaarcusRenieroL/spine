@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type DecryptedVaultItem, generatePassword } from "@spine/core";
 import type { VaultItemSecret } from "@spine/types";
+import * as Clipboard from "expo-clipboard";
 import { type ComponentProps, useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
@@ -12,7 +13,7 @@ import { useVaultStore } from "../../state/vault-store";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
-import { Button, Input, Select, type SelectOption } from "../ui";
+import { Button, DatePicker, Input, Select, type SelectOption } from "../ui";
 import { VAULT_TYPE_OPTIONS, formatMsToDateInput, parseExpiryDateToMs } from "./vault-metadata";
 
 const ROTATION_OPTIONS: readonly SelectOption<string>[] = [
@@ -337,10 +338,27 @@ export function VaultItemEditorModal({
               {fieldInput("urlsText", "Website URLs (comma-separated)", {
                 placeholder: "https://github.com",
               })}
-              {fieldInput("totpSecret", "TOTP Secret or otpauth:// URI", {
-                placeholder: "JBSWY3DPEHPK3PXP or otpauth://totp/...",
-                mono: true,
-              })}
+              <View style={[styles.row, { alignItems: "flex-end" }]}>
+                <View style={styles.flex}>
+                  {fieldInput("totpSecret", "TOTP Secret or otpauth:// URI", {
+                    placeholder: "JBSWY3DPEHPK3PXP or otpauth://totp/...",
+                    mono: true,
+                  })}
+                </View>
+                <View style={{ paddingBottom: 2 }}>
+                  <Button
+                    label="Paste"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => {
+                      void Clipboard.getStringAsync().then((text) => {
+                        const trimmed = text.trim();
+                        if (trimmed) setValue("totpSecret", trimmed, { shouldValidate: true });
+                      });
+                    }}
+                  />
+                </View>
+              </View>
               <Controller
                 control={control}
                 name="rotationDays"
@@ -404,7 +422,18 @@ export function VaultItemEditorModal({
               {fieldInput("fullName", "Full Name")}
               {fieldInput("email", "Email", { keyboardType: "email-address" })}
               {fieldInput("phone", "Phone", { keyboardType: "phone-pad" })}
-              {fieldInput("dob", "Date of Birth (YYYY-MM-DD)")}
+              <Controller
+                control={control}
+                name="dob"
+                render={({ field }) => (
+                  <DatePicker
+                    label="Date of Birth"
+                    value={field.value}
+                    onChange={field.onChange}
+                    clearable
+                  />
+                )}
+              />
               {fieldInput("address", "Address", { multiline: true })}
             </>
           ) : null}
@@ -446,7 +475,18 @@ export function VaultItemEditorModal({
               })}
               {fieldInput("documentNumber", "Document Number", { mono: true })}
               {fieldInput("issuer", "Issuer", { placeholder: "UIDAI / Gov of India" })}
-              {fieldInput("issuedDate", "Issued Date (YYYY-MM-DD)")}
+              <Controller
+                control={control}
+                name="issuedDate"
+                render={({ field }) => (
+                  <DatePicker
+                    label="Issued Date"
+                    value={field.value}
+                    onChange={field.onChange}
+                    clearable
+                  />
+                )}
+              />
             </>
           ) : null}
 
@@ -469,9 +509,18 @@ export function VaultItemEditorModal({
             </>
           ) : null}
 
-          {fieldInput("expiryInput", "Expiry Date (YYYY-MM-DD, optional)", {
-            placeholder: "2028-12-31",
-          })}
+          <Controller
+            control={control}
+            name="expiryInput"
+            render={({ field }) => (
+              <DatePicker
+                label="Expiry Date (optional)"
+                value={field.value}
+                onChange={field.onChange}
+                clearable
+              />
+            )}
+          />
           {fieldInput("vaultName", "Vault Folder", { placeholder: "Personal" })}
           {fieldInput("tagsText", "Tags (comma-separated)", { placeholder: "banking, work" })}
           {fieldInput("notes", "Notes", { multiline: true, placeholder: "Additional notes..." })}

@@ -3,7 +3,7 @@ import { getTaskPayload } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import { ListGroup, NavHeader, Screen, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
@@ -208,9 +208,20 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           <Button label="Edit Project" variant="outline" onPress={() => setEditProjectOpen(true)} />
           <Button
             label="Delete Project"
-            variant="outline"
+            variant="ghost"
             onPress={() => {
-              void deleteProject(projectId).then(() => router.back());
+              Alert.alert(
+                "Delete Project?",
+                "Tasks inside this project will remain in your task list without a project.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: () => void deleteProject(projectId).then(() => router.back()),
+                  },
+                ],
+              );
             }}
           />
         </View>

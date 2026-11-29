@@ -64,6 +64,44 @@ const ICON_CHOICES: readonly IoniconName[] = [
   "heart-outline",
   "ban-outline",
   "shield-checkmark-outline",
+  "alarm-outline",
+  "bed-outline",
+  "bicycle-outline",
+  "briefcase-outline",
+  "brush-outline",
+  "bulb-outline",
+  "cafe-outline",
+  "calendar-outline",
+  "camera-outline",
+  "cash-outline",
+  "checkmark-circle-outline",
+  "code-slash-outline",
+  "compass-outline",
+  "create-outline",
+  "eye-outline",
+  "fitness-outline",
+  "flower-outline",
+  "football-outline",
+  "globe-outline",
+  "headset-outline",
+  "home-outline",
+  "journal-outline",
+  "laptop-outline",
+  "medkit-outline",
+  "musical-notes-outline",
+  "nutrition-outline",
+  "paw-outline",
+  "pencil-outline",
+  "people-outline",
+  "phone-portrait-outline",
+  "pulse-outline",
+  "restaurant-outline",
+  "ribbon-outline",
+  "rocket-outline",
+  "school-outline",
+  "sparkles-outline",
+  "stopwatch-outline",
+  "trophy-outline",
 ];
 
 const HABIT_TYPE_OPTIONS: readonly SelectOption<HabitType>[] = [
@@ -265,6 +303,7 @@ export function HabitFormModal({
     },
   });
 
+  const [iconQuery, setIconQuery] = useState("");
   const habitType = watch("habit_type");
   const frequencyType = watch("frequency_type");
   const measurementType = watch("measurement_type");
@@ -426,29 +465,41 @@ export function HabitFormModal({
             />
 
             <SectionLabel label="Icon" />
+            <Input
+              value={iconQuery}
+              onChangeText={setIconQuery}
+              placeholder="Search icons (e.g. water, book, fitness)..."
+              clearable
+            />
             <Controller
               control={control}
               name="icon"
-              render={({ field: { value, onChange } }) => (
-                <View style={styles.iconGrid}>
-                  {ICON_CHOICES.map((ic) => {
-                    const active = value === ic;
-                    return (
-                      <Pressable
-                        key={ic}
-                        onPress={() => onChange(ic)}
-                        style={[styles.iconCell, active && styles.iconCellActive]}
-                      >
-                        <Ionicons
-                          name={ic}
-                          size={18}
-                          color={active ? palette.invertedFg : palette.fg}
-                        />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
+              render={({ field: { value, onChange } }) => {
+                const q = iconQuery.trim().toLowerCase();
+                const visibleIcons = q
+                  ? ICON_CHOICES.filter((ic) => ic.toLowerCase().includes(q))
+                  : ICON_CHOICES;
+                return (
+                  <View style={styles.iconGrid}>
+                    {visibleIcons.map((ic) => {
+                      const active = value === ic;
+                      return (
+                        <Pressable
+                          key={ic}
+                          onPress={() => onChange(ic)}
+                          style={[styles.iconCell, active && styles.iconCellActive]}
+                        >
+                          <Ionicons
+                            name={ic}
+                            size={18}
+                            color={active ? palette.invertedFg : palette.fg}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                );
+              }}
             />
 
             <View style={styles.twoCol}>

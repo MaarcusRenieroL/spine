@@ -1,6 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type TaskViewItem, getProjectPayload, parseTaskQuickAdd, toDateString } from "@spine/core";
+import {
+  type TaskViewItem,
+  getProjectPayload,
+  getTaskPayload,
+  parseTaskQuickAdd,
+  toDateString,
+} from "@spine/core";
 import type { TaskPriority } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -31,6 +37,7 @@ import {
   HeroBanner,
   Input,
   LoadingState,
+  Select,
   SyncStatusPill,
   Text,
 } from "../../components/ui";
@@ -39,7 +46,7 @@ import { useTasksStore } from "../../state/tasks-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
-type TasksTab = "today" | "upcoming" | "projects";
+type TasksTab = "today" | "upcoming" | "projects" | "done";
 type UpcomingFilter = "ALL" | "INBOX" | "BLOCKED" | "BLOCKING";
 type TasksSortField = "created_at_ms" | "due_date" | "priority";
 
@@ -80,6 +87,7 @@ export function TasksScreen() {
     saving,
     error,
     views,
+    allTasks,
     projects,
     templates,
     loadTasks,
@@ -97,6 +105,8 @@ export function TasksScreen() {
 
   const [tab, setTab] = useState<TasksTab>("today");
   const [filter, setFilter] = useState<UpcomingFilter>("ALL");
+  const [priorityFilter, setPriorityFilter] = useState<string[]>([]);
+  const [projectFilter, setProjectFilter] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<TasksSortField>("due_date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -139,13 +149,68 @@ export function TasksScreen() {
   const matchesTaskSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return (item: TaskViewItem) => {
+      if (priorityFilter.length > 0 && !priorityFilter.includes(item.payload.priority)) {
+        return false;
+      }
+      if (projectFilter.length > 0) {
+        const pid = item.payload.project_id ?? "__none__";
+        if (!projectFilter.includes(pid)) return false;
+      }
       if (!q) return true;
       return (
         item.payload.title.toLowerCase().includes(q) ||
         (item.payload.description_md ?? "").toLowerCase().includes(q)
       );
     };
-  }, [searchQuery]);
+  }, [searchQuery, priorityFilter, projectFilter]);
+
+  const completedTasks = useMemo((): TaskViewItem[] => {
+    const projectMap = new Map(
+      projects.map((p) => [p.record.id, getProjectPayload(p.record).title]),
+    );
+    return allTasks
+      .map((record): TaskViewItem => {
+        const payload = getTaskPayload(record);
+        return {
+          record,
+          payload,
+          subtasksCount: 0,
+          subtasksDoneCount: 0,
+          isBlocked: false,
+          projectTitle: payload.project_id ? (projectMap.get(payload.project_id) ?? null) : null,
+        };
+      })
+      .filter((i) => i.payload.status === "DONE" && matchesTaskSearch(i))
+      .sort(
+        (a, b) =>
+          (b.payload.completed_at_ms ?? b.record.updated_at_ms) -
+          (a.payload.completed_at_ms ?? a.record.updated_at_ms),
+      );
+  }, [allTasks, projects, matchesTaskSearch]);
+
+  const taskFacets = useMemo(
+    () => [
+      {
+        id: "priority",
+        label: "Priority",
+        options: (["P1", "P2", "P3", "P4"] as const).map((p) => ({ value: p, label: p })),
+        selected: priorityFilter,
+      },
+      {
+        id: "project",
+        label: "Project",
+        options: [
+          { value: "__none__", label: "No Project" },
+          ...projects.map((p) => ({
+            value: p.record.id,
+            label: getProjectPayload(p.record).title,
+          })),
+        ],
+        selected: projectFilter,
+      },
+    ],
+    [priorityFilter, projectFilter, projects],
+  );
 
   const visibleUpcoming = useMemo(
     () => sortTaskItems(filteredUpcoming.filter(matchesTaskSearch), sortField, sortDir),
@@ -174,8 +239,11 @@ export function TasksScreen() {
     if (tab === "upcoming") {
       return visibleUpcoming.map((i) => i.record.id);
     }
+    if (tab === "done") {
+      return completedTasks.map((i) => i.record.id);
+    }
     return [];
-  }, [tab, visibleTodayLists, visibleUpcoming]);
+  }, [tab, visibleTodayLists, visibleUpcoming, completedTasks]);
 
   // Prune selection whenever visible IDs change (search, filter, sort, tab)
   useEffect(() => {
@@ -184,7 +252,10 @@ export function TasksScreen() {
     }
   }, [selectionMode, visibleTaskIds]);
 
-  // Clear selection when exiting selection mode
+  const startLongPressSelection = (id: string) => {
+    setSelectionMode(true);
+    setSelection((prev) => toggleSelection(prev, id));
+  };
   const exitSelectionMode = () => {
     setSelectionMode(false);
     setSelection(clearSelection());
@@ -235,17 +306,10 @@ export function TasksScreen() {
               { value: "today", label: "Today" },
               { value: "upcoming", label: "Upcoming" },
               { value: "projects", label: "Projects" },
+              { value: "done", label: "Done" },
             ]}
           />
         </View>
-        {tab !== "projects" ? (
-          <Button
-            label={selectionMode ? "Cancel" : "Select"}
-            size="sm"
-            variant="outline"
-            onPress={() => (selectionMode ? exitSelectionMode() : setSelectionMode(true))}
-          />
-        ) : null}
         <Button
           label={tab === "projects" ? "+ Project" : "+ Task"}
           size="sm"
@@ -260,61 +324,22 @@ export function TasksScreen() {
       ) : null}
 
       {tab !== "projects" ? (
-        <Card style={styles.quickCard}>
-          <View style={styles.quickRow}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="quickText"
-                render={({ field }) => (
-                  <Input
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="Quick add: Review PR tomorrow 5pm p1 #dev @Spine"
-                    autoCapitalize="none"
-                    error={errors.quickText?.message}
-                    onSubmitEditing={() => void handleSubmit(onQuickAddSubmit)()}
-                    returnKeyType="done"
-                  />
-                )}
-              />
-            </View>
-            <Button
-              label={saving ? "..." : "Add"}
-              size="sm"
-              loading={saving}
-              disabled={saving}
-              onPress={() => void handleSubmit(onQuickAddSubmit)()}
-            />
-          </View>
-          {parsedPreview ? (
-            <View style={styles.previewChips}>
-              <Badge label={parsedPreview.priority} inverted={parsedPreview.priority === "P1"} />
-              {parsedPreview.due_date ? <Badge label={parsedPreview.due_date} /> : null}
-              {parsedPreview.due_time_hhmm ? <Badge label={parsedPreview.due_time_hhmm} /> : null}
-              {parsedPreview.estimated_mins ? (
-                <Badge label={`${parsedPreview.estimated_mins}m`} />
-              ) : null}
-              {parsedPreview.projectName ? <Badge label={`@${parsedPreview.projectName}`} /> : null}
-              {parsedPreview.tags.map((t) => (
-                <Badge key={t} label={`#${t}`} />
-              ))}
-              {parsedPreview.recurrence_rule !== "NONE" ? (
-                <Badge label={parsedPreview.recurrence_rule} />
-              ) : null}
-            </View>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {tab !== "projects" ? (
         <DataToolbar<TasksSortField>
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder="Search tasks..."
-          facets={[]}
-          onToggleFacet={() => {}}
+          facets={taskFacets}
+          onToggleFacet={(key, value) => {
+            if (key === "priority") {
+              setPriorityFilter((prev) =>
+                prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
+              );
+            } else if (key === "project") {
+              setProjectFilter((prev) =>
+                prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
+              );
+            }
+          }}
           sortField={sortField}
           sortDir={sortDir}
           sortOptions={TASK_SORT_OPTIONS}
@@ -325,6 +350,8 @@ export function TasksScreen() {
           onResetAll={() => {
             setSearchQuery("");
             setFilter("ALL");
+            setPriorityFilter([]);
+            setProjectFilter([]);
             setSortField("due_date");
             setSortDir("asc");
           }}
@@ -342,6 +369,54 @@ export function TasksScreen() {
               { label: "Inbox", value: `${views.inbox.length}` },
             ]}
           />
+          <Card style={styles.quickCard}>
+            <View style={styles.quickRow}>
+              <View style={{ flex: 1 }}>
+                <Controller
+                  control={control}
+                  name="quickText"
+                  render={({ field }) => (
+                    <Input
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      placeholder="Quick add: Review PR tomorrow 5pm p1 #dev @Spine"
+                      autoCapitalize="none"
+                      error={errors.quickText?.message}
+                      onSubmitEditing={() => void handleSubmit(onQuickAddSubmit)()}
+                      returnKeyType="done"
+                    />
+                  )}
+                />
+              </View>
+              <Button
+                label={saving ? "..." : "Add"}
+                size="sm"
+                loading={saving}
+                disabled={saving}
+                onPress={() => void handleSubmit(onQuickAddSubmit)()}
+              />
+            </View>
+            {parsedPreview ? (
+              <View style={styles.previewChips}>
+                <Badge label={parsedPreview.priority} inverted={parsedPreview.priority === "P1"} />
+                {parsedPreview.due_date ? <Badge label={parsedPreview.due_date} /> : null}
+                {parsedPreview.due_time_hhmm ? <Badge label={parsedPreview.due_time_hhmm} /> : null}
+                {parsedPreview.estimated_mins ? (
+                  <Badge label={`${parsedPreview.estimated_mins}m`} />
+                ) : null}
+                {parsedPreview.projectName ? (
+                  <Badge label={`@${parsedPreview.projectName}`} />
+                ) : null}
+                {parsedPreview.tags.map((t) => (
+                  <Badge key={t} label={`#${t}`} />
+                ))}
+                {parsedPreview.recurrence_rule !== "NONE" ? (
+                  <Badge label={parsedPreview.recurrence_rule} />
+                ) : null}
+              </View>
+            ) : null}
+          </Card>
           {views.overdue.length > 0 ? (
             <Card style={styles.overdueBanner}>
               <View style={styles.overdueRow}>
@@ -430,29 +505,17 @@ export function TasksScreen() {
 
       {tab === "upcoming" ? (
         <View style={styles.stack}>
-          <View style={styles.filterPillsRow}>
-            {(
-              [
-                { value: "ALL", label: "Upcoming" },
-                { value: "INBOX", label: "Inbox" },
-                { value: "BLOCKED", label: "Blocked" },
-                { value: "BLOCKING", label: "Blocking" },
-              ] as const
-            ).map((opt) => {
-              const active = filter === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => setFilter(opt.value)}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                >
-                  <RNText style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                    {opt.label}
-                  </RNText>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Select
+            label="View"
+            value={filter}
+            onChange={(v) => setFilter(v as UpcomingFilter)}
+            options={[
+              { value: "ALL", label: "Upcoming" },
+              { value: "INBOX", label: "Inbox" },
+              { value: "BLOCKED", label: "Blocked" },
+              { value: "BLOCKING", label: "Blocking" },
+            ]}
+          />
 
           {visibleUpcoming.length === 0 ? (
             <Card>
@@ -467,6 +530,36 @@ export function TasksScreen() {
                   isLast={idx === visibleUpcoming.length - 1}
                   onToggle={() => void toggleTask(item.record.id)}
                   onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                  onLongPress={() => startLongPressSelection(item.record.id)}
+                  selectionMode={selectionMode}
+                  selected={selection.has(item.record.id)}
+                  onSelectToggle={() =>
+                    setSelection((prev) => toggleSelection(prev, item.record.id))
+                  }
+                />
+              ))}
+            </ListGroup>
+          )}
+        </View>
+      ) : null}
+
+      {tab === "done" ? (
+        <View style={styles.stack}>
+          <SectionLabel label={`Completed (${completedTasks.length})`} />
+          {completedTasks.length === 0 ? (
+            <Card>
+              <Text variant="muted">No completed tasks yet.</Text>
+            </Card>
+          ) : (
+            <ListGroup>
+              {completedTasks.map((item, idx) => (
+                <TaskRow
+                  key={item.record.id}
+                  item={item}
+                  isLast={idx === completedTasks.length - 1}
+                  onToggle={() => void toggleTask(item.record.id)}
+                  onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
+                  onLongPress={() => startLongPressSelection(item.record.id)}
                   selectionMode={selectionMode}
                   selected={selection.has(item.record.id)}
                   onSelectToggle={() =>

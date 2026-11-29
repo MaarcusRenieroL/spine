@@ -3,14 +3,8 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
-import {
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-  SwitchRow,
-} from "../components/primitives";
-import { Badge, Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primitives";
+import { Badge, Button, Card, Input, PasswordStrengthInput, Select, Text } from "../components/ui";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import {
   type VaultRecoverValues,
@@ -437,32 +431,32 @@ export function VaultSecurityScreen() {
 
       <SectionLabel label="Session & Screen Security" />
       <Card>
-        <Text variant="subtitle">Auto-Lock</Text>
-        <Text variant="muted">Lock after inactivity. Backgrounding always locks immediately.</Text>
-        <SegmentedControl
-          options={[
-            { value: "60", label: "1m" },
-            { value: "300", label: "5m" },
-            { value: "900", label: "15m" },
-            { value: "1800", label: "30m" },
-            { value: "0", label: "Never" },
-          ]}
+        <Select
+          label="Auto-Lock"
           value={String(autoLockTimeoutSec)}
           onChange={(value) => void setVaultPreferences({ autoLockTimeoutSec: Number(value) })}
-        />
-
-        <Text variant="subtitle">Clipboard Auto-Clear</Text>
-        <Text variant="muted">Wipe copied passwords, codes, and recovery keys automatically.</Text>
-        <SegmentedControl
           options={[
-            { value: "15", label: "15s" },
-            { value: "20", label: "20s" },
-            { value: "25", label: "25s" },
-            { value: "30", label: "30s" },
+            { value: "60", label: "After 1 minute" },
+            { value: "300", label: "After 5 minutes" },
+            { value: "900", label: "After 15 minutes" },
+            { value: "1800", label: "After 30 minutes" },
+            { value: "0", label: "Never" },
           ]}
+        />
+        <Text variant="muted">Lock after inactivity. Backgrounding always locks immediately.</Text>
+
+        <Select
+          label="Clipboard Auto-Clear"
           value={String(clipboardClearSec)}
           onChange={(value) => void setVaultPreferences({ clipboardClearSec: Number(value) })}
+          options={[
+            { value: "15", label: "15 seconds" },
+            { value: "20", label: "20 seconds" },
+            { value: "25", label: "25 seconds" },
+            { value: "30", label: "30 seconds" },
+          ]}
         />
+        <Text variant="muted">Wipe copied passwords, codes, and recovery keys automatically.</Text>
 
         <SwitchRow
           label="Prevent Screen Capture"
