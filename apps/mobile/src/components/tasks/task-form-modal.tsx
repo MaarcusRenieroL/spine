@@ -11,8 +11,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Modal, Text as RNText, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { z } from "zod";
-import { BW } from "../../theme/bw";
-import { ModalSafeArea, NavHeader } from "../primitives";
+import { useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
+import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
 import {
   Button,
   Card,
@@ -83,6 +84,7 @@ export function TaskFormModal({
   onClose: () => void;
   onSave: (input: CreateTaskInput, taskId?: string) => Promise<void>;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const projectOptions = useMemo<SelectOption<string>[]>(
@@ -326,23 +328,19 @@ export function TaskFormModal({
             </View>
           </View>
 
-          <Card style={styles.switchCard}>
-            <View style={styles.switchRow}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <RNText style={{ fontWeight: "600", fontSize: 15, color: BW.fg }}>
-                  Blocking Task
-                </RNText>
-                <Text variant="muted">Fire Action Gate if overdue past due date/time</Text>
-              </View>
-              <Controller
-                control={control}
-                name="is_blocking_task"
-                render={({ field: { value, onChange } }) => (
-                  <Switch value={value} onValueChange={onChange} />
-                )}
+          <Controller
+            control={control}
+            name="is_blocking_task"
+            render={({ field: { value, onChange } }) => (
+              <SwitchRow
+                bordered
+                label="Blocking Task"
+                description="Fire Action Gate if overdue past due date/time"
+                value={value}
+                onValueChange={onChange}
               />
-            </View>
-          </Card>
+            )}
+          />
 
           {submitError ? <RNText style={styles.submitError}>{submitError}</RNText> : null}
 
@@ -358,16 +356,17 @@ export function TaskFormModal({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BW.bg },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  twoCol: { flexDirection: "row", gap: 10 },
-  switchCard: { gap: 8 },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  submitError: { color: BW.danger, fontSize: 13, fontWeight: "600" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: palette.bg },
+    content: { padding: 16, gap: 12, paddingBottom: 40 },
+    twoCol: { flexDirection: "row", gap: 10 },
+    switchCard: { gap: 8 },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    submitError: { color: palette.danger, fontSize: 13, fontWeight: "600" },
+  });

@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { HabitWithStats } from "@spine/core";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 function defaultStepForUnit(unit: string | null, target: number | null): number {
   if (unit === "ml") return 250;
@@ -24,6 +25,8 @@ export function HabitRow({
   onIncrement: (delta: number) => void;
   onOpenDetail: () => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const { payload, stats, isScheduledToday } = item;
   const todayStatus = stats.todayCheckin?.payload.status ?? null;
   const isCompleted = todayStatus === "COMPLETED";
@@ -60,11 +63,11 @@ export function HabitRow({
           ]}
         >
           {isCompleted ? (
-            <Ionicons name="checkmark" size={16} color={BW.invertedFg} />
+            <Ionicons name="checkmark" size={16} color={palette.invertedFg} />
           ) : isSkipped ? (
-            <Ionicons name="remove" size={16} color={BW.fg} />
+            <Ionicons name="remove" size={16} color={palette.fg} />
           ) : (
-            <Ionicons name="add" size={16} color={BW.fg} />
+            <Ionicons name="add" size={16} color={palette.fg} />
           )}
         </Pressable>
       ) : (
@@ -82,11 +85,11 @@ export function HabitRow({
           ]}
         >
           {isCompleted ? (
-            <Ionicons name="checkmark" size={16} color={BW.invertedFg} />
+            <Ionicons name="checkmark" size={16} color={palette.invertedFg} />
           ) : isSkipped ? (
-            <Ionicons name="remove" size={16} color={BW.fg} />
+            <Ionicons name="remove" size={16} color={palette.fg} />
           ) : isRelapsed ? (
-            <Ionicons name="close" size={16} color={BW.invertedFg} />
+            <Ionicons name="close" size={16} color={palette.invertedFg} />
           ) : null}
         </Pressable>
       )}
@@ -104,7 +107,7 @@ export function HabitRow({
           ) : null}
           {payload.blocking_alert_enabled && payload.cutoff_time_hhmm ? (
             <View style={styles.cutoffBadge}>
-              <Ionicons name="alarm-outline" size={11} color={BW.fgMuted} />
+              <Ionicons name="alarm-outline" size={11} color={palette.fgMuted} />
               <RNText style={styles.cutoffText}>{payload.cutoff_time_hhmm}</RNText>
             </View>
           ) : null}
@@ -188,7 +191,7 @@ export function HabitRow({
         <Ionicons
           name={payload.habit_type === "QUIT" ? "shield-checkmark-outline" : "flame-outline"}
           size={13}
-          color={stats.currentStreak > 0 ? BW.fg : BW.fgSubtle}
+          color={stats.currentStreak > 0 ? palette.fg : palette.fgSubtle}
         />
         <RNText style={styles.streakText}>{stats.currentStreak}d</RNText>
       </View>
@@ -196,161 +199,162 @@ export function HabitRow({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 12,
-    backgroundColor: BW.surface,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: BW.border,
-  },
-  rowUnscheduled: {
-    opacity: 0.6,
-  },
-  pressed: {
-    backgroundColor: BW.surfaceAlt,
-  },
-  checkBox: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: BW.borderStrong,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BW.surface,
-  },
-  checkBoxDone: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  checkBoxSkipped: {
-    backgroundColor: BW.surfaceAlt,
-    borderColor: BW.borderStrong,
-  },
-  checkBoxRelapsed: {
-    backgroundColor: BW.danger,
-    borderColor: BW.danger,
-  },
-  body: {
-    flex: 1,
-    gap: 4,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: BW.fg,
-    flexShrink: 1,
-  },
-  titleDone: {
-    color: BW.fgMuted,
-    textDecorationLine: "line-through",
-  },
-  quitBadge: {
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  quitBadgeText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: "700",
-    color: BW.fgMuted,
-  },
-  cutoffBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    backgroundColor: BW.surfaceAlt,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  cutoffText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: "600",
-    color: BW.fgMuted,
-  },
-  metaText: {
-    fontSize: 12,
-    color: BW.fgMuted,
-  },
-  numericBlock: {
-    gap: 5,
-    marginTop: 2,
-  },
-  progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: BW.surfaceAlt,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: BW.fg,
-    borderRadius: 2,
-  },
-  numericMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  stepperRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  stepBtn: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-  },
-  stepBtnText: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: "600",
-    color: BW.fg,
-  },
-  stepBtnPrimary: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  stepBtnPrimaryText: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: "700",
-    color: BW.invertedFg,
-  },
-  streakBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: BW.surfaceAlt,
-  },
-  streakText: {
-    fontFamily: MONO_FONT,
-    fontSize: 12,
-    fontWeight: "700",
-    color: BW.fg,
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+      backgroundColor: palette.surface,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    rowUnscheduled: {
+      opacity: 0.6,
+    },
+    pressed: {
+      backgroundColor: palette.surfaceAlt,
+    },
+    checkBox: {
+      width: 26,
+      height: 26,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      borderColor: palette.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.surface,
+    },
+    checkBoxDone: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    checkBoxSkipped: {
+      backgroundColor: palette.surfaceAlt,
+      borderColor: palette.borderStrong,
+    },
+    checkBoxRelapsed: {
+      backgroundColor: palette.danger,
+      borderColor: palette.danger,
+    },
+    body: {
+      flex: 1,
+      gap: 4,
+    },
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    title: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: palette.fg,
+      flexShrink: 1,
+    },
+    titleDone: {
+      color: palette.fgMuted,
+      textDecorationLine: "line-through",
+    },
+    quitBadge: {
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+    },
+    quitBadgeText: {
+      fontFamily: MONO_FONT,
+      fontSize: 9,
+      fontWeight: "700",
+      color: palette.fgMuted,
+    },
+    cutoffBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
+      backgroundColor: palette.surfaceAlt,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 4,
+    },
+    cutoffText: {
+      fontFamily: MONO_FONT,
+      fontSize: 9,
+      fontWeight: "600",
+      color: palette.fgMuted,
+    },
+    metaText: {
+      fontSize: 12,
+      color: palette.fgMuted,
+    },
+    numericBlock: {
+      gap: 5,
+      marginTop: 2,
+    },
+    progressTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: palette.surfaceAlt,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: "100%",
+      backgroundColor: palette.fg,
+      borderRadius: 2,
+    },
+    numericMeta: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    stepperRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    stepBtn: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+    },
+    stepBtnText: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "600",
+      color: palette.fg,
+    },
+    stepBtnPrimary: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    stepBtnPrimaryText: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "700",
+      color: palette.invertedFg,
+    },
+    streakBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+      backgroundColor: palette.surfaceAlt,
+    },
+    streakText: {
+      fontFamily: MONO_FONT,
+      fontSize: 12,
+      fontWeight: "700",
+      color: palette.fg,
+    },
+  });

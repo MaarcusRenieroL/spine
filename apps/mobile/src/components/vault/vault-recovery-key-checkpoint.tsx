@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultKeyStore } from "../../state/vault-key-store";
-import { BW } from "../../theme/bw";
+import { useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { Badge, Button, Card, Text } from "../ui";
 
 export function VaultRecoveryKeyCheckpoint() {
+  const styles = useThemedStyles(createStyles);
   const pendingRecoveryWords = useVaultKeyStore((state) => state.pendingRecoveryWords);
   const clipboardClearSec = useVaultKeyStore((state) => state.clipboardClearSec);
   const acknowledgeRecoveryKey = useVaultKeyStore((state) => state.acknowledgeRecoveryKey);
@@ -44,35 +46,36 @@ export function VaultRecoveryKeyCheckpoint() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  wordsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  wordPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    backgroundColor: BW.surfaceAlt,
-  },
-  wordIndex: {
-    fontSize: 10,
-    color: BW.fgMuted,
-    minWidth: 14,
-  },
-  word: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: BW.fg,
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    wordsGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    wordPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 6,
+      backgroundColor: palette.surfaceAlt,
+    },
+    wordIndex: {
+      fontSize: 10,
+      color: palette.fgMuted,
+      minWidth: 14,
+    },
+    word: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: palette.fg,
+    },
+  });

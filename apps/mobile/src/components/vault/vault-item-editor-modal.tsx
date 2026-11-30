@@ -1,9 +1,16 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import { type DecryptedVaultItem, generatePassword } from "@spine/core";
-import type { VaultItemSecret, VaultItemType } from "@spine/types";
-import { useEffect, useState } from "react";
-import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import type { VaultItemSecret } from "@spine/types";
+import { type ComponentProps, useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import {
+  type VaultItemEditorValues,
+  vaultItemEditorSchema,
+} from "../../schemas/vault-item-schemas";
 import { useVaultStore } from "../../state/vault-store";
-import { BW } from "../../theme/bw";
+import { useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
 import { Button, Input, Select, type SelectOption } from "../ui";
 import { VAULT_TYPE_OPTIONS, formatMsToDateInput, parseExpiryDateToMs } from "./vault-metadata";
@@ -21,6 +28,114 @@ const WIFI_SECURITY_OPTIONS: readonly SelectOption<"WPA" | "WEP" | "nopass">[] =
   { value: "nopass", label: "Open (No Password)" },
 ];
 
+function buildDefaultValues(editingItem: DecryptedVaultItem | null): VaultItemEditorValues {
+  if (!editingItem) {
+    return {
+      itemType: "LOGIN",
+      title: "",
+      vaultName: "Personal",
+      tagsText: "",
+      notes: "",
+      expiryInput: "",
+      rotationDays: "none",
+      isFavorite: false,
+      travelHidden: false,
+      username: "",
+      email: "",
+      password: "",
+      urlsText: "",
+      totpSecret: "",
+      cardholderName: "",
+      cardNumber: "",
+      cardBrand: "",
+      expMonth: "",
+      expYear: "",
+      cvv: "",
+      pin: "",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
+      customerId: "",
+      fullName: "",
+      phone: "",
+      dob: "",
+      address: "",
+      secretKind: "",
+      secretValue: "",
+      publicKey: "",
+      host: "",
+      ssid: "",
+      wifiPassword: "",
+      wifiSecurity: "WPA",
+      documentKind: "",
+      documentNumber: "",
+      issuedDate: "",
+      issuer: "",
+      serviceName: "",
+      recoveryCodesText: "",
+      rpId: "",
+      credentialId: "",
+      userHandle: "",
+    };
+  }
+  const s = editingItem.secret;
+  return {
+    itemType: editingItem.item_type,
+    title: s.title ?? "",
+    vaultName: s.vault_name ?? "Personal",
+    tagsText: (s.tags ?? []).join(", "),
+    notes: s.notes ?? "",
+    isFavorite: editingItem.is_favorite,
+    travelHidden: editingItem.travel_hidden,
+    expiryInput: editingItem.expires_at_ms
+      ? formatMsToDateInput(editingItem.expires_at_ms)
+      : (s.expiry_date ?? ""),
+    rotationDays: s.rotation_interval_days ? String(s.rotation_interval_days) : "none",
+    username: s.username ?? "",
+    email: s.email ?? "",
+    password: s.password ?? "",
+    urlsText: (s.urls ?? []).join(", "),
+    totpSecret: s.totp_secret ?? "",
+    cardholderName: s.cardholder_name ?? "",
+    cardNumber: s.card_number ?? "",
+    cardBrand: s.card_brand ?? "",
+    expMonth: s.exp_month ?? "",
+    expYear: s.exp_year ?? "",
+    cvv: s.cvv ?? "",
+    pin: s.pin ?? "",
+    bankName: s.bank_name ?? "",
+    accountNumber: s.account_number ?? "",
+    ifsc: s.ifsc ?? "",
+    upiId: s.upi_id ?? "",
+    customerId: s.customer_id ?? "",
+    fullName: s.full_name ?? "",
+    phone: s.phone ?? "",
+    address: s.address ?? "",
+    dob: s.date_of_birth ?? "",
+    secretKind: s.secret_kind ?? "",
+    secretValue: s.secret_value ?? "",
+    publicKey: s.public_key ?? "",
+    host: s.host ?? "",
+    ssid: s.ssid ?? "",
+    wifiPassword: s.wifi_password ?? "",
+    wifiSecurity: s.wifi_security ?? "WPA",
+    documentKind: s.document_kind ?? "",
+    documentNumber: s.document_number ?? "",
+    issuedDate: s.issued_date ?? "",
+    issuer: s.issuer ?? "",
+    serviceName: s.service_name ?? "",
+    recoveryCodesText: (s.recovery_codes ?? []).map((c) => c.code).join("\n"),
+    rpId: s.rp_id ?? "",
+    credentialId: s.credential_id ?? "",
+    userHandle: s.user_handle ?? "",
+  };
+}
+
+type StringFieldName = {
+  [K in keyof VaultItemEditorValues]: VaultItemEditorValues[K] extends string ? K : never;
+}[keyof VaultItemEditorValues];
+
 export function VaultItemEditorModal({
   visible,
   editingItem,
@@ -30,276 +145,140 @@ export function VaultItemEditorModal({
   editingItem: DecryptedVaultItem | null;
   onClose: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const createItem = useVaultStore((s) => s.createItem);
   const updateItem = useVaultStore((s) => s.updateItem);
   const saving = useVaultStore((s) => s.saving);
 
-  const [itemType, setItemType] = useState<VaultItemType>("LOGIN");
-  const [title, setTitle] = useState("");
-  const [vaultName, setVaultName] = useState("Personal");
-  const [tagsText, setTagsText] = useState("");
-  const [notes, setNotes] = useState("");
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [travelHidden, setTravelHidden] = useState(false);
-  const [expiryInput, setExpiryInput] = useState("");
-  const [rotationDays, setRotationDays] = useState<string>("none");
-
-  // LOGIN
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [urlsText, setUrlsText] = useState("");
-  const [totpSecret, setTotpSecret] = useState("");
-
-  // CARD
-  const [cardholderName, setCardholderName] = useState("");
-  const [cardNumber, setCardNumber] = useState("");
-  const [cardBrand, setCardBrand] = useState("");
-  const [expMonth, setExpMonth] = useState("");
-  const [expYear, setExpYear] = useState("");
-  const [cvv, setCvv] = useState("");
-  const [pin, setPin] = useState("");
-
-  // BANK_ACCOUNT
-  const [bankName, setBankName] = useState("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [ifsc, setIfsc] = useState("");
-  const [upiId, setUpiId] = useState("");
-  const [customerId, setCustomerId] = useState("");
-
-  // IDENTITY
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [dob, setDob] = useState("");
-
-  // DEV_SECRET
-  const [secretKind, setSecretKind] = useState("");
-  const [secretValue, setSecretValue] = useState("");
-  const [publicKey, setPublicKey] = useState("");
-  const [host, setHost] = useState("");
-
-  // WIFI
-  const [ssid, setSsid] = useState("");
-  const [wifiPassword, setWifiPassword] = useState("");
-  const [wifiSecurity, setWifiSecurity] = useState<"WPA" | "WEP" | "nopass">("WPA");
-
-  // DOCUMENT
-  const [documentKind, setDocumentKind] = useState("");
-  const [documentNumber, setDocumentNumber] = useState("");
-  const [issuedDate, setIssuedDate] = useState("");
-  const [issuer, setIssuer] = useState("");
-
-  // RECOVERY_CODES
-  const [serviceName, setServiceName] = useState("");
-  const [recoveryCodesText, setRecoveryCodesText] = useState("");
-
-  // PASSKEY
-  const [rpId, setRpId] = useState("");
-  const [credentialId, setCredentialId] = useState("");
-  const [userHandle, setUserHandle] = useState("");
-
-  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    control,
+    handleSubmit,
+    watch,
+    reset,
+    setValue,
+    setError,
+    formState: { errors },
+  } = useForm<VaultItemEditorValues>({
+    resolver: zodResolver(vaultItemEditorSchema),
+    defaultValues: buildDefaultValues(editingItem),
+    mode: "onTouched",
+  });
 
   useEffect(() => {
-    if (!visible) return;
-    setFormError(null);
-    if (!editingItem) {
-      setItemType("LOGIN");
-      setTitle("");
-      setVaultName("Personal");
-      setTagsText("");
-      setNotes("");
-      setIsFavorite(false);
-      setTravelHidden(false);
-      setExpiryInput("");
-      setRotationDays("none");
-      setUsername("");
-      setEmail("");
-      setPassword("");
-      setUrlsText("");
-      setTotpSecret("");
-      setCardholderName("");
-      setCardNumber("");
-      setCardBrand("");
-      setExpMonth("");
-      setExpYear("");
-      setCvv("");
-      setPin("");
-      setBankName("");
-      setAccountNumber("");
-      setIfsc("");
-      setUpiId("");
-      setCustomerId("");
-      setFullName("");
-      setPhone("");
-      setAddress("");
-      setDob("");
-      setSecretKind("");
-      setSecretValue("");
-      setPublicKey("");
-      setHost("");
-      setSsid("");
-      setWifiPassword("");
-      setWifiSecurity("WPA");
-      setDocumentKind("");
-      setDocumentNumber("");
-      setIssuedDate("");
-      setIssuer("");
-      setServiceName("");
-      setRecoveryCodesText("");
-      setRpId("");
-      setCredentialId("");
-      setUserHandle("");
-      return;
+    if (visible) {
+      reset(buildDefaultValues(editingItem));
     }
+  }, [visible, editingItem, reset]);
 
-    const s = editingItem.secret;
-    setItemType(editingItem.item_type);
-    setTitle(s.title);
-    setVaultName(s.vault_name ?? "Personal");
-    setTagsText(s.tags.join(", "));
-    setNotes(s.notes);
-    setIsFavorite(editingItem.is_favorite);
-    setTravelHidden(editingItem.travel_hidden);
-    setExpiryInput(formatMsToDateInput(editingItem.expires_at_ms));
-    setRotationDays(s.rotation_interval_days ? String(s.rotation_interval_days) : "none");
+  const itemType = watch("itemType");
+  const wifiSecurity = watch("wifiSecurity");
 
-    setUsername(s.username ?? "");
-    setEmail(s.email ?? "");
-    setPassword(s.password ?? "");
-    setUrlsText((s.urls ?? []).join(", "));
-    setTotpSecret(s.totp_secret ?? "");
+  function fieldInput(
+    name: StringFieldName,
+    label: string,
+    extra?: Omit<ComponentProps<typeof Input>, "label" | "value" | "onChangeText" | "error">,
+  ) {
+    return (
+      <Controller
+        control={control}
+        name={name}
+        render={({ field }) => (
+          <Input
+            label={label}
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors[name]?.message}
+            {...extra}
+          />
+        )}
+      />
+    );
+  }
 
-    setCardholderName(s.cardholder_name ?? "");
-    setCardNumber(s.card_number ?? "");
-    setCardBrand(s.card_brand ?? "");
-    setExpMonth(s.exp_month ?? "");
-    setExpYear(s.exp_year ?? "");
-    setCvv(s.cvv ?? "");
-    setPin(s.pin ?? "");
-
-    setBankName(s.bank_name ?? "");
-    setAccountNumber(s.account_number ?? "");
-    setIfsc(s.ifsc ?? "");
-    setUpiId(s.upi_id ?? "");
-    setCustomerId(s.customer_id ?? "");
-
-    setFullName(s.full_name ?? "");
-    setPhone(s.phone ?? "");
-    setAddress(s.address ?? "");
-    setDob(s.date_of_birth ?? "");
-
-    setSecretKind(s.secret_kind ?? "");
-    setSecretValue(s.secret_value ?? "");
-    setPublicKey(s.public_key ?? "");
-    setHost(s.host ?? "");
-
-    setSsid(s.ssid ?? "");
-    setWifiPassword(s.wifi_password ?? "");
-    setWifiSecurity(s.wifi_security ?? "WPA");
-
-    setDocumentKind(s.document_kind ?? "");
-    setDocumentNumber(s.document_number ?? "");
-    setIssuedDate(s.issued_date ?? "");
-    setIssuer(s.issuer ?? "");
-
-    setServiceName(s.service_name ?? "");
-    setRecoveryCodesText((s.recovery_codes ?? []).map((c) => c.code).join("\n"));
-
-    setRpId(s.rp_id ?? "");
-    setCredentialId(s.credential_id ?? "");
-    setUserHandle(s.user_handle ?? "");
-  }, [visible, editingItem]);
-
-  async function handleSave() {
-    if (!title.trim()) {
-      setFormError("Title is required.");
-      return;
-    }
-
+  async function onSubmit(v: VaultItemEditorValues) {
     let expiresAtMs: number | null = null;
-    if (expiryInput.trim()) {
-      expiresAtMs = parseExpiryDateToMs(expiryInput);
+    if (v.expiryInput.trim()) {
+      expiresAtMs = parseExpiryDateToMs(v.expiryInput);
       if (expiresAtMs === null) {
-        setFormError("Expiry date must be YYYY-MM-DD.");
+        setError("expiryInput", { message: "Expiry date must be YYYY-MM-DD." });
         return;
       }
     }
 
-    const tags = tagsText
+    const tags = v.tagsText
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
-    const urls = urlsText
+    const urls = v.urlsText
       .split(",")
       .map((u) => u.trim())
       .filter(Boolean);
-    const rotationInterval = rotationDays === "none" ? null : Number(rotationDays);
-    const recoveryCodes = recoveryCodesText
+    const rotationInterval = v.rotationDays === "none" ? null : Number(v.rotationDays);
+    const recoveryCodes = v.recoveryCodesText
       .split(/\r?\n/)
       .map((c) => c.trim())
       .filter(Boolean)
       .map((code) => ({ code, used: false }));
 
     const secret: Partial<VaultItemSecret> & { title: string } = {
-      title: title.trim(),
-      vault_name: vaultName.trim() || "Personal",
+      title: v.title.trim(),
+      vault_name: v.vaultName.trim() || "Personal",
       tags,
-      notes: notes.trim(),
+      notes: v.notes.trim(),
       rotation_interval_days: rotationInterval,
-      username: username.trim() || undefined,
-      email: email.trim() || undefined,
-      password: password || undefined,
+      username: v.username.trim() || undefined,
+      email: v.email.trim() || undefined,
+      password: v.password || undefined,
       urls: urls.length > 0 ? urls : undefined,
-      totp_secret: totpSecret.trim() || undefined,
-      cardholder_name: cardholderName.trim() || undefined,
-      card_number: cardNumber.trim() || undefined,
-      card_brand: cardBrand.trim() || undefined,
-      exp_month: expMonth.trim() || undefined,
-      exp_year: expYear.trim() || undefined,
-      cvv: cvv.trim() || undefined,
-      pin: pin.trim() || undefined,
-      bank_name: bankName.trim() || undefined,
-      account_number: accountNumber.trim() || undefined,
-      ifsc: ifsc.trim() || undefined,
-      upi_id: upiId.trim() || undefined,
-      customer_id: customerId.trim() || undefined,
-      full_name: fullName.trim() || undefined,
-      phone: phone.trim() || undefined,
-      address: address.trim() || undefined,
-      date_of_birth: dob.trim() || undefined,
-      secret_kind: secretKind.trim() || undefined,
-      secret_value: secretValue || undefined,
-      public_key: publicKey.trim() || undefined,
-      host: host.trim() || undefined,
-      ssid: ssid.trim() || undefined,
-      wifi_password: wifiPassword || undefined,
-      wifi_security: wifiSecurity,
-      document_kind: documentKind.trim() || undefined,
-      document_number: documentNumber.trim() || undefined,
-      issued_date: issuedDate.trim() || undefined,
-      expiry_date: expiryInput.trim() || undefined,
-      issuer: issuer.trim() || undefined,
-      service_name: serviceName.trim() || undefined,
+      totp_secret: v.totpSecret.trim() || undefined,
+      cardholder_name: v.cardholderName.trim() || undefined,
+      card_number: v.cardNumber.trim() || undefined,
+      card_brand: v.cardBrand.trim() || undefined,
+      exp_month: v.expMonth.trim() || undefined,
+      exp_year: v.expYear.trim() || undefined,
+      cvv: v.cvv.trim() || undefined,
+      pin: v.pin.trim() || undefined,
+      bank_name: v.bankName.trim() || undefined,
+      account_number: v.accountNumber.trim() || undefined,
+      ifsc: v.ifsc.trim() || undefined,
+      upi_id: v.upiId.trim() || undefined,
+      customer_id: v.customerId.trim() || undefined,
+      full_name: v.fullName.trim() || undefined,
+      phone: v.phone.trim() || undefined,
+      address: v.address.trim() || undefined,
+      date_of_birth: v.dob.trim() || undefined,
+      secret_kind: v.secretKind.trim() || undefined,
+      secret_value: v.secretValue || undefined,
+      public_key: v.publicKey.trim() || undefined,
+      host: v.host.trim() || undefined,
+      ssid: v.ssid.trim() || undefined,
+      wifi_password: v.wifiPassword || undefined,
+      wifi_security: v.wifiSecurity,
+      document_kind: v.documentKind.trim() || undefined,
+      document_number: v.documentNumber.trim() || undefined,
+      issued_date: v.issuedDate.trim() || undefined,
+      expiry_date: v.expiryInput.trim() || undefined,
+      issuer: v.issuer.trim() || undefined,
+      service_name: v.serviceName.trim() || undefined,
       recovery_codes: recoveryCodes.length > 0 ? recoveryCodes : undefined,
-      rp_id: rpId.trim() || undefined,
-      credential_id: credentialId.trim() || undefined,
-      user_handle: userHandle.trim() || undefined,
+      rp_id: v.rpId.trim() || undefined,
+      credential_id: v.credentialId.trim() || undefined,
+      user_handle: v.userHandle.trim() || undefined,
     };
 
     const result = editingItem
       ? await updateItem(editingItem.id, {
-          item_type: itemType,
-          is_favorite: isFavorite,
-          travel_hidden: travelHidden,
+          item_type: v.itemType,
+          is_favorite: v.isFavorite,
+          travel_hidden: v.travelHidden,
           expires_at_ms: expiresAtMs,
           secret,
         })
       : await createItem({
-          item_type: itemType,
-          is_favorite: isFavorite,
-          travel_hidden: travelHidden,
+          item_type: v.itemType,
+          is_favorite: v.isFavorite,
+          travel_hidden: v.travelHidden,
           expires_at_ms: expiresAtMs,
           secret,
         });
@@ -322,131 +301,89 @@ export function VaultItemEditorModal({
           right={<Button label="Cancel" variant="ghost" size="sm" onPress={onClose} />}
         />
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          {formError ? (
-            <View style={styles.errorBanner}>
-              <RNText style={styles.errorText}>{formError}</RNText>
-            </View>
-          ) : null}
-
-          <Select
-            label="Item Type"
-            value={itemType}
-            options={VAULT_TYPE_OPTIONS}
-            onChange={setItemType}
+          <Controller
+            control={control}
+            name="itemType"
+            render={({ field }) => (
+              <Select
+                label="Item Type"
+                value={field.value}
+                options={VAULT_TYPE_OPTIONS}
+                onChange={field.onChange}
+              />
+            )}
           />
-          <Input
-            label="Title"
-            value={title}
-            onChangeText={setTitle}
-            placeholder="e.g. GitHub, HDFC Card, Aadhaar"
-          />
+          {fieldInput("title", "Title", { placeholder: "e.g. GitHub, HDFC Card, Aadhaar" })}
 
           {itemType === "LOGIN" ? (
             <>
-              <Input
-                label="Username"
-                value={username}
-                onChangeText={setUsername}
-                placeholder="username"
-              />
-              <Input
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                keyboardType="email-address"
-              />
-              <Input
-                label="Password"
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Enter or generate password"
-                secureTextEntry
-              />
+              {fieldInput("username", "Username", { placeholder: "username" })}
+              {fieldInput("email", "Email", {
+                placeholder: "you@example.com",
+                keyboardType: "email-address",
+              })}
+              {fieldInput("password", "Password", {
+                placeholder: "Enter or generate password",
+                secureTextEntry: true,
+              })}
               <Button
                 label="Generate Strong Password"
                 variant="outline"
                 size="sm"
-                onPress={() => setPassword(generatePassword({ length: 20 }))}
+                onPress={() =>
+                  setValue("password", generatePassword({ length: 20 }), { shouldValidate: true })
+                }
               />
-              <Input
-                label="Website URLs (comma-separated)"
-                value={urlsText}
-                onChangeText={setUrlsText}
-                placeholder="https://github.com"
-              />
-              <Input
-                label="TOTP Secret or otpauth:// URI"
-                value={totpSecret}
-                onChangeText={setTotpSecret}
-                placeholder="JBSWY3DPEHPK3PXP or otpauth://totp/..."
-                mono
-              />
-              <Select
-                label="Password Rotation Schedule"
-                value={rotationDays}
-                options={ROTATION_OPTIONS}
-                onChange={setRotationDays}
+              {fieldInput("urlsText", "Website URLs (comma-separated)", {
+                placeholder: "https://github.com",
+              })}
+              {fieldInput("totpSecret", "TOTP Secret or otpauth:// URI", {
+                placeholder: "JBSWY3DPEHPK3PXP or otpauth://totp/...",
+                mono: true,
+              })}
+              <Controller
+                control={control}
+                name="rotationDays"
+                render={({ field }) => (
+                  <Select
+                    label="Password Rotation Schedule"
+                    value={field.value}
+                    options={ROTATION_OPTIONS}
+                    onChange={field.onChange}
+                  />
+                )}
               />
             </>
           ) : null}
 
           {itemType === "CARD" ? (
             <>
-              <Input
-                label="Cardholder Name"
-                value={cardholderName}
-                onChangeText={setCardholderName}
-              />
-              <Input
-                label="Card Number"
-                value={cardNumber}
-                onChangeText={setCardNumber}
-                keyboardType="number-pad"
-                mono
-              />
-              <Input
-                label="Brand"
-                value={cardBrand}
-                onChangeText={setCardBrand}
-                placeholder="Visa / Mastercard / RuPay"
-              />
+              {fieldInput("cardholderName", "Cardholder Name")}
+              {fieldInput("cardNumber", "Card Number", {
+                keyboardType: "number-pad",
+                mono: true,
+              })}
+              {fieldInput("cardBrand", "Brand", { placeholder: "Visa / Mastercard / RuPay" })}
               <View style={styles.row}>
                 <View style={styles.flex}>
-                  <Input
-                    label="Exp Month (MM)"
-                    value={expMonth}
-                    onChangeText={setExpMonth}
-                    keyboardType="number-pad"
-                  />
+                  {fieldInput("expMonth", "Exp Month (MM)", { keyboardType: "number-pad" })}
                 </View>
                 <View style={styles.flex}>
-                  <Input
-                    label="Exp Year (YYYY)"
-                    value={expYear}
-                    onChangeText={setExpYear}
-                    keyboardType="number-pad"
-                  />
+                  {fieldInput("expYear", "Exp Year (YYYY)", { keyboardType: "number-pad" })}
                 </View>
               </View>
               <View style={styles.row}>
                 <View style={styles.flex}>
-                  <Input
-                    label="CVV"
-                    value={cvv}
-                    onChangeText={setCvv}
-                    secureTextEntry
-                    keyboardType="number-pad"
-                  />
+                  {fieldInput("cvv", "CVV", {
+                    secureTextEntry: true,
+                    keyboardType: "number-pad",
+                  })}
                 </View>
                 <View style={styles.flex}>
-                  <Input
-                    label="PIN"
-                    value={pin}
-                    onChangeText={setPin}
-                    secureTextEntry
-                    keyboardType="number-pad"
-                  />
+                  {fieldInput("pin", "PIN", {
+                    secureTextEntry: true,
+                    keyboardType: "number-pad",
+                  })}
                 </View>
               </View>
             </>
@@ -454,182 +391,115 @@ export function VaultItemEditorModal({
 
           {itemType === "BANK_ACCOUNT" ? (
             <>
-              <Input
-                label="Bank Name"
-                value={bankName}
-                onChangeText={setBankName}
-                placeholder="HDFC / SBI / ICICI"
-              />
-              <Input
-                label="Account Number"
-                value={accountNumber}
-                onChangeText={setAccountNumber}
-                mono
-              />
-              <Input label="IFSC Code" value={ifsc} onChangeText={setIfsc} mono />
-              <Input label="UPI ID" value={upiId} onChangeText={setUpiId} placeholder="name@bank" />
-              <Input label="Customer ID" value={customerId} onChangeText={setCustomerId} mono />
+              {fieldInput("bankName", "Bank Name", { placeholder: "HDFC / SBI / ICICI" })}
+              {fieldInput("accountNumber", "Account Number", { mono: true })}
+              {fieldInput("ifsc", "IFSC Code", { mono: true })}
+              {fieldInput("upiId", "UPI ID", { placeholder: "name@bank" })}
+              {fieldInput("customerId", "Customer ID", { mono: true })}
             </>
           ) : null}
 
           {itemType === "IDENTITY" ? (
             <>
-              <Input label="Full Name" value={fullName} onChangeText={setFullName} />
-              <Input
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-              />
-              <Input label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-              <Input label="Date of Birth (YYYY-MM-DD)" value={dob} onChangeText={setDob} />
-              <Input label="Address" value={address} onChangeText={setAddress} multiline />
+              {fieldInput("fullName", "Full Name")}
+              {fieldInput("email", "Email", { keyboardType: "email-address" })}
+              {fieldInput("phone", "Phone", { keyboardType: "phone-pad" })}
+              {fieldInput("dob", "Date of Birth (YYYY-MM-DD)")}
+              {fieldInput("address", "Address", { multiline: true })}
             </>
           ) : null}
 
           {itemType === "DEV_SECRET" ? (
             <>
-              <Input
-                label="Kind"
-                value={secretKind}
-                onChangeText={setSecretKind}
-                placeholder="API Key / SSH Key / .env / DB"
-              />
-              <Input
-                label="Host / Environment"
-                value={host}
-                onChangeText={setHost}
-                placeholder="prod-db.internal"
-              />
-              <Input
-                label="Secret Value"
-                value={secretValue}
-                onChangeText={setSecretValue}
-                multiline
-                mono
-              />
-              <Input
-                label="Public Key (optional)"
-                value={publicKey}
-                onChangeText={setPublicKey}
-                multiline
-                mono
-              />
+              {fieldInput("secretKind", "Kind", { placeholder: "API Key / SSH Key / .env / DB" })}
+              {fieldInput("host", "Host / Environment", { placeholder: "prod-db.internal" })}
+              {fieldInput("secretValue", "Secret Value", { multiline: true, mono: true })}
+              {fieldInput("publicKey", "Public Key (optional)", { multiline: true, mono: true })}
             </>
           ) : null}
 
           {itemType === "WIFI" ? (
             <>
-              <Input label="Network Name (SSID)" value={ssid} onChangeText={setSsid} />
-              <Select
-                label="Security"
-                value={wifiSecurity}
-                options={WIFI_SECURITY_OPTIONS}
-                onChange={setWifiSecurity}
+              {fieldInput("ssid", "Network Name (SSID)")}
+              <Controller
+                control={control}
+                name="wifiSecurity"
+                render={({ field }) => (
+                  <Select
+                    label="Security"
+                    value={field.value}
+                    options={WIFI_SECURITY_OPTIONS}
+                    onChange={field.onChange}
+                  />
+                )}
               />
-              {wifiSecurity !== "nopass" ? (
-                <Input
-                  label="Wi-Fi Password"
-                  value={wifiPassword}
-                  onChangeText={setWifiPassword}
-                  secureTextEntry
-                />
-              ) : null}
+              {wifiSecurity !== "nopass"
+                ? fieldInput("wifiPassword", "Wi-Fi Password", { secureTextEntry: true })
+                : null}
             </>
           ) : null}
 
           {itemType === "DOCUMENT" ? (
             <>
-              <Input
-                label="Document Kind"
-                value={documentKind}
-                onChangeText={setDocumentKind}
-                placeholder="Aadhaar / PAN / Passport / DL"
-              />
-              <Input
-                label="Document Number"
-                value={documentNumber}
-                onChangeText={setDocumentNumber}
-                mono
-              />
-              <Input
-                label="Issuer"
-                value={issuer}
-                onChangeText={setIssuer}
-                placeholder="UIDAI / Gov of India"
-              />
-              <Input
-                label="Issued Date (YYYY-MM-DD)"
-                value={issuedDate}
-                onChangeText={setIssuedDate}
-              />
+              {fieldInput("documentKind", "Document Kind", {
+                placeholder: "Aadhaar / PAN / Passport / DL",
+              })}
+              {fieldInput("documentNumber", "Document Number", { mono: true })}
+              {fieldInput("issuer", "Issuer", { placeholder: "UIDAI / Gov of India" })}
+              {fieldInput("issuedDate", "Issued Date (YYYY-MM-DD)")}
             </>
           ) : null}
 
           {itemType === "RECOVERY_CODES" ? (
             <>
-              <Input label="Service Name" value={serviceName} onChangeText={setServiceName} />
-              <Input
-                label="Recovery Codes (one per line)"
-                value={recoveryCodesText}
-                onChangeText={setRecoveryCodesText}
-                multiline
-                mono
-              />
+              {fieldInput("serviceName", "Service Name")}
+              {fieldInput("recoveryCodesText", "Recovery Codes (one per line)", {
+                multiline: true,
+                mono: true,
+              })}
             </>
           ) : null}
 
           {itemType === "PASSKEY" ? (
             <>
-              <Input
-                label="Relying Party (Domain)"
-                value={rpId}
-                onChangeText={setRpId}
-                placeholder="github.com"
-              />
-              <Input label="Username" value={username} onChangeText={setUsername} />
-              <Input
-                label="Credential ID"
-                value={credentialId}
-                onChangeText={setCredentialId}
-                mono
-              />
-              <Input label="User Handle" value={userHandle} onChangeText={setUserHandle} mono />
+              {fieldInput("rpId", "Relying Party (Domain)", { placeholder: "github.com" })}
+              {fieldInput("username", "Username")}
+              {fieldInput("credentialId", "Credential ID", { mono: true })}
+              {fieldInput("userHandle", "User Handle", { mono: true })}
             </>
           ) : null}
 
-          <Input
-            label="Expiry Date (YYYY-MM-DD, optional)"
-            value={expiryInput}
-            onChangeText={setExpiryInput}
-            placeholder="2028-12-31"
-          />
-          <Input
-            label="Vault Folder"
-            value={vaultName}
-            onChangeText={setVaultName}
-            placeholder="Personal"
-          />
-          <Input
-            label="Tags (comma-separated)"
-            value={tagsText}
-            onChangeText={setTagsText}
-            placeholder="banking, work"
-          />
-          <Input
-            label="Notes"
-            value={notes}
-            onChangeText={setNotes}
-            multiline
-            placeholder="Additional notes..."
-          />
+          {fieldInput("expiryInput", "Expiry Date (YYYY-MM-DD, optional)", {
+            placeholder: "2028-12-31",
+          })}
+          {fieldInput("vaultName", "Vault Folder", { placeholder: "Personal" })}
+          {fieldInput("tagsText", "Tags (comma-separated)", { placeholder: "banking, work" })}
+          {fieldInput("notes", "Notes", { multiline: true, placeholder: "Additional notes..." })}
 
-          <SwitchRow label="Favorite" value={isFavorite} onValueChange={setIsFavorite} />
-          <SwitchRow
-            label="Hide in Travel Mode"
-            description="Temporarily hide this item when Travel Mode is enabled"
-            value={travelHidden}
-            onValueChange={setTravelHidden}
+          <Controller
+            control={control}
+            name="isFavorite"
+            render={({ field }) => (
+              <SwitchRow
+                bordered
+                label="Favorite"
+                value={field.value}
+                onValueChange={field.onChange}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="travelHidden"
+            render={({ field }) => (
+              <SwitchRow
+                bordered
+                label="Hide in Travel Mode"
+                description="Temporarily hide this item when Travel Mode is enabled"
+                value={field.value}
+                onValueChange={field.onChange}
+              />
+            )}
           />
 
           <Button
@@ -637,7 +507,8 @@ export function VaultItemEditorModal({
               saving ? "Encrypting & Saving..." : editingItem ? "Save Changes" : "Save to Vault"
             }
             loading={saving}
-            onPress={() => void handleSave()}
+            disabled={saving}
+            onPress={() => void handleSubmit(onSubmit)()}
           />
         </ScrollView>
       </ModalSafeArea>
@@ -645,17 +516,10 @@ export function VaultItemEditorModal({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BW.bg },
-  body: { padding: 20, gap: 14, paddingBottom: 40 },
-  row: { flexDirection: "row", gap: 10 },
-  flex: { flex: 1 },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: palette.bg },
+    body: { padding: 20, gap: 14, paddingBottom: 44 },
+    row: { flexDirection: "row", gap: 10 },
+    flex: { flex: 1 },
+  });

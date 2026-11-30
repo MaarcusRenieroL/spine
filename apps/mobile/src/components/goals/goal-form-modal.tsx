@@ -25,7 +25,8 @@ import { z } from "zod";
 import { useFinanceStore } from "../../state/finance-store";
 import { useHabitsStore } from "../../state/habits-store";
 import { useTasksStore } from "../../state/tasks-store";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
 import { Button, DatePicker, Input, MarkdownEditor, Select, type SelectOption } from "../ui";
 
@@ -82,6 +83,8 @@ export function GoalFormModal({
   onClose: () => void;
   onSave: (input: CreateGoalInput) => Promise<void>;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const projects = useTasksStore((s) => s.projects);
   const habits = useHabitsStore((s) => s.allHabits);
   const accounts = useFinanceStore((s) => s.accounts);
@@ -349,7 +352,7 @@ export function GoalFormModal({
                     <Pressable
                       onPress={() => setMilestones((prev) => prev.filter((_, i) => i !== idx))}
                     >
-                      <Ionicons name="close-circle-outline" size={18} color={BW.fgMuted} />
+                      <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
                     </Pressable>
                   </View>
                 ))}
@@ -360,14 +363,13 @@ export function GoalFormModal({
                   control={control}
                   name="is_currency_paise"
                   render={({ field: { value, onChange } }) => (
-                    <View style={styles.switchCard}>
-                      <SwitchRow
-                        label="INR Currency Target (₹)"
-                        description="Stored as exact integer paise"
-                        value={value}
-                        onValueChange={onChange}
-                      />
-                    </View>
+                    <SwitchRow
+                      bordered
+                      label="INR Currency Target (₹)"
+                      description="Stored as exact integer paise"
+                      value={value}
+                      onValueChange={onChange}
+                    />
                   )}
                 />
                 <View style={styles.row}>
@@ -457,7 +459,7 @@ export function GoalFormModal({
                   <Pressable
                     onPress={() => setAntiGoals((prev) => prev.filter((_, i) => i !== idx))}
                   >
-                    <Ionicons name="close-circle-outline" size={18} color={BW.fgMuted} />
+                    <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
                   </Pressable>
                 </View>
               ))}
@@ -475,34 +477,35 @@ export function GoalFormModal({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  root: { flex: 1, backgroundColor: BW.bg },
-  content: { padding: 16, gap: 14, paddingBottom: 40 },
-  row: { flexDirection: "row", gap: 10 },
-  half: { flex: 1 },
-  switchCard: {
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 12,
-    backgroundColor: BW.surface,
-    paddingHorizontal: 14,
-  },
-  sectionBox: {
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  sectionLabel: { fontSize: 12.5, fontWeight: "600", color: BW.fgMuted },
-  inlineAddRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  chipRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 4,
-  },
-  chipText: { flex: 1, fontSize: 13.5, color: BW.fg },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    root: { flex: 1, backgroundColor: palette.bg },
+    content: { padding: 16, gap: 14, paddingBottom: 40 },
+    row: { flexDirection: "row", gap: 10 },
+    half: { flex: 1 },
+    switchCard: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      backgroundColor: palette.surface,
+      paddingHorizontal: 14,
+    },
+    sectionBox: {
+      gap: 8,
+      padding: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    sectionLabel: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted },
+    inlineAddRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    chipRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 4,
+    },
+    chipText: { flex: 1, fontSize: 13.5, color: palette.fg },
+  });

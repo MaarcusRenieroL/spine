@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultStore } from "../../state/vault-store";
-import { BW, MONO_FONT } from "../../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ListGroup, ListRow, ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
 import { Badge, Button, Card, QrCode, Text } from "../ui";
 import { VAULT_TYPE_META, formatMsToDateInput } from "./vault-metadata";
@@ -27,6 +28,7 @@ function SecretFieldRow({
   mono?: boolean;
   onCopy: (label: string, val: string) => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [revealed, setRevealed] = useState(!secret);
   const display = revealed ? value : "•".repeat(Math.min(16, Math.max(8, value.length)));
 
@@ -61,6 +63,7 @@ export function VaultItemDetailModal({
   onClose: () => void;
   onEdit: (item: DecryptedVaultItem) => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const historyByItemId = useVaultStore((s) => s.historyByItemId);
   const loadItemHistory = useVaultStore((s) => s.loadItemHistory);
   const rotateItemPassword = useVaultStore((s) => s.rotateItemPassword);
@@ -394,42 +397,43 @@ export function VaultItemDetailModal({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BW.bg },
-  body: { padding: 20, gap: 12, paddingBottom: 40 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  copiedBanner: {
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    borderRadius: 10,
-    padding: 10,
-  },
-  copiedText: { fontSize: 12.5, color: BW.fg, fontWeight: "500" },
-  fieldCard: { gap: 6, padding: 13 },
-  fieldHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  fieldActions: { flexDirection: "row", gap: 14 },
-  fieldActionText: { fontSize: 12.5, fontWeight: "600", color: BW.fg },
-  fieldValue: { fontSize: 14.5, color: BW.fg, lineHeight: 20 },
-  mono: { fontFamily: MONO_FONT },
-  pwSection: { gap: 8 },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  totpCode: {
-    fontFamily: MONO_FONT,
-    fontSize: 26,
-    fontWeight: "700",
-    color: BW.fg,
-    letterSpacing: 2,
-  },
-  qrCard: { alignItems: "center", gap: 12 },
-  footerActions: { gap: 10, marginTop: 8 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: palette.bg },
+    body: { padding: 20, gap: 12, paddingBottom: 40 },
+    badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    copiedBanner: {
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      borderRadius: 10,
+      padding: 10,
+    },
+    copiedText: { fontSize: 12.5, color: palette.fg, fontWeight: "500" },
+    fieldCard: { gap: 6, padding: 13 },
+    fieldHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    fieldActions: { flexDirection: "row", gap: 14 },
+    fieldActionText: { fontSize: 12.5, fontWeight: "600", color: palette.fg },
+    fieldValue: { fontSize: 14.5, color: palette.fg, lineHeight: 20 },
+    mono: { fontFamily: MONO_FONT },
+    pwSection: { gap: 8 },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    totpCode: {
+      fontFamily: MONO_FONT,
+      fontSize: 26,
+      fontWeight: "700",
+      color: palette.fg,
+      letterSpacing: 2,
+    },
+    qrCard: { alignItems: "center", gap: 12 },
+    footerActions: { gap: 10, marginTop: 8 },
+  });

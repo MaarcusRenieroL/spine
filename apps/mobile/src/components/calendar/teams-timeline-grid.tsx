@@ -8,7 +8,8 @@ import {
 } from "@spine/core";
 import { useEffect, useMemo, useRef } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { BW } from "../../theme/bw";
+import { useThemePalette } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 const HOUR_HEIGHT = 64;
 const TIME_GUTTER_WIDTH = 52;
@@ -52,6 +53,7 @@ interface PositionedBlock {
   isRecurring: boolean;
   isBlocking: boolean;
   record?: LocalEntityRecord;
+  overlay?: CalendarOverlayItem;
   lane: number;
   totalLanes: number;
 }
@@ -65,6 +67,7 @@ function layoutDayBlocks(
     title: string;
     isOverlay: boolean;
     record?: LocalEntityRecord;
+    overlay?: CalendarOverlayItem;
   }>;
   timedBlocks: PositionedBlock[];
 } {
@@ -73,6 +76,7 @@ function layoutDayBlocks(
     title: string;
     isOverlay: boolean;
     record?: LocalEntityRecord;
+    overlay?: CalendarOverlayItem;
   }> = [];
   const rawTimed: Omit<PositionedBlock, "lane" | "totalLanes">[] = [];
 
@@ -97,7 +101,7 @@ function layoutDayBlocks(
       location: p.location,
       startMins,
       durationMins,
-      accentColor: BW.invertedBg,
+      accentColor: "",
       isOverlay: false,
       isRecurring: p.recurrence_rule !== "NONE",
       isBlocking: p.is_blocking_reminder,
@@ -107,7 +111,7 @@ function layoutDayBlocks(
 
   for (const ov of overlays) {
     if (!ov.time_hhmm) {
-      allDayItems.push({ id: ov.id, title: ov.title, isOverlay: true });
+      allDayItems.push({ id: ov.id, title: ov.title, isOverlay: true, overlay: ov });
       continue;
     }
     const startMins = toMinutes(ov.time_hhmm);
@@ -122,6 +126,7 @@ function layoutDayBlocks(
       isOverlay: true,
       isRecurring: false,
       isBlocking: false,
+      overlay: ov,
     });
   }
 
@@ -163,14 +168,18 @@ export function TeamsTimelineGrid({
   occurrencesByDate,
   overlaysByDate,
   onPressEvent,
+  onPressOverlay,
   onPressSlot,
 }: {
   dates: readonly string[];
   occurrencesByDate: ReadonlyMap<string, CalendarOccurrence[]>;
   overlaysByDate: ReadonlyMap<string, CalendarOverlayItem[]>;
   onPressEvent: (record: LocalEntityRecord) => void;
+  onPressOverlay?: (overlay: CalendarOverlayItem) => void;
   onPressSlot: (date: string, startHhmm: string) => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const scrollRef = useRef<ScrollView>(null);
   const todayStr = toDateString();
   const now = new Date();
@@ -234,8 +243,14 @@ export function TeamsTimelineGrid({
                 {col.allDayItems.map((item) => (
                   <Pressable
                     key={item.id}
-                    disabled={!item.record}
-                    onPress={() => item.record && onPressEvent(item.record)}
+                    disabled={!item.record && !(item.overlay && onPressOverlay)}
+                    onPress={() => {
+                      if (item.record) {
+                        onPressEvent(item.record);
+                      } else if (item.overlay && onPressOverlay) {
+                        onPressOverlay(item.overlay);
+                      }
+                    }}
                     style={[styles.allDayPill, item.isOverlay && styles.allDayPillOverlay]}
                   >
                     <RNText style={styles.allDayPillText} numberOfLines={1}>
@@ -299,8 +314,14 @@ export function TeamsTimelineGrid({
                   return (
                     <Pressable
                       key={block.id}
-                      disabled={!block.record}
-                      onPress={() => block.record && onPressEvent(block.record)}
+                      disabled={!block.record && !(block.overlay && onPressOverlay)}
+                      onPress={() => {
+                        if (block.record) {
+                          onPressEvent(block.record);
+                        } else if (block.overlay && onPressOverlay) {
+                          onPressOverlay(block.overlay);
+                        }
+                      }}
                       style={[
                         styles.eventBlock,
                         {
@@ -321,10 +342,10 @@ export function TeamsTimelineGrid({
                             {block.title}
                           </RNText>
                           {!compactMode && block.isRecurring ? (
-                            <Ionicons name="repeat" size={11} color={BW.fgMuted} />
+                            <Ionicons name="repeat" size={11} color={palette.fgMuted} />
                           ) : null}
                           {!compactMode && block.isBlocking ? (
-                            <Ionicons name="shield-checkmark" size={11} color={BW.fg} />
+                            <Ionicons name="shield-checkmark" size={11} color={palette.fg} />
                           ) : null}
                         </View>
                         {!compactMode && height >= 42 ? (
@@ -346,111 +367,114 @@ export function TeamsTimelineGrid({
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF" },
-  colHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: "#EFEFF1",
-    backgroundColor: "#FFFFFF",
-  },
-  colHeaderCell: { flex: 1, alignItems: "center", gap: 3 },
-  colWeekday: { fontSize: 10.5, fontWeight: "600", color: BW.fgMuted },
-  colTodayText: { color: BW.fg, fontWeight: "700" },
-  colDayCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  colDayCircleToday: { backgroundColor: BW.invertedBg },
-  colDayNum: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  colDayNumToday: { color: BW.invertedFg, fontWeight: "700" },
-  allDayStrip: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#EFEFF1",
-    backgroundColor: "#FFFFFF",
-    paddingVertical: 6,
-    paddingRight: 8,
-  },
-  allDayGutter: { alignItems: "center", justifyContent: "center" },
-  allDayLabel: { fontSize: 9, fontWeight: "700", color: BW.fgMuted },
-  allDayCols: { flex: 1, flexDirection: "row", gap: 4 },
-  allDayCol: { flex: 1, gap: 4 },
-  allDayPill: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E4E4E7",
-    borderLeftWidth: 3,
-    borderLeftColor: BW.invertedBg,
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  allDayPillOverlay: { borderLeftColor: "#A1A1AA" },
-  allDayPillText: { fontSize: 11, fontWeight: "600", color: BW.fg },
-  scrollContent: { paddingBottom: 120 },
-  gridRow: { flexDirection: "row" },
-  gutterHour: { justifyContent: "flex-start", paddingRight: 8, alignItems: "flex-end" },
-  gutterText: { fontSize: 10, fontWeight: "600", color: BW.fgSubtle, marginTop: -6 },
-  dayColumn: {
-    flex: 1,
-    borderLeftWidth: 1,
-    borderLeftColor: "#EFEFF1",
-    position: "relative",
-  },
-  hourSlot: {
-    borderTopWidth: 1,
-    borderTopColor: "#EFEFF1",
-  },
-  nowLineWrap: {
-    position: "absolute",
-    left: -4,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    zIndex: 15,
-  },
-  nowDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: BW.danger,
-  },
-  nowLine: {
-    flex: 1,
-    height: 1.5,
-    backgroundColor: BW.danger,
-  },
-  eventBlock: {
-    position: "absolute",
-    flexDirection: "row",
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 6,
-    overflow: "hidden",
-    zIndex: 10,
-  },
-  eventBlockOverlay: {
-    backgroundColor: BW.surfaceAlt,
-  },
-  accentBar: {
-    width: 3.5,
-    height: "100%",
-  },
-  blockBody: {
-    flex: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    gap: 1,
-  },
-  blockTitleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  blockTitle: { flex: 1, fontSize: 12, fontWeight: "700", color: BW.fg },
-  blockTitleCompact: { fontSize: 10.5 },
-  blockMeta: { fontSize: 10.5, color: BW.fgMuted },
-});
+function createStyles(palette: ThemePalette) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: palette.bg },
+    colHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    colHeaderCell: { flex: 1, alignItems: "center", gap: 3 },
+    colWeekday: { fontSize: 10.5, fontWeight: "600", color: palette.fgMuted },
+    colTodayText: { color: palette.fg, fontWeight: "700" },
+    colDayCircle: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    colDayCircleToday: { backgroundColor: palette.invertedBg },
+    colDayNum: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    colDayNumToday: { color: palette.invertedFg, fontWeight: "700" },
+    allDayStrip: {
+      flexDirection: "row",
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      backgroundColor: palette.surface,
+      paddingVertical: 6,
+      paddingRight: 8,
+    },
+    allDayGutter: { alignItems: "center", justifyContent: "center" },
+    allDayLabel: { fontSize: 9, fontWeight: "700", color: palette.fgMuted },
+    allDayCols: { flex: 1, flexDirection: "row", gap: 4 },
+    allDayCol: { flex: 1, gap: 4 },
+    allDayPill: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      borderLeftWidth: 3,
+      borderLeftColor: palette.invertedBg,
+      borderRadius: 5,
+      paddingHorizontal: 6,
+      paddingVertical: 3,
+    },
+    allDayPillOverlay: { borderLeftColor: palette.fgSubtle },
+    allDayPillText: { fontSize: 11, fontWeight: "600", color: palette.fg },
+    scrollContent: { paddingBottom: 120 },
+    gridRow: { flexDirection: "row" },
+    gutterHour: { justifyContent: "flex-start", paddingRight: 8, alignItems: "flex-end" },
+    gutterText: { fontSize: 10, fontWeight: "600", color: palette.fgSubtle, marginTop: -6 },
+    dayColumn: {
+      flex: 1,
+      borderLeftWidth: 1,
+      borderLeftColor: palette.border,
+      position: "relative",
+    },
+    hourSlot: {
+      borderTopWidth: 1,
+      borderTopColor: palette.border,
+    },
+    nowLineWrap: {
+      position: "absolute",
+      left: -4,
+      right: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      zIndex: 15,
+    },
+    nowDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: palette.danger,
+    },
+    nowLine: {
+      flex: 1,
+      height: 1.5,
+      backgroundColor: palette.danger,
+    },
+    eventBlock: {
+      position: "absolute",
+      flexDirection: "row",
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 6,
+      overflow: "hidden",
+      zIndex: 10,
+    },
+    eventBlockOverlay: {
+      backgroundColor: palette.surfaceAlt,
+    },
+    accentBar: {
+      width: 3.5,
+      height: "100%",
+      backgroundColor: palette.invertedBg,
+    },
+    blockBody: {
+      flex: 1,
+      paddingHorizontal: 6,
+      paddingVertical: 4,
+      gap: 1,
+    },
+    blockTitleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    blockTitle: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.fg },
+    blockTitleCompact: { fontSize: 10.5 },
+    blockMeta: { fontSize: 10.5, color: palette.fgMuted },
+  });
+}

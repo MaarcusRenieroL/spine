@@ -10,7 +10,8 @@ import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { z } from "zod";
-import { BW } from "../../theme/bw";
+import { useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
 import {
   Button,
@@ -81,6 +82,7 @@ export function EventFormModal({
   onClose: () => void;
   onSave: (input: CreateCalendarEventInput) => Promise<void>;
 }) {
+  const styles = useThemedStyles(createStyles);
   const today = defaultDate ?? toDateString();
   const initStart = defaultStartTime ?? "09:00";
   const initEnd = defaultEndTime ?? "10:00";
@@ -350,18 +352,19 @@ export function EventFormModal({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  root: { flex: 1, backgroundColor: BW.bg },
-  content: { padding: 16, gap: 14, paddingBottom: 40 },
-  row: { flexDirection: "row", gap: 10 },
-  half: { flex: 1 },
-  switchCard: {
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 12,
-    backgroundColor: BW.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    root: { flex: 1, backgroundColor: palette.bg },
+    content: { padding: 16, gap: 14, paddingBottom: 40 },
+    row: { flexDirection: "row", gap: 10 },
+    half: { flex: 1 },
+    switchCard: {
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      backgroundColor: palette.surface,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+  });
