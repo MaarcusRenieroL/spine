@@ -24,6 +24,7 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
         handleReelsDetection(pkg, policy)
       }
       AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
+        if (pkg == packageName || BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
         val typed = event.text?.joinToString(" ") ?: ""
         if (BlockerPolicyStore.matchesNsfwKeyword(policy, typed)) {
           performGlobalAction(GLOBAL_ACTION_BACK)

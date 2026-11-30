@@ -29,6 +29,9 @@ interface SpineSystemHooksNative {
   syncAutofillEntries(entries: NativeAutofillEntry[]): Promise<boolean>;
   clearAutofillEntries(): Promise<boolean>;
   consumePendingShare(): Promise<NativePendingShare | null>;
+  canRequestPackageInstalls?: () => boolean;
+  openUnknownSourcesSettings?: () => Promise<boolean>;
+  installApk?: (contentUri: string) => Promise<boolean>;
 }
 
 function getNativeModule(): SpineSystemHooksNative | null {
@@ -102,5 +105,40 @@ export async function consumePendingShare(): Promise<NativePendingShare | null> 
     return await mod.consumePendingShare();
   } catch {
     return null;
+  }
+}
+
+export function hasNativeApkInstaller(): boolean {
+  const mod = getNativeModule();
+  return typeof mod?.installApk === "function";
+}
+
+export function canRequestPackageInstalls(): boolean {
+  const mod = getNativeModule();
+  if (!mod?.canRequestPackageInstalls) return false;
+  try {
+    return Boolean(mod.canRequestPackageInstalls());
+  } catch {
+    return false;
+  }
+}
+
+export async function openUnknownSourcesSettings(): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.openUnknownSourcesSettings) return false;
+  try {
+    return await mod.openUnknownSourcesSettings();
+  } catch {
+    return false;
+  }
+}
+
+export async function installApk(contentUri: string): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.installApk) return false;
+  try {
+    return await mod.installApk(contentUri);
+  } catch {
+    return false;
   }
 }

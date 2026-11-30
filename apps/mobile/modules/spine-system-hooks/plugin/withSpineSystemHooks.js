@@ -11,7 +11,13 @@ function upsertByName(list, name, entry) {
 
 function withSpineSystemHooks(config) {
   return withAndroidManifest(config, (cfg) => {
-    const app = cfg.modResults.manifest.application?.[0];
+    const manifest = cfg.modResults.manifest;
+    manifest["uses-permission"] = manifest["uses-permission"] || [];
+    upsertByName(manifest["uses-permission"], "android.permission.REQUEST_INSTALL_PACKAGES", {
+      $: { "android:name": "android.permission.REQUEST_INSTALL_PACKAGES" },
+    });
+
+    const app = manifest.application?.[0];
     if (!app) return cfg;
 
     app.service = app.service || [];

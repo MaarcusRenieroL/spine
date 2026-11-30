@@ -79,5 +79,33 @@ class SpineSystemHooksModule : Module() {
         "imageUri" to share.imageUri,
       )
     }
+
+    Function("canRequestPackageInstalls") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@Function true
+      val context = appContext.reactContext ?: return@Function false
+      context.packageManager.canRequestPackageInstalls()
+    }
+
+    AsyncFunction("openUnknownSourcesSettings") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@AsyncFunction false
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+        data = Uri.parse("package:${context.packageName}")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      context.startActivity(intent)
+      true
+    }
+
+    AsyncFunction("installApk") { contentUri: String ->
+      if (!contentUri.startsWith("content://")) return@AsyncFunction false
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(contentUri), "application/vnd.android.package-archive")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+      }
+      context.startActivity(intent)
+      true
+    }
   }
 }

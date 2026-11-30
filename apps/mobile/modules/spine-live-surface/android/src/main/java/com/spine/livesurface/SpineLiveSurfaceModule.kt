@@ -154,11 +154,14 @@ class SpineLiveSurfaceModule : Module() {
     action: String,
     entityId: String,
   ): PendingIntent {
-    val intent = Intent(context, SpineLiveActionReceiver::class.java).apply {
-      putExtra("action", action)
-      putExtra("entityId", entityId)
+    val uri = android.net.Uri.parse(
+      "spine://live-action?action=${android.net.Uri.encode(action)}&id=${android.net.Uri.encode(entityId)}",
+    )
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+      setPackage(context.packageName)
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
-    return PendingIntent.getBroadcast(
+    return PendingIntent.getActivity(
       context,
       requestCode,
       intent,

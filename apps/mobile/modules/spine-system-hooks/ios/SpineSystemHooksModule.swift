@@ -55,5 +55,17 @@ public final class SpineSystemHooksModule: Module {
       self.pendingShare = nil
       return current
     }
+
+    Function("canRequestPackageInstalls") {
+      return false
+    }
+
+    AsyncFunction("openUnknownSourcesSettings") { () -> Bool in
+      return false
+    }
+
+    AsyncFunction("installApk") { (_ contentUri: String) -> Bool in
+      return false
+    }
   }
 }
