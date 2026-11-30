@@ -234,10 +234,10 @@ export function EndOfDayScreen() {
                 multiline
               />
               <Button
-                label="Save Entry"
+                label={journalSaving ? "Saving..." : "Save Entry"}
                 size="sm"
                 loading={journalSaving}
-                disabled={journalDraft.trim().length === 0}
+                disabled={journalSaving || journalDraft.trim().length === 0}
                 onPress={() => void onSaveJournal()}
               />
             </>
@@ -263,6 +263,12 @@ export function EndOfDayScreen() {
         ) : (
           <Card>
             <Text variant="muted">Tomorrow is empty. Add something tonight.</Text>
+            <Button
+              label="+ Add Task"
+              size="sm"
+              variant="outline"
+              onPress={() => router.push("/modules/tasks")}
+            />
           </Card>
         )}
 

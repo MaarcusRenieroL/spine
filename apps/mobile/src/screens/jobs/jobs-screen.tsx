@@ -5,6 +5,7 @@ import type { JobStage } from "@spine/types";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Alert,
   Linking,
   Modal,
   Pressable,
@@ -17,7 +18,16 @@ import {
 import { z } from "zod";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { ModalSafeArea, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
-import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  HeroBanner,
+  Input,
+  Select,
+  Text,
+} from "../../components/ui";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -167,15 +177,12 @@ export function JobsScreen() {
                               {job.payload.interview_rounds.length} rounds
                             </RNText>
                           </Pressable>
-                          {nextStage ? (
-                            <Pressable
-                              onPress={() => void updateJobStage(job.id, nextStage)}
-                              style={styles.moveBtn}
-                            >
-                              <RNText style={styles.moveText}>→ {nextStage}</RNText>
-                            </Pressable>
-                          ) : null}
                         </View>
+                        <Select
+                          value={job.payload.stage}
+                          onChange={(next) => void updateJobStage(job.id, next as JobStage)}
+                          options={STAGES.map((s) => ({ value: s, label: s }))}
+                        />
                       </Card>
                     ))
                   )}
@@ -197,6 +204,12 @@ export function JobsScreen() {
                 {job.payload.ctc_lpa ? `CTC ${job.payload.ctc_lpa} · ` : ""}
                 {job.payload.interview_rounds.length} interview rounds
               </RNText>
+              <Select
+                label="Stage"
+                value={job.payload.stage}
+                onChange={(next) => void updateJobStage(job.id, next as JobStage)}
+                options={STAGES.map((s) => ({ value: s, label: s }))}
+              />
               <View style={styles.listActions}>
                 <Button
                   label="+ Round"
@@ -212,7 +225,23 @@ export function JobsScreen() {
                     onPress={() => void Linking.openURL(job.payload.url).catch(() => {})}
                   />
                 ) : null}
-                <Pressable onPress={() => void deleteJobApp(job.id)} hitSlop={8}>
+                <Pressable
+                  onPress={() =>
+                    Alert.alert(
+                      "Delete Application?",
+                      `Remove ${job.payload.company} — ${job.payload.role}?`,
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Delete",
+                          style: "destructive",
+                          onPress: () => void deleteJobApp(job.id),
+                        },
+                      ],
+                    )
+                  }
+                  hitSlop={8}
+                >
                   <Ionicons name="trash-outline" size={18} color={palette.danger} />
                 </Pressable>
               </View>

@@ -21,6 +21,7 @@ import {
   ErrorBanner,
   HeroBanner,
   LoadingState,
+  Select,
   Text,
 } from "../../components/ui";
 import {
@@ -285,82 +286,44 @@ export function KnowledgeScreen() {
               </View>
             ) : null}
 
-            <View style={styles.viewModeRow}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterStrip}
-              >
-                {(
-                  [
-                    { key: "CARD", icon: "albums-outline", label: "Card" },
-                    { key: "LIST", icon: "list-outline", label: "List" },
-                    { key: "TABLE", icon: "grid-outline", label: "Table" },
-                    { key: "BOARD", icon: "easel-outline", label: "Board" },
-                  ] as const
-                ).map((vm) => {
-                  const active = viewMode === vm.key;
-                  return (
-                    <Pressable
-                      key={vm.key}
-                      onPress={() => setViewMode(vm.key)}
-                      style={[styles.viewChip, active && styles.viewChipActive]}
-                    >
-                      <Ionicons
-                        name={vm.icon}
-                        size={13}
-                        color={active ? palette.invertedFg : palette.fgMuted}
-                      />
-                      <RNText style={[styles.viewChipText, active && styles.filterTextActive]}>
-                        {vm.label}
-                      </RNText>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Select
+                  label="Layout"
+                  value={viewMode}
+                  onChange={(v) => setViewMode(v as "CARD" | "LIST" | "TABLE" | "BOARD")}
+                  options={[
+                    { value: "CARD", label: "Card" },
+                    { value: "LIST", label: "List" },
+                    { value: "TABLE", label: "Table" },
+                    { value: "BOARD", label: "Board" },
+                  ]}
+                />
+              </View>
+              {viewMode !== "BOARD" ? (
+                <View style={{ flex: 1 }}>
+                  <Select
+                    label="Stage"
+                    value={statusFilter}
+                    onChange={(v) => {
+                      if (v === "__edit_stages__") {
+                        setPipelineModalOpen(true);
+                      } else {
+                        setStatusFilter(v);
+                      }
+                    }}
+                    options={[
+                      { value: "ALL", label: `All (${notes.length})` },
+                      ...stages.map((st) => ({
+                        value: st.id,
+                        label: `${st.label} (${notes.filter((n) => n.statusId === st.id).length})`,
+                      })),
+                      { value: "__edit_stages__", label: "Manage Stages..." },
+                    ]}
+                  />
+                </View>
+              ) : null}
             </View>
-
-            {viewMode !== "BOARD" ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterStrip}
-              >
-                <Pressable
-                  onPress={() => setStatusFilter("ALL")}
-                  style={[styles.filterPill, statusFilter === "ALL" && styles.filterPillActive]}
-                >
-                  <RNText
-                    style={[styles.filterText, statusFilter === "ALL" && styles.filterTextActive]}
-                  >
-                    All ({notes.length})
-                  </RNText>
-                </Pressable>
-                {stages.map((st) => {
-                  const active = statusFilter === st.id;
-                  const count = notes.filter((n) => n.statusId === st.id).length;
-                  return (
-                    <Pressable
-                      key={st.id}
-                      onPress={() => setStatusFilter(st.id)}
-                      style={[styles.filterPill, active && styles.filterPillActive]}
-                    >
-                      <RNText style={[styles.filterText, active && styles.filterTextActive]}>
-                        {st.label} ({count})
-                      </RNText>
-                    </Pressable>
-                  );
-                })}
-                <Pressable
-                  onPress={() => setPipelineModalOpen(true)}
-                  style={styles.filterEditPill}
-                  hitSlop={4}
-                >
-                  <Ionicons name="pencil-outline" size={12} color={palette.fgMuted} />
-                  <RNText style={styles.filterText}>Stages</RNText>
-                </Pressable>
-              </ScrollView>
-            ) : null}
 
             {query && (!ftsSearch || ftsSearch.query.toLowerCase() !== query) ? (
               <LoadingState label="Searching notes..." compact />
@@ -368,8 +331,8 @@ export function KnowledgeScreen() {
               <Card style={styles.emptyCard}>
                 <Text variant="subtitle">Your Knowledge Base Is Empty</Text>
                 <Text variant="muted">
-                  Create your first note, import a `.md` file from Triage, or load sample notes to
-                  explore rich Markdown, wiki-links, and transclusion.
+                  Create your first note, import a Markdown file from Triage, or load sample notes
+                  to explore rich Markdown, wiki-links, and transclusion.
                 </Text>
                 <View style={styles.emptyActions}>
                   <Button label="+ New Note" onPress={handleQuickCreate} />

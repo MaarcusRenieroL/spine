@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
+  Image,
   Modal,
   Pressable,
   RefreshControl,
@@ -78,7 +79,11 @@ export function FilesTab({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [playingEntry, setPlayingEntry] = useState<{ entry: FileEntry; url: string } | null>(null);
+  const [playingEntry, setPlayingEntry] = useState<{
+    entry: FileEntry;
+    url: string;
+    textContent?: string;
+  } | null>(null);
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
 
   const loadBrowse = useCallback(
@@ -133,7 +138,7 @@ export function FilesTab({
     return true;
   }, [loadBrowse, updateHistoryStack]);
 
-  const canGoBack = historyStack.length > 0 || currentDir !== "roots";
+  const canGoBack = historyStack.length > 0;
 
   useEffect(() => {
     onCanGoBackChange?.({
@@ -212,8 +217,21 @@ export function FilesTab({
         return;
       }
       const url = await macPilotApi.getStreamUrl(entry.path);
-      if (entry.mimeType.startsWith("video/") || entry.mimeType.startsWith("audio/")) {
+      if (
+        entry.mimeType.startsWith("video/") ||
+        entry.mimeType.startsWith("audio/") ||
+        entry.mimeType.startsWith("image/")
+      ) {
         setPlayingEntry({ entry, url });
+        return;
+      }
+      if (
+        entry.mimeType.startsWith("text/") ||
+        /\.(md|txt|json|ts|tsx|js|jsx|py|sh|yml|yaml|toml|css|html)$/i.test(entry.name)
+      ) {
+        const res = await fetch(url);
+        const text = await res.text();
+        setPlayingEntry({ entry, url, textContent: text.slice(0, 50_000) });
         return;
       }
       await shareOrDownload(entry, url);
@@ -256,46 +274,6 @@ export function FilesTab({
         </View>
         <Button label="Search" size="sm" onPress={() => void runSearch()} />
       </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.quickRootsRow}
-        style={styles.quickRootsWrap}
-      >
-        {QUICK_ROOTS.map((root) => {
-          const active = activeQuickRoot === root.id;
-          return (
-            <Pressable
-              key={root.id}
-              onPress={() => {
-                setQuery("");
-                setActiveQuickRoot(root.id);
-                if (!root.dir) {
-                  updateHistoryStack([]);
-                  void loadBrowse();
-                } else {
-                  void navigateToDir(root.dir, true);
-                }
-              }}
-              style={[
-                styles.rootChip,
-                { borderColor: palette.border, backgroundColor: palette.surface },
-                active && { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.rootChipText,
-                  { color: active ? palette.invertedFg : palette.fgMuted },
-                ]}
-              >
-                {root.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
 
       <View
         style={[
@@ -437,13 +415,30 @@ export function FilesTab({
             </View>
           </View>
           {playingEntry ? (
-            <Video
-              source={{ uri: playingEntry.url }}
-              style={styles.video}
-              useNativeControls
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay
-            />
+            playingEntry.textContent !== undefined ? (
+              <ScrollView style={{ flex: 1, padding: 16 }}>
+                <Text
+                  style={{
+                    color: "#FAFAFA",
+                    fontFamily: MONO_FONT,
+                    fontSize: 12.5,
+                    lineHeight: 19,
+                  }}
+                >
+                  {playingEntry.textContent}
+                </Text>
+              </ScrollView>
+            ) : playingEntry.entry.mimeType.startsWith("image/") ? (
+              <Image source={{ uri: playingEntry.url }} style={styles.video} resizeMode="contain" />
+            ) : (
+              <Video
+                source={{ uri: playingEntry.url }}
+                style={styles.video}
+                useNativeControls
+                resizeMode={ResizeMode.CONTAIN}
+                shouldPlay
+              />
+            )
           ) : null}
         </ModalSafeArea>
       </Modal>

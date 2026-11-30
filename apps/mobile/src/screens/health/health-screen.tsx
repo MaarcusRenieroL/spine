@@ -115,6 +115,8 @@ export function HealthScreen() {
   const [customFoodName, setCustomFoodName] = useState("");
   const [customFoodCal, setCustomFoodCal] = useState("200");
   const [customFoodPro, setCustomFoodPro] = useState("15");
+  const [customFoodCarb, setCustomFoodCarb] = useState("0");
+  const [customFoodFat, setCustomFoodFat] = useState("0");
 
   const [bedtime, setBedtime] = useState("23:00");
   const [wakeTime, setWakeTime] = useState("07:00");
@@ -440,19 +442,6 @@ export function HealthScreen() {
                   void setHydrationReminder(v);
                 }}
               />
-              <Button
-                label="Test Hydration Blocking Alert"
-                size="sm"
-                variant="outline"
-                onPress={() =>
-                  void useAlertStore.getState().createAlert({
-                    title: "Hydration Check",
-                    message: "Log at least +250 ml of water to clear this gate.",
-                    severity: "HARD_BLOCK",
-                    required_action_type: "HYDRATION_LOG",
-                  })
-                }
-              />
             </Card>
 
             <SectionLabel label={`Today's Logs (${todayHydration.length})`} />
@@ -698,14 +687,30 @@ export function HealthScreen() {
                   onChangeText={setCustomFoodCal}
                   placeholder="kcal"
                   keyboardType="numeric"
-                  style={[styles.textInput, { width: 64 }]}
+                  style={[styles.textInput, { width: 58 }]}
                 />
                 <TextInput
                   value={customFoodPro}
                   onChangeText={setCustomFoodPro}
                   placeholder="P(g)"
                   keyboardType="numeric"
-                  style={[styles.textInput, { width: 58 }]}
+                  style={[styles.textInput, { width: 52 }]}
+                />
+              </View>
+              <View style={[styles.inlineAdd, { marginTop: 8 }]}>
+                <TextInput
+                  value={customFoodCarb}
+                  onChangeText={setCustomFoodCarb}
+                  placeholder="C(g)"
+                  keyboardType="numeric"
+                  style={[styles.textInput, styles.flex]}
+                />
+                <TextInput
+                  value={customFoodFat}
+                  onChangeText={setCustomFoodFat}
+                  placeholder="F(g)"
+                  keyboardType="numeric"
+                  style={[styles.textInput, styles.flex]}
                 />
                 <Button
                   label="Add"
@@ -716,8 +721,8 @@ export function HealthScreen() {
                       name: customFoodName.trim(),
                       calories: Number(customFoodCal) || 0,
                       proteinG: Number(customFoodPro) || 0,
-                      carbsG: 0,
-                      fatG: 0,
+                      carbsG: Number(customFoodCarb) || 0,
+                      fatG: Number(customFoodFat) || 0,
                     });
                     setCustomFoodName("");
                   }}

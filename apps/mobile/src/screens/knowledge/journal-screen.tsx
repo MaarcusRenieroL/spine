@@ -60,6 +60,7 @@ export function JournalScreen() {
 
   const journalEntries = useKnowledgeStore((s) => s.journalEntries);
   const journalPrefs = useKnowledgeStore((s) => s.journalPrefs);
+  const saving = useKnowledgeStore((s) => s.saving);
   const error = useKnowledgeStore((s) => s.error);
   const loadKnowledge = useKnowledgeStore((s) => s.loadKnowledge);
   const clearError = useKnowledgeStore((s) => s.clearError);
@@ -329,7 +330,13 @@ export function JournalScreen() {
                     {draftEncrypted ? "AES-256-GCM Encrypted" : "Plaintext (Tap to Encrypt)"}
                   </RNText>
                 </Pressable>
-                <Button label="Save Entry" size="sm" onPress={() => void handleSave()} />
+                <Button
+                  label={saving ? "Saving..." : "Save Entry"}
+                  size="sm"
+                  loading={saving}
+                  disabled={saving}
+                  onPress={() => void handleSave()}
+                />
               </View>
             </Card>
 
@@ -431,19 +438,6 @@ export function JournalScreen() {
                 if (journalPrefs.nightlyAlertEnabled) {
                   void setNightlyJournalReminder(true, hhmm);
                 }
-              }}
-            />
-            <Button
-              label="Test Nightly Blocking Alert"
-              variant="outline"
-              onPress={() => {
-                void useAlertStore.getState().createAlert({
-                  title: "Daily Journal Due",
-                  message: "Complete your Evening Shutdown or Daily Log before winding down.",
-                  severity: "HARD_BLOCK",
-                  required_action_type: "JOURNAL_ENTRY",
-                });
-                setSettingsOpen(false);
               }}
             />
           </ScrollView>

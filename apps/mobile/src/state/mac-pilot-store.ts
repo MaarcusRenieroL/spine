@@ -270,7 +270,10 @@ export const useMacPilotStore = create<MacPilotState>((set, get) => ({
         kind: "task",
         task: { ...existing, output: existing.output + chunk },
       };
-      return { feed: nextFeed };
+      return {
+        feed: nextFeed,
+        globalThreads: syncActiveGlobalThread(s, nextFeed),
+      };
     }),
 
   pushApproval: (approval) => {

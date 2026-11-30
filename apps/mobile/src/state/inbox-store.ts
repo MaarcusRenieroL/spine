@@ -97,6 +97,9 @@ function refreshTriagedDestinationStore(targetType: InboxTriageTarget): void {
         .catch(() => {});
       return;
     case "ledger_entry":
+      void import("./finance-store")
+        .then((m) => m.useFinanceStore.getState().loadData())
+        .catch(() => {});
       return;
   }
 }

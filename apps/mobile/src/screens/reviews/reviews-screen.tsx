@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect } from "react";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { Screen, SectionLabel } from "../../components/primitives";
@@ -25,6 +25,8 @@ export function ReviewsScreen() {
     saveReviewToJournal,
     deleteReview,
   } = useCareerCrmStore();
+
+  const [genPeriod, setGenPeriod] = useState<"WEEKLY" | "MONTHLY" | "YEARLY" | null>(null);
 
   useEffect(() => {
     void loadCareerCrm();
@@ -56,38 +58,37 @@ export function ReviewsScreen() {
           <Button
             label="+ Weekly"
             size="sm"
-            loading={saving}
-            onPress={() => void generateReview("WEEKLY")}
+            variant="outline"
+            loading={genPeriod === "WEEKLY"}
+            disabled={saving}
+            onPress={() => {
+              setGenPeriod("WEEKLY");
+              void generateReview("WEEKLY").finally(() => setGenPeriod(null));
+            }}
           />
           <Button
             label="+ Monthly"
             size="sm"
             variant="outline"
-            loading={saving}
-            onPress={() => void generateReview("MONTHLY")}
+            loading={genPeriod === "MONTHLY"}
+            disabled={saving}
+            onPress={() => {
+              setGenPeriod("MONTHLY");
+              void generateReview("MONTHLY").finally(() => setGenPeriod(null));
+            }}
           />
           <Button
             label="+ Yearly"
             size="sm"
             variant="outline"
-            loading={saving}
-            onPress={() => void generateReview("YEARLY")}
+            loading={genPeriod === "YEARLY"}
+            disabled={saving}
+            onPress={() => {
+              setGenPeriod("YEARLY");
+              void generateReview("YEARLY").finally(() => setGenPeriod(null));
+            }}
           />
         </View>
-
-        <Button
-          label="Test Sunday Evening Review Gate"
-          size="sm"
-          variant="outline"
-          onPress={() =>
-            void useAlertStore.getState().createAlert({
-              title: "Sunday Weekly Review",
-              message: "Generate your Weekly Scorecard and save it to Daily Journal.",
-              severity: "HARD_BLOCK",
-              required_action_type: "WEEKLY_REVIEW",
-            })
-          }
-        />
 
         <SectionLabel label="Saved Scorecards" />
         {reviews.length === 0 ? (

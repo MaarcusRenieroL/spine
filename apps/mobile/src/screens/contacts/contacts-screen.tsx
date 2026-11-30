@@ -266,7 +266,16 @@ export function ContactsScreen() {
                         onPress={() => setLogTargetId(c.id)}
                       />
                       <Pressable
-                        onPress={() => void deleteContact(c.id)}
+                        onPress={() =>
+                          Alert.alert("Delete Contact?", `Remove ${c.payload.name}?`, [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Delete",
+                              style: "destructive",
+                              onPress: () => void deleteContact(c.id),
+                            },
+                          ])
+                        }
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${c.payload.name}`}
@@ -349,7 +358,21 @@ export function ContactsScreen() {
                   label="Email"
                   value={field.value}
                   onChangeText={field.onChange}
+                  keyboardType="email-address"
                   autoCapitalize="none"
+                />
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="phone"
+              render={({ field }) => (
+                <Input
+                  label="Phone"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  keyboardType="phone-pad"
+                  placeholder="+91 ..."
                 />
               )}
             />

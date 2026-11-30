@@ -4,11 +4,28 @@ import { isFollowUpDue, toDateString } from "@spine/core";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { z } from "zod";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { ModalSafeArea, Screen, SectionLabel } from "../../components/primitives";
-import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  HeroBanner,
+  Input,
+  Select,
+  Text,
+} from "../../components/ui";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -132,33 +149,21 @@ export function EmailScreen() {
           ))}
         </ScrollView>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterStrip}
-        >
-          {(
-            [
-              { key: "ALL", label: `All (${emailReminders.length})` },
-              { key: "DUE", label: `Due (${dueCount})` },
-              { key: "WAITING", label: `Waiting (${waitingCount})` },
-              { key: "REPLIED", label: `Replied (${repliedCount})` },
-            ] as const
-          ).map((p) => {
-            const active = filter === p.key;
-            return (
-              <Pressable
-                key={p.key}
-                onPress={() => setFilter(p.key)}
-                style={[styles.filterPill, active && styles.filterPillActive]}
-              >
-                <RNText style={[styles.filterText, active && styles.filterTextActive]}>
-                  {p.label}
-                </RNText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <Select
+          label="Filter"
+          value={filter}
+          onChange={(v) => setFilter(v as typeof filter)}
+          options={[
+            { value: "ALL", label: `All (${emailReminders.length})` },
+            { value: "DUE", label: `Due (${dueCount})` },
+            { value: "WAITING", label: `Waiting (${waitingCount})` },
+            { value: "REPLIED", label: `Replied (${repliedCount})` },
+            {
+              value: "CLOSED",
+              label: `Closed (${emailReminders.filter((e) => e.payload.status === "CLOSED").length})`,
+            },
+          ]}
+        />
 
         {filtered.length === 0 ? (
           <Card style={styles.emptyCard}>
@@ -180,8 +185,9 @@ export function EmailScreen() {
                   <Badge label={due ? "Due" : em.payload.status} inverted={due} />
                 </View>
                 <RNText style={styles.meta}>
-                  To {em.payload.recipient_name} · Sent {em.payload.sent_date} · Nudge after{" "}
-                  {em.payload.follow_up_days}d
+                  To {em.payload.recipient_name}
+                  {em.payload.recipient_email ? ` (${em.payload.recipient_email})` : ""} · Sent{" "}
+                  {em.payload.sent_date} · Nudge after {em.payload.follow_up_days}d
                 </RNText>
                 <View style={styles.actions}>
                   {em.payload.status === "WAITING" ? (
@@ -199,7 +205,19 @@ export function EmailScreen() {
                       onPress={() => void updateEmailStatus(em.id, "CLOSED")}
                     />
                   ) : null}
-                  <Pressable onPress={() => void deleteEmailReminder(em.id)} hitSlop={8}>
+                  <Pressable
+                    onPress={() =>
+                      Alert.alert("Delete Follow-Up?", `Remove "${em.payload.subject}"?`, [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Delete",
+                          style: "destructive",
+                          onPress: () => void deleteEmailReminder(em.id),
+                        },
+                      ])
+                    }
+                    hitSlop={8}
+                  >
                     <Ionicons name="trash-outline" size={18} color={palette.danger} />
                   </Pressable>
                 </View>

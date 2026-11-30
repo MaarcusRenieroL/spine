@@ -155,11 +155,17 @@ export default function RemoteMacHubScreen() {
       });
     }
 
-    items.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    const seenIds = new Set<string>();
+    const deduped = items.filter((item) => {
+      if (seenIds.has(item.id)) return false;
+      seenIds.add(item.id);
+      return true;
+    });
+    deduped.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 
     const map = new Map<DateBucket, UnifiedSessionItem[]>();
     for (const b of BUCKET_ORDER) map.set(b, []);
-    for (const item of items) {
+    for (const item of deduped) {
       map.get(getDateBucket(item.updatedAt))?.push(item);
     }
     return BUCKET_ORDER.map((bucket) => ({
@@ -275,40 +281,6 @@ export default function RemoteMacHubScreen() {
           clearable
           onClear={() => setSearch("")}
         />
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {FILTER_OPTIONS.map((opt) => {
-            const active = filter === opt.id;
-            return (
-              <Pressable
-                key={opt.id}
-                onPress={() => setFilter(opt.id)}
-                style={({ pressed }) => [
-                  styles.filterPill,
-                  { borderColor: palette.border, backgroundColor: palette.surface },
-                  active && {
-                    backgroundColor: palette.invertedBg,
-                    borderColor: palette.invertedBg,
-                  },
-                  pressed && { opacity: 0.72 },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.filterText,
-                    { color: active ? palette.invertedFg : palette.fgMuted },
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
 
         {filter === "all" || filter === "repos" ? (
           <>

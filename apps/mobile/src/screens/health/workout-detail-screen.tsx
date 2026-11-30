@@ -4,6 +4,7 @@ import type { WorkoutSetType } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Modal,
   Pressable,
   Text as RNText,
@@ -13,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { ModalSafeArea, NavHeader, Screen, SectionLabel } from "../../components/primitives";
-import { Badge, Button, Card, LoadingState, Text } from "../../components/ui";
+import { Badge, Button, Card, ErrorBanner, LoadingState, Text } from "../../components/ui";
 import { useHealthStore } from "../../state/health-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
@@ -31,6 +32,8 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
 
   const workouts = useKnowledgeSafeWorkouts();
   const loading = useHealthStore((s) => s.loading);
+  const healthError = useHealthStore((s) => s.error);
+  const clearHealthError = useHealthStore((s) => s.clearError);
   const loadHealth = useHealthStore((s) => s.loadHealth);
   const workout = useMemo(
     () => workouts.find((w) => w.id === workoutId) ?? null,
@@ -63,6 +66,13 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
   const [exQuery, setExQuery] = useState("");
   const [newExName, setNewExName] = useState("");
   const [newExMuscle, setNewExMuscle] = useState("Chest");
+
+  useEffect(() => {
+    const first = workout?.payload.exercise_names[0];
+    if (first && !workout.payload.exercise_names.includes(selectedExercise)) {
+      setSelectedExercise(first);
+    }
+  }, [workout?.payload.exercise_names, selectedExercise]);
 
   useEffect(() => {
     if (restSeconds <= 0) return;
@@ -145,9 +155,20 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                 <Badge label="Done" />
               )}
               <Pressable
-                onPress={() => {
-                  void deleteWorkout(workout.id).then(() => router.back());
-                }}
+                onPress={() =>
+                  Alert.alert(
+                    "Delete Workout?",
+                    "Permanently delete this workout and all its sets?",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete",
+                        style: "destructive",
+                        onPress: () => void deleteWorkout(workout.id).then(() => router.back()),
+                      },
+                    ],
+                  )
+                }
                 hitSlop={8}
               >
                 <Ionicons name="trash-outline" size={18} color={palette.danger} />
@@ -158,6 +179,7 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
       }
     >
       <View style={styles.stack}>
+        <ErrorBanner message={healthError} onDismiss={clearHealthError} />
         {restSeconds > 0 ? (
           <Card style={styles.restBanner}>
             <View style={styles.rowBetween}>

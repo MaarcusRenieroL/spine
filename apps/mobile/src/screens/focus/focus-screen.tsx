@@ -294,7 +294,23 @@ export function FocusScreen() {
                 <Pressable onPress={() => void completeSession()} style={styles.heroBtnPrimary}>
                   <RNText style={styles.heroBtnPrimaryText}>Complete</RNText>
                 </Pressable>
-                <Pressable onPress={() => void cancelSession()} style={styles.heroBtnSecondary}>
+                <Pressable
+                  onPress={() =>
+                    Alert.alert(
+                      "Cancel Focus Session?",
+                      "Your active focus timer will be discarded.",
+                      [
+                        { text: "Keep Going", style: "cancel" },
+                        {
+                          text: "Cancel Session",
+                          style: "destructive",
+                          onPress: () => void cancelSession(),
+                        },
+                      ],
+                    )
+                  }
+                  style={styles.heroBtnSecondary}
+                >
                   <RNText style={styles.heroBtnSecondaryText}>Cancel</RNText>
                 </Pressable>
               </View>
@@ -611,12 +627,6 @@ export function FocusScreen() {
                 value={reelsRule.is_enabled}
                 onValueChange={(v) => void toggleRule(blocker.reelsRule!.id, v)}
               />
-              <Button
-                label="+1 Simulate Blocked Feed"
-                variant="outline"
-                size="sm"
-                onPress={() => void incrementReelsBlocked()}
-              />
             </Card>
           ) : null}
 
@@ -636,7 +646,20 @@ export function FocusScreen() {
 
               <View style={styles.chipWrap}>
                 {nsfwRule.nsfw_keywords.map((kw) => (
-                  <Pressable key={kw} onPress={() => void removeKeyword(kw)} style={styles.kwChip}>
+                  <Pressable
+                    key={kw}
+                    onPress={() =>
+                      Alert.alert("Remove Keyword?", `Remove "${kw}" from NSFW blocker?`, [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Remove",
+                          style: "destructive",
+                          onPress: () => void removeKeyword(kw),
+                        },
+                      ])
+                    }
+                    style={styles.kwChip}
+                  >
                     <RNText style={styles.kwChipText}>{kw} ×</RNText>
                   </Pressable>
                 ))}
@@ -714,7 +737,16 @@ export function FocusScreen() {
                     isLast={idx === blocker.appLimits.length - 1}
                     right={
                       <Pressable
-                        onPress={() => void deleteRule(rule.id)}
+                        onPress={() =>
+                          Alert.alert("Delete App Limit?", `Remove daily limit for ${p.name}?`, [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Delete",
+                              style: "destructive",
+                              onPress: () => void deleteRule(rule.id),
+                            },
+                          ])
+                        }
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${p.name} rule`}
@@ -727,13 +759,6 @@ export function FocusScreen() {
               })}
             </ListGroup>
           ) : null}
-
-          <Card>
-            <Text variant="muted">
-              Note: OS-level Android Accessibility/VPN & iOS Screen Time shield enforcement ships in
-              SPINE-1.3.x.
-            </Text>
-          </Card>
         </View>
       ) : null}
 

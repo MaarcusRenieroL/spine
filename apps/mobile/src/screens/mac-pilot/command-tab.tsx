@@ -146,7 +146,7 @@ export function CommandTab({
         text,
         activeProjectId,
         preferredAgent,
-        activeAgyConversationId,
+        activeAgyConversationId ?? activeGlobalThreadId,
       );
       if (res.kind === "info") {
         pushFeed({ id: `i-${Date.now()}`, kind: "info", text: res.message });

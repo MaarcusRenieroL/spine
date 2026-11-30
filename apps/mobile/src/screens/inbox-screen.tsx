@@ -5,12 +5,25 @@ import type {
   UniversalInboxItemRecord,
   UniversalInboxStatus,
 } from "@spine/types";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { DataToolbar } from "../components/data-toolbar";
-import { ListGroup, ListRow, NavHeader, SectionLabel } from "../components/primitives";
+import {
+  ListGroup,
+  ListRow,
+  ModalSafeArea,
+  NavHeader,
+  SectionLabel,
+} from "../components/primitives";
 import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
 import {
@@ -18,6 +31,7 @@ import {
   TRIAGE_TARGETS,
   captureInboxFormSchema,
 } from "../schemas/inbox-schemas";
+import { useAuthStore } from "../state/auth-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -59,6 +73,14 @@ export function InboxView() {
     deleteItem,
     clearError,
   } = useInboxStore();
+
+  const hydrating = useAuthStore((s) => s.hydrating);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+
+  useEffect(() => {
+    if (hydrating || !userId) return;
+    void loadInbox();
+  }, [hydrating, userId, loadInbox]);
 
   const [triagingItem, setTriagingItem] = useState<UniversalInboxItemRecord | null>(null);
 
@@ -227,7 +249,16 @@ export function InboxView() {
                 )}
 
                 <Pressable
-                  onPress={() => void deleteItem(item.id)}
+                  onPress={() =>
+                    Alert.alert("Delete Inbox Item?", "Permanently delete this item?", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete",
+                        style: "destructive",
+                        onPress: () => void deleteItem(item.id),
+                      },
+                    ])
+                  }
                   style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
                 >
                   <RNText style={styles.deleteActionText}>Delete</RNText>
@@ -244,7 +275,7 @@ export function InboxView() {
         presentationStyle="pageSheet"
         onRequestClose={() => setTriagingItem(null)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <ModalSafeArea style={styles.modalSafe}>
           <NavHeader
             title="1-Tap Triage"
             right={
@@ -277,7 +308,7 @@ export function InboxView() {
               ))}
             </ListGroup>
           </ScrollView>
-        </SafeAreaView>
+        </ModalSafeArea>
       </Modal>
     </View>
   );
