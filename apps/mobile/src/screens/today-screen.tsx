@@ -1,9 +1,13 @@
-import { expandOccurrencesForRange, toDateString } from "@spine/core";
+import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { expandOccurrencesForRange, getFocusSessionPayload, toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { z } from "zod";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, Input, Text } from "../components/ui";
+import { Button, Card, HeroBanner, Input, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
 import { useCalendarStore } from "../state/calendar-store";
 import { useFocusStore } from "../state/focus-store";
@@ -12,7 +16,13 @@ import { useHabitsStore } from "../state/habits-store";
 import { useInboxStore } from "../state/inbox-store";
 import { useSyncStore } from "../state/sync-store";
 import { useTasksStore } from "../state/tasks-store";
-import { BW } from "../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
+
+const quickCaptureSchema = z.object({
+  rawText: z.string().trim().min(1, "Type a thought, task, or link to capture"),
+});
+type QuickCaptureValues = z.infer<typeof quickCaptureSchema>;
 
 function getGreeting(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -28,6 +38,13 @@ function formatTodayDate(date: Date): string {
   });
 }
 
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
 export function TodayView({
   onOpenInbox,
   onOpenConflicts,
@@ -35,12 +52,24 @@ export function TodayView({
   onOpenInbox: () => void;
   onOpenConflicts: () => void;
 }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { displayName } = useAuthStore();
-  const { counts, saving, captureItem } = useInboxStore();
-  const { routineView, loadHabits } = useHabitsStore();
-  const { stats: focusStats, blocker, loadFocus } = useFocusStore();
-  const { views: taskViews, loadTasks } = useTasksStore();
+  const { counts, saving: inboxSaving, error: inboxError, captureItem } = useInboxStore();
+  const { routineView, loadHabits, toggleHabit } = useHabitsStore();
+  const {
+    stats: focusStats,
+    blocker,
+    activeSession,
+    elapsedSec,
+    loadFocus,
+    startSession,
+    pauseSession,
+    resumeSession,
+    completeSession,
+  } = useFocusStore();
+  const { views: taskViews, loadTasks, toggleTask } = useTasksStore();
   const { allEvents, loadEvents } = useCalendarStore();
   const { goals, loadGoals } = useGoalsStore();
   const {
@@ -48,6 +77,7 @@ export function TodayView({
     pendingCount,
     conflictCount,
     deadLetterCount,
+    lastError: syncError,
     syncNow,
   } = useSyncStore();
 
@@ -59,22 +89,49 @@ export function TodayView({
     void loadGoals();
   }, [loadHabits, loadFocus, loadTasks, loadEvents, loadGoals]);
 
-  const [quickText, setQuickText] = useState("");
-  const [quickError, setQuickError] = useState<string | null>(null);
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<QuickCaptureValues>({
+    resolver: zodResolver(quickCaptureSchema),
+    defaultValues: { rawText: "" },
+    mode: "onSubmit",
+  });
 
   const now = new Date();
+  const todayStr = toDateString();
   const greeting = getGreeting(now.getHours());
 
-  async function handleQuickCapture() {
-    const trimmed = quickText.trim();
-    if (!trimmed) {
-      setQuickError("Type a thought, task, or link to capture");
-      return;
-    }
-    setQuickError(null);
-    const created = await captureItem({ raw_text: trimmed });
+  const todayEventCount = useMemo(
+    () => expandOccurrencesForRange(allEvents, todayStr, todayStr).length,
+    [allEvents, todayStr],
+  );
+  const activeGoalCount = useMemo(
+    () => goals.filter((g) => g.payload.status === "ACTIVE").length,
+    [goals],
+  );
+  const topOpenTasks = useMemo(
+    () => [...taskViews.overdue, ...taskViews.today].slice(0, 5),
+    [taskViews.overdue, taskViews.today],
+  );
+  const remainingHabits = useMemo(
+    () =>
+      routineView.groups
+        .flatMap((g) => g.items)
+        .filter(
+          (item) =>
+            item.isScheduledToday && item.stats.todayCheckin?.payload.status !== "COMPLETED",
+        )
+        .slice(0, 5),
+    [routineView.groups],
+  );
+
+  async function onQuickCapture(values: QuickCaptureValues) {
+    const created = await captureItem({ raw_text: values.rawText });
     if (created) {
-      setQuickText("");
+      reset({ rawText: "" });
     }
   }
 
@@ -87,45 +144,184 @@ export function TodayView({
           ? `${pendingCount} pending`
           : "Synced";
 
+  const activeFocusPayload = activeSession ? getFocusSessionPayload(activeSession) : null;
+
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerText}>
-          <Text variant="title">
-            {greeting}, {displayName || "Owner"}
-          </Text>
-          <Text variant="muted">{formatTodayDate(now)}</Text>
+      <HeroBanner
+        kicker={formatTodayDate(now)}
+        title={`${greeting}, ${displayName || "Owner"}`}
+        right={
+          <Pressable onPress={() => void syncNow()} hitSlop={8} style={styles.heroSyncPill}>
+            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>{syncLabel}</RNText>
+          </Pressable>
+        }
+        metrics={[
+          { label: "Tasks Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
+          { label: "Habits", value: `${routineView.completionPct}%` },
+          { label: "Focus Today", value: `${focusStats.todayFocusMins}m` },
+        ]}
+      />
+
+      {syncStatus === "error" && syncError ? (
+        <View style={styles.syncErrorBanner}>
+          <RNText style={styles.syncErrorText} numberOfLines={2}>
+            Sync failed: {syncError}
+          </RNText>
+          <Pressable onPress={() => void syncNow()} hitSlop={8}>
+            <RNText style={styles.retryText}>Retry</RNText>
+          </Pressable>
         </View>
-        <Pressable onPress={() => void syncNow()} hitSlop={8}>
-          <Badge label={syncLabel} inverted={pendingCount > 0 || syncStatus === "error"} />
-        </Pressable>
-      </View>
+      ) : null}
 
       <Card style={styles.captureCard}>
         <View style={styles.captureHeader}>
           <Text variant="subtitle">Quick Capture</Text>
           <Pressable onPress={onOpenInbox} hitSlop={8}>
-            <RNText style={styles.linkText}>Open Inbox</RNText>
+            <RNText style={[styles.linkText, TABULAR_NUMS]}>Open Inbox ({counts.pending})</RNText>
           </Pressable>
         </View>
-        <Input
-          value={quickText}
-          onChangeText={(text) => {
-            setQuickText(text);
-            if (quickError) setQuickError(null);
-          }}
-          placeholder="Capture a thought or link..."
-          autoCapitalize="none"
-          error={quickError ?? undefined}
-          onSubmitEditing={() => void handleQuickCapture()}
-          returnKeyType="done"
-        />
-        <Button
-          label={saving ? "Capturing..." : "+ Capture"}
-          loading={saving}
-          onPress={() => void handleQuickCapture()}
-        />
+        <View style={styles.captureInlineRow}>
+          <View style={styles.captureInputWrap}>
+            <Controller
+              control={control}
+              name="rawText"
+              render={({ field }) => (
+                <Input
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  placeholder="Capture a thought or link..."
+                  autoCapitalize="none"
+                  error={errors.rawText?.message ?? inboxError ?? undefined}
+                  onSubmitEditing={() => void handleSubmit(onQuickCapture)()}
+                  returnKeyType="done"
+                />
+              )}
+            />
+          </View>
+          <Button
+            label={inboxSaving ? "..." : "+ Add"}
+            size="sm"
+            loading={inboxSaving}
+            onPress={() => void handleSubmit(onQuickCapture)()}
+          />
+        </View>
       </Card>
+
+      {/* Inline Focus Quick-Bar */}
+      <Card style={styles.focusCard}>
+        <View style={styles.captureHeader}>
+          <View style={styles.focusTitleWrap}>
+            <Text variant="subtitle">
+              {activeFocusPayload ? activeFocusPayload.label : "Deep Focus"}
+            </Text>
+            <Text variant="muted">
+              {activeFocusPayload
+                ? `${activeFocusPayload.status === "PAUSED" ? "Paused" : "Running"} · ${formatClock(elapsedSec)}`
+                : `${focusStats.todayFocusMins}m today · ${blocker?.remainingGraceMins ?? 0}m grace`}
+            </Text>
+          </View>
+          {activeFocusPayload ? (
+            <View style={styles.focusBtns}>
+              <Button
+                label={activeFocusPayload.status === "PAUSED" ? "Resume" : "Pause"}
+                variant="outline"
+                size="sm"
+                onPress={() =>
+                  void (activeFocusPayload.status === "PAUSED" ? resumeSession() : pauseSession())
+                }
+              />
+              <Button label="Done" size="sm" onPress={() => void completeSession()} />
+            </View>
+          ) : (
+            <Button
+              label="Start 25m"
+              size="sm"
+              onPress={() =>
+                void startSession({
+                  mode: "POMODORO",
+                  label: "Deep Focus",
+                  planned_duration_sec: 1500,
+                  strict_lock: true,
+                })
+              }
+            />
+          )}
+        </View>
+      </Card>
+
+      {/* 1-Tap Today Tasks */}
+      <SectionLabel label="Due Today & Overdue" />
+      {topOpenTasks.length > 0 ? (
+        <ListGroup>
+          {topOpenTasks.map((task, idx) => {
+            const p = task.payload;
+            const isDone = p.status === "DONE";
+            return (
+              <ListRow
+                key={task.record.id}
+                label={p.title}
+                subtitle={
+                  p.due_date
+                    ? `Due ${p.due_date}${p.due_time_hhmm ? ` ${p.due_time_hhmm}` : ""}`
+                    : undefined
+                }
+                isLast={idx === topOpenTasks.length - 1}
+                onPress={() => void toggleTask(task.record.id)}
+                right={
+                  <Ionicons
+                    name={isDone ? "checkbox" : "square-outline"}
+                    size={22}
+                    color={isDone ? palette.fg : palette.fgMuted}
+                  />
+                }
+              />
+            );
+          })}
+        </ListGroup>
+      ) : (
+        <ListGroup>
+          <ListRow
+            label="Tasks Due Today"
+            subtitle="All clear — open Tasks to plan ahead"
+            value="0"
+            left={<Ionicons name="checkbox-outline" size={18} color={palette.fgMuted} />}
+            chevron
+            isLast
+            onPress={() => router.push("/modules/tasks")}
+          />
+        </ListGroup>
+      )}
+
+      {/* 1-Tap Remaining Habits */}
+      <SectionLabel label="Today's Habits" />
+      {remainingHabits.length > 0 ? (
+        <ListGroup>
+          {remainingHabits.map((item, idx) => (
+            <ListRow
+              key={item.record.id}
+              label={item.payload.title}
+              subtitle={`${item.payload.routine_slot.toLowerCase()} · ${item.stats.currentStreak}d streak`}
+              isLast={idx === remainingHabits.length - 1}
+              onPress={() => void toggleHabit(item.record.id)}
+              right={<Ionicons name="ellipse-outline" size={22} color={palette.fgMuted} />}
+            />
+          ))}
+        </ListGroup>
+      ) : (
+        <ListGroup>
+          <ListRow
+            label="Daily Habits"
+            subtitle={`${routineView.completedCount} of ${routineView.scheduledCount} completed (${routineView.completionPct}%)`}
+            value={`${routineView.completedCount}/${routineView.scheduledCount}`}
+            left={<Ionicons name="flame-outline" size={18} color={palette.fgMuted} />}
+            chevron
+            isLast
+            onPress={() => router.push("/modules/habits")}
+          />
+        </ListGroup>
+      )}
 
       {conflictCount + deadLetterCount > 0 ? (
         <>
@@ -153,110 +349,96 @@ export function TodayView({
         </>
       ) : null}
 
-      <SectionLabel label="Universal Inbox" />
-      <ListGroup>
-        <ListRow
-          label="Pending Triage"
-          subtitle={
-            counts.pending === 0
-              ? "Inbox zero — everything triaged"
-              : `${counts.pending} item${counts.pending === 1 ? "" : "s"} waiting for triage`
-          }
-          value={`${counts.pending}`}
-          chevron
-          isLast
-          onPress={onOpenInbox}
-        />
-      </ListGroup>
-
-      <SectionLabel label="Habits" />
-      <ListGroup>
-        <ListRow
-          label="Daily Habits"
-          subtitle={`${routineView.completedCount} of ${routineView.scheduledCount} habits completed today (${routineView.completionPct}%)`}
-          value={`${routineView.completedCount}/${routineView.scheduledCount}`}
-          chevron
-          isLast
-          onPress={() => router.push("/modules/habits")}
-        />
-      </ListGroup>
-
-      <SectionLabel label="Focus & Wellbeing" />
-      <ListGroup>
-        <ListRow
-          label="Focus & App Blocker"
-          subtitle={`${focusStats.todayFocusMins}m focused today · ${blocker?.remainingGraceMins ?? 0}m grace left`}
-          value={`${focusStats.todayFocusMins}m`}
-          chevron
-          isLast
-          onPress={() => router.push("/modules/focus")}
-        />
-      </ListGroup>
-
-      <SectionLabel label="Tasks & Projects" />
-      <ListGroup>
-        <ListRow
-          label="Tasks Due Today"
-          subtitle={`${taskViews.today.length} due today · ${taskViews.overdue.length} overdue`}
-          value={`${taskViews.today.length + taskViews.overdue.length}`}
-          chevron
-          isLast
-          onPress={() => router.push("/modules/tasks")}
-        />
-      </ListGroup>
-
       <SectionLabel label="Calendar & Goals" />
       <ListGroup>
         <ListRow
           label="Today's Schedule"
-          subtitle={(() => {
-            const todayStr = toDateString();
-            const count = expandOccurrencesForRange(allEvents, todayStr, todayStr).length;
-            return count === 0
+          subtitle={
+            todayEventCount === 0
               ? "No events scheduled today"
-              : `${count} event${count === 1 ? "" : "s"} today`;
-          })()}
-          value={`${expandOccurrencesForRange(allEvents, toDateString(), toDateString()).length}`}
+              : `${todayEventCount} event${todayEventCount === 1 ? "" : "s"} today`
+          }
+          value={`${todayEventCount}`}
+          left={<Ionicons name="calendar-outline" size={18} color={palette.fgMuted} />}
           chevron
-          onPress={() => router.replace("/modules/calendar")}
+          onPress={() => router.push("/modules/calendar")}
         />
         <ListRow
           label="Active Goals"
-          subtitle={(() => {
-            const active = goals.filter((g) => g.payload.status === "ACTIVE");
-            return active.length === 0
+          subtitle={
+            activeGoalCount === 0
               ? "No active goals"
-              : `${active.length} active goal${active.length === 1 ? "" : "s"}`;
-          })()}
-          value={`${goals.filter((g) => g.payload.status === "ACTIVE").length}`}
+              : `${activeGoalCount} active goal${activeGoalCount === 1 ? "" : "s"}`
+          }
+          value={`${activeGoalCount}`}
+          left={<Ionicons name="flag-outline" size={18} color={palette.fgMuted} />}
           chevron
           isLast
-          onPress={() => router.replace("/modules/goals")}
+          onPress={() => router.push("/modules/goals")}
         />
       </ListGroup>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  headerText: { flex: 1, gap: 2 },
-  captureCard: { gap: 10 },
-  captureHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: BW.fg,
-    textDecorationLine: "underline",
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    heroSyncPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.invertedBorder,
+      backgroundColor: palette.invertedSurface,
+    },
+    heroSyncText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: palette.invertedFg,
+    },
+    captureCard: { gap: 10 },
+    captureInlineRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+    },
+    captureInputWrap: {
+      flex: 1,
+    },
+    focusCard: { paddingVertical: 12 },
+    focusTitleWrap: { flex: 1, gap: 2 },
+    focusBtns: { flexDirection: "row", alignItems: "center", gap: 8 },
+    captureHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    linkText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: palette.fg,
+      textDecorationLine: "underline",
+    },
+    syncErrorBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    syncErrorText: { flex: 1, fontSize: 12.5, color: palette.danger, fontWeight: "500" },
+    retryText: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: palette.danger,
+      textDecorationLine: "underline",
+    },
+    clockMono: { fontFamily: MONO_FONT, ...TABULAR_NUMS },
+  });
