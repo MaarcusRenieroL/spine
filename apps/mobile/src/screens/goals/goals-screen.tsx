@@ -3,11 +3,21 @@ import type { GoalStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { GoalFormModal } from "../../components/goals/goal-form-modal";
-import { NavHeader, Screen } from "../../components/primitives";
-import { Badge, Button, Card, Text } from "../../components/ui";
+import { Screen } from "../../components/primitives";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  HeroBanner,
+  LoadingState,
+  Text,
+} from "../../components/ui";
 import { type GoalViewItem, useGoalsStore } from "../../state/goals-store";
-import { BW } from "../../theme/bw";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type StatusFilter = "ACTIVE" | "COMPLETED" | "PAUSED" | "ALL";
 
@@ -40,8 +50,10 @@ function paceBadgeLabel(pace: GoalViewItem["progress"]["paceStatus"]): string {
 }
 
 export function GoalsScreen() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { goals, saving, error, loadGoals, createGoal, seedSampleData } = useGoalsStore();
+  const { goals, loading, saving, error, loadGoals, createGoal, clearError } = useGoalsStore();
 
   const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
   const [formOpen, setFormOpen] = useState(false);
@@ -65,27 +77,26 @@ export function GoalsScreen() {
       : 0;
 
   return (
-    <Screen contentStyle={{ paddingBottom: 108 }} header={<NavHeader title="Goals" />}>
+    <Screen
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={loading}
+      onRefresh={loadGoals}
+    >
       <View style={styles.container}>
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <View style={styles.metric}>
-              <RNText style={styles.metricValue}>{activeGoals.length}</RNText>
-              <RNText style={styles.metricLabel}>Active</RNText>
-            </View>
-            <View style={styles.metric}>
-              <RNText style={styles.metricValue}>{onTrackCount}</RNText>
-              <RNText style={styles.metricLabel}>On Pace</RNText>
-            </View>
-            <View style={styles.metric}>
-              <RNText style={styles.metricValue}>{avgPercent}%</RNText>
-              <RNText style={styles.metricLabel}>Avg Progress</RNText>
-            </View>
-            <Pressable onPress={() => setFormOpen(true)} style={styles.addBtn}>
-              <Ionicons name="add" size={20} color={BW.invertedFg} />
+        <HeroBanner
+          kicker="Goals & Milestones"
+          title={`${avgPercent}% Avg Progress`}
+          right={
+            <Pressable onPress={() => setFormOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
+              <Ionicons name="add" size={20} color={palette.invertedBg} />
             </Pressable>
-          </View>
-        </Card>
+          }
+          metrics={[
+            { label: "Active", value: `${activeGoals.length}` },
+            { label: "On Pace", value: `${onTrackCount}` },
+            { label: "Total", value: `${goals.length}` },
+          ]}
+        />
 
         <View style={styles.filterRow}>
           {(
@@ -111,24 +122,18 @@ export function GoalsScreen() {
           })}
         </View>
 
-        {error ? (
-          <View style={styles.errorBanner}>
-            <RNText style={styles.errorText}>{error}</RNText>
-          </View>
-        ) : null}
+        <ErrorBanner message={error} onRetry={() => void loadGoals()} onDismiss={clearError} />
 
-        {goals.length === 0 ? (
+        {loading && goals.length === 0 ? (
+          <LoadingState label="Loading goals..." />
+        ) : goals.length === 0 ? (
           <Card style={styles.emptyCard}>
             <Text variant="subtitle">No Goals Yet</Text>
             <Text variant="muted">
               Set milestone, numeric (including INR targets), or habit-linked goals with a clear
               "Why" and Anti-Goals.
             </Text>
-            <Button
-              label="Load Sample Goals"
-              variant="outline"
-              onPress={() => void seedSampleData()}
-            />
+            <Button label="+ New Goal" onPress={() => setFormOpen(true)} />
           </Card>
         ) : filtered.length === 0 ? (
           <Card>
@@ -184,53 +189,54 @@ export function GoalsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 14 },
-  summaryCard: { paddingVertical: 14 },
-  summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  metric: { alignItems: "center", flex: 1 },
-  metricValue: { fontSize: 20, fontWeight: "800", color: BW.fg },
-  metricLabel: { fontSize: 11, color: BW.fgMuted, fontWeight: "600" },
-  addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  filterPillActive: { backgroundColor: BW.invertedBg, borderColor: BW.invertedBg },
-  filterText: { fontSize: 12.5, fontWeight: "600", color: BW.fgMuted },
-  filterTextActive: { color: BW.invertedFg },
-  errorBanner: {
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.surface,
-  },
-  errorText: { fontSize: 12.5, color: BW.danger, fontWeight: "600" },
-  emptyCard: { gap: 10 },
-  goalCard: { gap: 8 },
-  goalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  badgeRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  percentText: { fontSize: 16, fontWeight: "800", color: BW.fg },
-  progressTrack: {
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: BW.surfaceAlt,
-    overflow: "hidden",
-  },
-  progressFill: { height: "100%", borderRadius: 999, backgroundColor: BW.invertedBg },
-  goalFooter: { flexDirection: "row", justifyContent: "space-between" },
-  metaText: { fontSize: 12, color: BW.fgMuted, fontWeight: "500" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { gap: 14 },
+    summaryCard: { paddingVertical: 14 },
+    summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    metric: { alignItems: "center", flex: 1 },
+    metricValue: { fontSize: 20, fontWeight: "800", color: palette.fg },
+    metricLabel: { fontSize: 11, color: palette.fgMuted, fontWeight: "600" },
+    heroAddBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: palette.invertedFg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+    filterPill: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    filterPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    filterText: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted },
+    filterTextActive: { color: palette.invertedFg },
+    errorBanner: {
+      padding: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.surface,
+    },
+    errorText: { fontSize: 12.5, color: palette.danger, fontWeight: "600" },
+    emptyCard: { gap: 10 },
+    goalCard: { gap: 8 },
+    goalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    badgeRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+    percentText: { fontSize: 16, fontWeight: "800", color: palette.fg, ...TABULAR_NUMS },
+    progressTrack: {
+      height: 7,
+      borderRadius: 999,
+      backgroundColor: palette.surfaceAlt,
+      overflow: "hidden",
+    },
+    progressFill: { height: "100%", borderRadius: 999, backgroundColor: palette.invertedBg },
+    goalFooter: { flexDirection: "row", justifyContent: "space-between" },
+    metaText: { fontSize: 12, color: palette.fgMuted, fontWeight: "500" },
+  });

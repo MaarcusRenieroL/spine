@@ -1,3 +1,4 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { AlertSortField, AutomationSortField } from "@spine/core";
 import type {
   AutomationConditionOp,
@@ -6,16 +7,10 @@ import type {
   BlockingAlertStatus,
 } from "@spine/types";
 import { useEffect, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { Controller, useForm } from "react-hook-form";
+import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BOTTOM_DOCK_CLEARANCE } from "../components/bottom-tab-bar";
 import { DataToolbar } from "../components/data-toolbar";
 import {
   ListGroup,
@@ -24,12 +19,25 @@ import {
   Screen,
   SectionLabel,
   SegmentedControl,
+  SwitchRow,
 } from "../components/primitives";
-import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  HeroBanner,
+  Input,
+  Select,
+  type SelectOption,
+  Text,
+} from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
+import { type AutomationRuleValues, automationRuleSchema } from "../schemas/app-form-schemas";
 import { useAlertStore } from "../state/alert-store";
 import { type EnabledFacetValue, useAutomationStore } from "../state/automation-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 const TRIGGER_OPTIONS: readonly { value: AutomationTriggerEvent; label: string }[] = [
   { value: "inbox.item_captured", label: "Inbox Captured" },
@@ -59,6 +67,7 @@ const ACTION_TYPE_OPTIONS: readonly SelectOption<
 ];
 
 export function AutomationsScreen() {
+  const styles = useThemedStyles(createStyles);
   const {
     rules,
     runs,
@@ -89,6 +98,8 @@ export function AutomationsScreen() {
     sortBy: alertSortBy,
     sortDir: alertSortDir,
     searchQuery: alertSearch,
+    error: alertError,
+    clearError: clearAlertError,
     loadAlerts,
     toggleStatus: toggleAlertStatus,
     toggleSeverity: toggleAlertSeverity,
@@ -102,15 +113,28 @@ export function AutomationsScreen() {
 
   const [tab, setTab] = useState<"rules" | "alerts">("rules");
   const [createOpen, setCreateOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [triggerEvent, setTriggerEvent] = useState<AutomationTriggerEvent>("inbox.item_captured");
-  const [conditionOp, setConditionOp] = useState<AutomationConditionOp>("contains");
-  const [containsText, setContainsText] = useState("");
-  const [actionType, setActionType] = useState<
-    "capture_inbox" | "log_event" | "fire_blocking_alert"
-  >("capture_inbox");
-  const [actionMessage, setActionMessage] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    control,
+    handleSubmit,
+    watch,
+    reset,
+    formState: { errors },
+  } = useForm<AutomationRuleValues>({
+    resolver: zodResolver(automationRuleSchema),
+    defaultValues: {
+      name: "",
+      triggerEvent: "inbox.item_captured",
+      conditionOp: "contains",
+      containsText: "",
+      actionType: "capture_inbox",
+      actionMessage: "",
+    },
+    mode: "onTouched",
+  });
+
+  const watchedConditionOp = watch("conditionOp");
+  const watchedActionType = watch("actionType");
 
   useEffect(() => {
     void loadAutomations();
@@ -174,62 +198,87 @@ export function AutomationsScreen() {
     }
   }
 
-  async function handleCreate() {
+  async function onCreateSubmit(values: AutomationRuleValues) {
     clearError();
-    if (!name.trim()) {
-      setFormError("Enter a rule name");
-      return;
-    }
-    if (!actionMessage.trim()) {
-      setFormError("Enter the action text or message");
-      return;
-    }
-    setFormError(null);
     const created = await createRule({
-      name: name.trim(),
-      trigger_event: triggerEvent,
+      name: values.name.trim(),
+      trigger_event: values.triggerEvent as AutomationTriggerEvent,
       condition:
-        conditionOp === "exists"
+        values.conditionOp === "exists"
           ? { mode: "all", clauses: [{ field: "raw_text", op: "exists" }] }
-          : containsText.trim()
+          : values.containsText.trim()
             ? {
                 mode: "all",
-                clauses: [{ field: "raw_text", op: conditionOp, value: containsText.trim() }],
+                clauses: [
+                  {
+                    field: "raw_text",
+                    op: values.conditionOp as AutomationConditionOp,
+                    value: values.containsText.trim(),
+                  },
+                ],
               }
             : { mode: "all", clauses: [] },
       action:
-        actionType === "capture_inbox"
-          ? { type: "capture_inbox", raw_text: actionMessage.trim() }
-          : actionType === "fire_blocking_alert"
+        values.actionType === "capture_inbox"
+          ? { type: "capture_inbox", raw_text: values.actionMessage.trim() }
+          : values.actionType === "fire_blocking_alert"
             ? {
                 type: "fire_blocking_alert",
-                title: name.trim(),
-                message: actionMessage.trim(),
+                title: values.name.trim(),
+                message: values.actionMessage.trim(),
                 severity: "HARD_BLOCK",
                 required_action_type: "acknowledge_rule_alert",
                 max_snoozes: 2,
               }
-            : { type: "log_event", message: actionMessage.trim() },
+            : { type: "log_event", message: values.actionMessage.trim() },
     });
     if (created) {
-      setName("");
-      setContainsText("");
-      setActionMessage("");
+      reset();
       setCreateOpen(false);
     }
   }
 
   return (
-    <Screen contentStyle={{ paddingBottom: 108 }}>
-      <NavHeader
-        title="Automations & Alerts"
+    <Screen
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={useAutomationStore.getState().loading}
+      onRefresh={async () => {
+        await Promise.all([loadAutomations(), loadAlerts()]);
+      }}
+    >
+      <ErrorBanner
+        message={error ?? alertError}
+        onRetry={() => void Promise.all([loadAutomations(), loadAlerts()])}
+        onDismiss={() => {
+          clearError();
+          clearAlertError();
+        }}
+      />
+
+      <HeroBanner
+        kicker="Automation Engine"
+        title={`${rules.filter((r) => r.is_enabled).length} Active Rules`}
         right={
           tab === "rules" ? (
-            <View style={styles.headerRight}>
-              <Button label="+ Rule" size="sm" onPress={() => setCreateOpen(true)} />
-            </View>
+            <Button
+              label="+ Rule"
+              size="sm"
+              variant="outline"
+              onPress={() => setCreateOpen(true)}
+            />
           ) : undefined
         }
+        metrics={[
+          { label: "Total Rules", value: `${rules.length}` },
+          {
+            label: "Active Alerts",
+            value: `${alerts.filter((a) => a.status === "ACTIVE").length}`,
+          },
+          {
+            label: "Snoozed",
+            value: `${alerts.filter((a) => a.status === "SNOOZED").length}`,
+          },
+        ]}
       />
 
       <SegmentedControl<"rules" | "alerts">
@@ -279,18 +328,12 @@ export function AutomationsScreen() {
             <View style={styles.listStack}>
               {rules.map((rule) => (
                 <Card key={rule.id}>
-                  <View style={styles.rowBetween}>
-                    <View style={styles.ruleHeaderText}>
-                      <Text variant="subtitle">{rule.name}</Text>
-                      <Badge label={rule.trigger_event} />
-                    </View>
-                    <Switch
-                      value={rule.is_enabled}
-                      onValueChange={(val) => void toggleRule(rule.id, val)}
-                      trackColor={{ false: BW.borderStrong, true: BW.invertedBg }}
-                      thumbColor={BW.surface}
-                    />
-                  </View>
+                  <SwitchRow
+                    label={rule.name}
+                    description={rule.trigger_event}
+                    value={rule.is_enabled}
+                    onValueChange={(val) => void toggleRule(rule.id, val)}
+                  />
 
                   <View style={styles.actionsRow}>
                     <Pressable
@@ -442,70 +485,107 @@ export function AutomationsScreen() {
               />
             }
           />
-          <ScrollView contentContainerStyle={styles.modalBody}>
+          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
             <Card>
-              <Input
-                label="Rule Name"
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g., Follow up on urgent captures"
-                autoCapitalize="sentences"
+              <Controller
+                control={control}
+                name="name"
+                render={({ field }) => (
+                  <Input
+                    label="Rule Name"
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="e.g., Follow up on urgent captures"
+                    autoCapitalize="sentences"
+                    error={errors.name?.message}
+                  />
+                )}
               />
 
-              <Select<AutomationTriggerEvent>
-                label="Trigger Event"
-                value={triggerEvent}
-                options={TRIGGER_OPTIONS}
-                onChange={setTriggerEvent}
+              <Controller
+                control={control}
+                name="triggerEvent"
+                render={({ field }) => (
+                  <Select<AutomationTriggerEvent>
+                    label="Trigger Event"
+                    value={field.value as AutomationTriggerEvent}
+                    options={TRIGGER_OPTIONS}
+                    onChange={field.onChange}
+                    error={errors.triggerEvent?.message}
+                  />
+                )}
               />
 
-              <Select<AutomationConditionOp>
-                label="Condition (optional)"
-                value={conditionOp}
-                options={CONDITION_OP_OPTIONS}
-                onChange={setConditionOp}
+              <Controller
+                control={control}
+                name="conditionOp"
+                render={({ field }) => (
+                  <Select<AutomationConditionOp>
+                    label="Condition (optional)"
+                    value={field.value as AutomationConditionOp}
+                    options={CONDITION_OP_OPTIONS}
+                    onChange={field.onChange}
+                  />
+                )}
               />
 
-              {conditionOp !== "exists" ? (
-                <Input
-                  label="Condition Value (optional)"
-                  value={containsText}
-                  onChangeText={setContainsText}
-                  placeholder="e.g., urgent"
+              {watchedConditionOp !== "exists" ? (
+                <Controller
+                  control={control}
+                  name="containsText"
+                  render={({ field }) => (
+                    <Input
+                      label="Condition Value (optional)"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      placeholder="e.g., urgent"
+                    />
+                  )}
                 />
               ) : null}
 
-              <Select<"capture_inbox" | "fire_blocking_alert" | "log_event">
-                label="Action"
-                value={actionType}
-                options={ACTION_TYPE_OPTIONS}
-                onChange={setActionType}
+              <Controller
+                control={control}
+                name="actionType"
+                render={({ field }) => (
+                  <Select<"capture_inbox" | "fire_blocking_alert" | "log_event">
+                    label="Action"
+                    value={field.value}
+                    options={ACTION_TYPE_OPTIONS}
+                    onChange={field.onChange}
+                  />
+                )}
               />
 
-              <Input
-                label={
-                  actionType === "capture_inbox"
-                    ? "Follow-up Text"
-                    : actionType === "fire_blocking_alert"
-                      ? "Blocking Alert Message"
-                      : "Audit Message"
-                }
-                value={actionMessage}
-                onChangeText={setActionMessage}
-                placeholder="e.g., Review urgent follow-up"
-                autoCapitalize="sentences"
+              <Controller
+                control={control}
+                name="actionMessage"
+                render={({ field }) => (
+                  <Input
+                    label={
+                      watchedActionType === "capture_inbox"
+                        ? "Follow-up Text"
+                        : watchedActionType === "fire_blocking_alert"
+                          ? "Blocking Alert Message"
+                          : "Audit Message"
+                    }
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="e.g., Review urgent follow-up"
+                    autoCapitalize="sentences"
+                    error={errors.actionMessage?.message}
+                  />
+                )}
               />
-
-              {formError ? (
-                <View style={styles.errorBanner}>
-                  <RNText style={styles.errorText}>{formError}</RNText>
-                </View>
-              ) : null}
 
               <Button
                 label={saving ? "Saving..." : "Save Rule"}
                 loading={saving}
-                onPress={() => void handleCreate()}
+                disabled={saving}
+                onPress={() => void handleSubmit(onCreateSubmit)()}
               />
             </Card>
           </ScrollView>
@@ -515,53 +595,54 @@ export function AutomationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  listStack: { gap: 10 },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  ruleHeaderText: { flex: 1, gap: 6, alignItems: "flex-start" },
-  actionsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  actionBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-  },
-  actionBtnPrimary: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-  },
-  actionBtnPrimaryText: { fontSize: 12, fontWeight: "600", color: BW.invertedFg },
-  actionText: { fontSize: 12, fontWeight: "600", color: BW.fg },
-  deleteText: { fontSize: 12, fontWeight: "600", color: BW.danger },
-  pressed: { opacity: 0.7 },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-  testAlertRow: { flexDirection: "row", gap: 10 },
-  testAlertCol: { flex: 1 },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 14 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  switcherBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    listStack: { gap: 10 },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    ruleHeaderText: { flex: 1, gap: 6, alignItems: "flex-start" },
+    actionsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    actionBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+    },
+    actionBtnPrimary: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+    },
+    actionBtnPrimaryText: { fontSize: 12, fontWeight: "600", color: palette.invertedFg },
+    actionText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    deleteText: { fontSize: 12, fontWeight: "600", color: palette.danger },
+    pressed: { opacity: 0.7 },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 10,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+    testAlertRow: { flexDirection: "row", gap: 10 },
+    testAlertCol: { flex: 1 },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 20, gap: 14 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+    switcherBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });

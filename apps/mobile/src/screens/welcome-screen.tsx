@@ -1,20 +1,41 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FadeSlideIn, SpringScale, animateLayout } from "../components/motion";
-import { Button, Card, Input, Screen } from "../components/primitives";
+import { Button, Card, Screen } from "../components/primitives";
+import { Input } from "../components/ui";
+import { type ServerUrlValues, serverUrlSchema } from "../schemas/app-form-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW, MONO_FONT } from "../theme/bw";
+import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function WelcomeScreen() {
+  const styles = useThemedStyles(createStyles);
   const { serverUrl, serverReachable, ownerExists, loading, setServerUrl, checkConnection } =
     useAuthStore();
   const router = useRouter();
   const [editingServer, setEditingServer] = useState(false);
 
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<ServerUrlValues>({
+    resolver: zodResolver(serverUrlSchema),
+    defaultValues: { serverUrl },
+    mode: "onChange",
+  });
+
   useEffect(() => {
     void checkConnection();
   }, [checkConnection]);
+
+  async function onVerifyServer(values: ServerUrlValues) {
+    setServerUrl(values.serverUrl);
+    await checkConnection();
+  }
 
   return (
     <Screen
@@ -68,19 +89,30 @@ export function WelcomeScreen() {
 
         {editingServer ? (
           <Card style={styles.serverCard}>
-            <Input
-              label="Server Address"
-              value={serverUrl}
-              onChangeText={setServerUrl}
-              placeholder="http://127.0.0.1:3000"
-              mono
+            <Controller
+              control={control}
+              name="serverUrl"
+              render={({ field }) => (
+                <Input
+                  label="Server Address"
+                  value={field.value}
+                  onChangeText={(val) => {
+                    field.onChange(val);
+                    setServerUrl(val);
+                  }}
+                  onBlur={field.onBlur}
+                  placeholder="http://127.0.0.1:3000"
+                  mono
+                  error={errors.serverUrl?.message}
+                />
+              )}
             />
             <Button
               label={loading ? "Checking..." : serverReachable ? "Connected" : "Verify Connection"}
               variant="secondary"
               compact
               loading={loading}
-              onPress={() => void checkConnection()}
+              onPress={() => void handleSubmit(onVerifyServer)()}
             />
           </Card>
         ) : null}
@@ -89,49 +121,50 @@ export function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { justifyContent: "center" },
-  centerBlock: { alignItems: "center", gap: 14, paddingHorizontal: 8 },
-  logoBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: BW.invertedBg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  logoText: { color: BW.invertedFg, fontSize: 28, fontWeight: "800" },
-  title: { color: BW.fg, fontSize: 34, fontWeight: "700", letterSpacing: -0.8 },
-  subtitle: {
-    color: BW.fgMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: "center",
-    maxWidth: 300,
-  },
-  serverPill: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: BW.surface,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    maxWidth: "100%",
-  },
-  dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: BW.danger },
-  dotActive: { backgroundColor: BW.fg },
-  serverPillText: { color: BW.fgMuted, fontFamily: MONO_FONT, fontSize: 12, maxWidth: 200 },
-  serverEdit: { color: BW.fg, fontSize: 12, fontWeight: "600" },
-  serverCard: { width: "100%", marginTop: 4 },
-  footerStack: { gap: 10 },
-  ownerHint: {
-    color: BW.fgMuted,
-    fontSize: 12.5,
-    textAlign: "center",
-  },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    container: { justifyContent: "center" },
+    centerBlock: { alignItems: "center", gap: 14, paddingHorizontal: 8 },
+    logoBox: {
+      width: 64,
+      height: 64,
+      borderRadius: 18,
+      backgroundColor: palette.invertedBg,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 4,
+    },
+    logoText: { color: palette.invertedFg, fontSize: 28, fontWeight: "800" },
+    title: { color: palette.fg, fontSize: 34, fontWeight: "700", letterSpacing: -0.8 },
+    subtitle: {
+      color: palette.fgMuted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: "center",
+      maxWidth: 300,
+    },
+    serverPill: {
+      marginTop: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      maxWidth: "100%",
+    },
+    dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: palette.danger },
+    dotActive: { backgroundColor: palette.fg },
+    serverPillText: { color: palette.fgMuted, fontFamily: MONO_FONT, fontSize: 12, maxWidth: 200 },
+    serverEdit: { color: palette.fg, fontSize: 12, fontWeight: "600" },
+    serverCard: { width: "100%", marginTop: 4 },
+    footerStack: { gap: 10 },
+    ownerHint: {
+      color: palette.fgMuted,
+      fontSize: 12.5,
+      textAlign: "center",
+    },
+  });

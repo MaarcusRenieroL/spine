@@ -1,8 +1,11 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Linking, Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { DataToolbar } from "../../components/data-toolbar";
 import {
   FinanceDetailModal,
@@ -28,12 +31,31 @@ import {
   SectionLabel,
   SegmentedControl,
 } from "../../components/primitives";
-import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Input,
+  LoadingState,
+  Select,
+  type SelectOption,
+  Text,
+} from "../../components/ui";
 import type { FacetGroup } from "../../lib/table-filter";
+import {
+  type FinanceAlertParseValues,
+  type FinanceCsvImportValues,
+  type FinancePdfImportValues,
+  financeAlertParseSchema,
+  financeCsvImportSchema,
+  financePdfImportSchema,
+} from "../../schemas/finance-schemas";
 import { useAuthStore } from "../../state/auth-store";
 import { type BudgetSortField, type TxSortField, useFinanceStore } from "../../state/finance-store";
 import { useSyncStore } from "../../state/sync-store";
-import { BW } from "../../theme/bw";
+import { TABULAR_NUMS, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 type FinanceTab =
   | "overview"
@@ -52,6 +74,7 @@ const ALERT_SOURCE_OPTIONS: readonly SelectOption<"SMS" | "EMAIL" | "SHORTCUTS">
 ];
 
 export function FinanceScreen() {
+  const styles = useThemedStyles(createStyles);
   const {
     accounts,
     transactions,
@@ -78,9 +101,11 @@ export function FinanceScreen() {
     budgetPeriodFilters,
     budgetSortBy,
     budgetSortDir,
+    loading,
     saving,
     error,
     loadData,
+    clearError,
     setTxSearchQuery,
     toggleTxTypeFilter,
     toggleTxStatusFilter,
@@ -102,16 +127,33 @@ export function FinanceScreen() {
 
   // CSV Import modal
   const [csvOpen, setCsvOpen] = useState(false);
-  const [csvAccountId, setCsvAccountId] = useState("");
-  const [csvText, setCsvText] = useState("");
   const [csvError, setCsvError] = useState<string | null>(null);
+  const csvForm = useForm<FinanceCsvImportValues>({
+    resolver: zodResolver(financeCsvImportSchema),
+    defaultValues: { csvAccountId: "", csvText: "" },
+    mode: "onChange",
+  });
+
+  // PDF Import modal
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+  const [pdfFileName, setPdfFileName] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const pdfForm = useForm<FinancePdfImportValues>({
+    resolver: zodResolver(financePdfImportSchema),
+    defaultValues: { pdfAccountId: "", pdfPassword: "" },
+    mode: "onChange",
+  });
 
   // Alert Text Ingestion modal
   const [alertIngestOpen, setAlertIngestOpen] = useState(false);
-  const [alertAccountId, setAlertAccountId] = useState("");
-  const [alertSource, setAlertSource] = useState<"SMS" | "EMAIL" | "SHORTCUTS">("SMS");
-  const [alertText, setAlertText] = useState("");
   const [alertIngestError, setAlertIngestError] = useState<string | null>(null);
+  const alertForm = useForm<FinanceAlertParseValues>({
+    resolver: zodResolver(financeAlertParseSchema),
+    defaultValues: { alertAccountId: "", alertSource: "SMS", alertText: "" },
+    mode: "onChange",
+  });
 
   // Tools feedback banner
   const [toolsBanner, setToolsBanner] = useState<string | null>(null);
@@ -162,10 +204,12 @@ export function FinanceScreen() {
 
   useEffect(() => {
     if (accounts.length > 0) {
-      if (!csvAccountId) setCsvAccountId(accounts[0]!.id);
-      if (!alertAccountId) setAlertAccountId(accounts[0]!.id);
+      if (!csvForm.getValues("csvAccountId")) csvForm.setValue("csvAccountId", accounts[0]!.id);
+      if (!alertForm.getValues("alertAccountId"))
+        alertForm.setValue("alertAccountId", accounts[0]!.id);
+      if (!pdfForm.getValues("pdfAccountId")) pdfForm.setValue("pdfAccountId", accounts[0]!.id);
     }
-  }, [accounts, csvAccountId, alertAccountId]);
+  }, [accounts, csvForm, alertForm, pdfForm]);
 
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const accountOptions: SelectOption<string>[] = useMemo(
@@ -316,33 +360,96 @@ export function FinanceScreen() {
         setCsvError("That file is empty.");
         return;
       }
-      setCsvText(text);
+      csvForm.setValue("csvText", text, { shouldValidate: true });
     } catch (err) {
       setCsvError(err instanceof Error ? err.message : "Could not read that file.");
     }
   };
 
-  const handleRunCsvImport = async () => {
-    if (!csvAccountId) {
-      setCsvError("Select a target account first.");
-      return;
-    }
-    if (!csvText.trim()) return;
+  const handleRunCsvImport = async (values: FinanceCsvImportValues) => {
     setCsvError(null);
-    const res = await importCsvStatement(csvText, csvAccountId);
+    const res = await importCsvStatement(values.csvText, values.csvAccountId);
     setToolsBanner(`Imported ${res.imported} transaction(s) as PENDING, skipped ${res.skipped}.`);
-    setCsvText("");
+    csvForm.reset({ csvAccountId: values.csvAccountId, csvText: "" });
     setCsvOpen(false);
   };
 
-  const handleRunAlertIngest = async () => {
-    if (!alertAccountId) {
-      setAlertIngestError("Select a target account first.");
+  const handlePickPdfFile = async () => {
+    setPdfError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const b64 = await FileSystem.readAsStringAsync(result.assets[0].uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      if (!b64) {
+        setPdfError("That PDF file is empty.");
+        return;
+      }
+      setPdfBase64(b64);
+      setPdfFileName(result.assets[0].name ?? "statement.pdf");
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : "Could not read PDF file.");
+    }
+  };
+
+  const handleRunPdfImport = async (values: FinancePdfImportValues) => {
+    if (!pdfBase64) {
+      setPdfError("Choose a PDF statement file first.");
       return;
     }
-    if (!alertText.trim()) return;
+    if (!serverUrl || !accessToken) {
+      setPdfError("Sign in to your Spine server to parse PDF statements.");
+      return;
+    }
+    setPdfBusy(true);
+    setPdfError(null);
+    try {
+      const base = serverUrl.replace(/\/+$/, "");
+      const res = await fetch(`${base}/api/v1/finance/import-pdf`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          pdf_base64: pdfBase64,
+          account_id: values.pdfAccountId,
+          password: values.pdfPassword || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        imported?: number;
+        skipped?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setPdfError(data.error ?? "PDF import failed.");
+        return;
+      }
+      await useSyncStore.getState().syncNow();
+      await loadData();
+      setToolsBanner(
+        `PDF imported ${data.imported ?? 0} transaction(s) as PENDING, skipped ${data.skipped ?? 0}.`,
+      );
+      setPdfBase64(null);
+      setPdfFileName(null);
+      pdfForm.reset({ pdfAccountId: values.pdfAccountId, pdfPassword: "" });
+      setPdfOpen(false);
+    } catch {
+      setPdfError("Could not reach Spine server.");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const handleRunAlertIngest = async (values: FinanceAlertParseValues) => {
     setAlertIngestError(null);
-    const res = await ingestAlertText(alertText, alertAccountId, alertSource);
+    const res = await ingestAlertText(values.alertText, values.alertAccountId, values.alertSource);
     if (!res.ok) {
       setAlertIngestError(res.error ?? "Failed to parse alert message.");
       return;
@@ -350,12 +457,20 @@ export function FinanceScreen() {
     setToolsBanner(
       `Ingested ${res.parsed?.entry_type ?? "transaction"} (${formatPaise(res.parsed?.amount_paise ?? 0)}) as PENDING.`,
     );
-    setAlertText("");
+    alertForm.reset({
+      alertAccountId: values.alertAccountId,
+      alertSource: values.alertSource,
+      alertText: "",
+    });
     setAlertIngestOpen(false);
   };
 
   return (
-    <Screen contentStyle={{ paddingBottom: 108 }} header={<NavHeader title="Finance" />}>
+    <Screen
+      contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
+      refreshing={loading}
+      onRefresh={loadData}
+    >
       <View style={styles.container}>
         <SegmentedControl<FinanceTab>
           scrollable
@@ -373,11 +488,9 @@ export function FinanceScreen() {
           ]}
         />
 
-        {error ? (
-          <View style={styles.errorBanner}>
-            <RNText style={styles.errorText}>{error}</RNText>
-          </View>
-        ) : null}
+        <ErrorBanner message={error} onRetry={() => void loadData()} onDismiss={clearError} />
+
+        {loading && accounts.length === 0 ? <LoadingState label="Loading finance..." /> : null}
 
         {tab === "overview" ? (
           <>
@@ -1090,6 +1203,15 @@ export function FinanceScreen() {
                 }}
               />
               <ListRow
+                label="Import Bank PDF Statement"
+                subtitle="Upload PDF statement to extract & queue transactions as PENDING"
+                chevron
+                onPress={() => {
+                  setPdfError(null);
+                  setPdfOpen(true);
+                }}
+              />
+              <ListRow
                 label="Parse Bank SMS / Email Alert"
                 subtitle="Paste a debit/credit alert to extract and queue as PENDING"
                 chevron
@@ -1163,11 +1285,18 @@ export function FinanceScreen() {
               your auto-categorization rules, and queued as PENDING for quick triage.
             </Text>
             {accountOptions.length > 0 ? (
-              <Select
-                label="Target Account"
-                value={csvAccountId}
-                options={accountOptions}
-                onChange={setCsvAccountId}
+              <Controller
+                control={csvForm.control}
+                name="csvAccountId"
+                render={({ field }) => (
+                  <Select
+                    label="Target Account"
+                    value={field.value}
+                    options={accountOptions}
+                    onChange={field.onChange}
+                    error={csvForm.formState.errors.csvAccountId?.message}
+                  />
+                )}
               />
             ) : (
               <Text variant="muted">Create an account first before importing a CSV.</Text>
@@ -1177,24 +1306,93 @@ export function FinanceScreen() {
               variant="outline"
               onPress={() => void handlePickCsvFile()}
             />
-            <Input
-              label="Or Paste CSV Content"
-              value={csvText}
-              onChangeText={setCsvText}
-              multiline
-              mono
-              placeholder={"Date,Narration,Debit,Credit\n06/12/2026,UPI-SWIGGY,450.00,"}
+            <Controller
+              control={csvForm.control}
+              name="csvText"
+              render={({ field }) => (
+                <Input
+                  label="Or Paste CSV Content"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  multiline
+                  mono
+                  placeholder={"Date,Narration,Debit,Credit\n06/12/2026,UPI-SWIGGY,450.00,"}
+                  error={csvForm.formState.errors.csvText?.message}
+                />
+              )}
             />
-            {csvError ? (
-              <View style={styles.errorBanner}>
-                <RNText style={styles.errorText}>{csvError}</RNText>
-              </View>
-            ) : null}
+            <ErrorBanner message={csvError} onDismiss={() => setCsvError(null)} />
             <Button
               label={saving ? "Importing..." : "Parse & Import"}
               loading={saving}
-              disabled={!csvText.trim() || !csvAccountId || saving}
-              onPress={() => void handleRunCsvImport()}
+              disabled={!csvForm.formState.isValid || saving}
+              onPress={() => void csvForm.handleSubmit(handleRunCsvImport)()}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal
+        visible={pdfOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setPdfOpen(false)}
+      >
+        <SafeAreaView style={styles.modalSafe}>
+          <NavHeader
+            title="Import Bank PDF"
+            right={
+              <Button label="Cancel" variant="ghost" size="sm" onPress={() => setPdfOpen(false)} />
+            }
+          />
+          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+            <Text variant="muted">
+              Select a bank statement PDF. Your Spine server extracts transactions locally,
+              deduplicates by SHA-256 hash, and queues them as PENDING.
+            </Text>
+            {accountOptions.length > 0 ? (
+              <Controller
+                control={pdfForm.control}
+                name="pdfAccountId"
+                render={({ field }) => (
+                  <Select
+                    label="Target Account"
+                    value={field.value}
+                    options={accountOptions}
+                    onChange={field.onChange}
+                    error={pdfForm.formState.errors.pdfAccountId?.message}
+                  />
+                )}
+              />
+            ) : (
+              <Text variant="muted">Create an account first before importing a PDF.</Text>
+            )}
+            <Button
+              label={pdfFileName ? `Selected: ${pdfFileName}` : "Choose PDF Statement"}
+              variant="outline"
+              onPress={() => void handlePickPdfFile()}
+            />
+            <Controller
+              control={pdfForm.control}
+              name="pdfPassword"
+              render={({ field }) => (
+                <Input
+                  label="PDF Password (optional)"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  secureTextEntry
+                  placeholder="Leave blank if unlocked"
+                />
+              )}
+            />
+            <ErrorBanner message={pdfError} onDismiss={() => setPdfError(null)} />
+            <Button
+              label={pdfBusy ? "Parsing PDF..." : "Upload & Parse PDF"}
+              loading={pdfBusy}
+              disabled={!pdfBase64 || !pdfForm.formState.isValid || pdfBusy}
+              onPress={() => void pdfForm.handleSubmit(handleRunPdfImport)()}
             />
           </ScrollView>
         </SafeAreaView>
@@ -1224,38 +1422,55 @@ export function FinanceScreen() {
               amount, merchant, and direction locally and queue it as PENDING.
             </Text>
             {accountOptions.length > 0 ? (
-              <Select
-                label="Target Account"
-                value={alertAccountId}
-                options={accountOptions}
-                onChange={setAlertAccountId}
+              <Controller
+                control={alertForm.control}
+                name="alertAccountId"
+                render={({ field }) => (
+                  <Select
+                    label="Target Account"
+                    value={field.value}
+                    options={accountOptions}
+                    onChange={field.onChange}
+                    error={alertForm.formState.errors.alertAccountId?.message}
+                  />
+                )}
               />
             ) : (
               <Text variant="muted">Create an account first before ingesting alerts.</Text>
             )}
-            <Select
-              label="Source"
-              value={alertSource}
-              options={ALERT_SOURCE_OPTIONS}
-              onChange={setAlertSource}
+            <Controller
+              control={alertForm.control}
+              name="alertSource"
+              render={({ field }) => (
+                <Select
+                  label="Source"
+                  value={field.value}
+                  options={ALERT_SOURCE_OPTIONS}
+                  onChange={field.onChange}
+                />
+              )}
             />
-            <Input
-              label="Alert Text"
-              value={alertText}
-              onChangeText={setAlertText}
-              multiline
-              placeholder="Rs. 450.00 debited from A/c XX1234 to SWIGGY@okaxis..."
+            <Controller
+              control={alertForm.control}
+              name="alertText"
+              render={({ field }) => (
+                <Input
+                  label="Alert Text"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  multiline
+                  placeholder="Rs. 450.00 debited from A/c XX1234 to SWIGGY@okaxis..."
+                  error={alertForm.formState.errors.alertText?.message}
+                />
+              )}
             />
-            {alertIngestError ? (
-              <View style={styles.errorBanner}>
-                <RNText style={styles.errorText}>{alertIngestError}</RNText>
-              </View>
-            ) : null}
+            <ErrorBanner message={alertIngestError} onDismiss={() => setAlertIngestError(null)} />
             <Button
               label={saving ? "Parsing..." : "Parse & Queue"}
               loading={saving}
-              disabled={!alertText.trim() || !alertAccountId || saving}
-              onPress={() => void handleRunAlertIngest()}
+              disabled={!alertForm.formState.isValid || saving}
+              onPress={() => void alertForm.handleSubmit(handleRunAlertIngest)()}
             />
           </ScrollView>
         </SafeAreaView>
@@ -1264,132 +1479,135 @@ export function FinanceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { gap: 14 },
-  sectionStack: { gap: 14 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  itemsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  heroCard: {
-    backgroundColor: BW.invertedBg,
-    borderColor: BW.invertedBg,
-    gap: 12,
-  },
-  heroLabel: {
-    color: "rgba(255,255,255,0.65)",
-    fontSize: 11.5,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  heroAmount: {
-    color: BW.invertedFg,
-    fontSize: 28,
-    fontWeight: "700",
-    letterSpacing: -0.6,
-  },
-  heroDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  heroSubLabel: {
-    color: "rgba(255,255,255,0.6)",
-    fontSize: 11.5,
-    fontWeight: "500",
-  },
-  heroSubValue: {
-    color: BW.invertedFg,
-    fontSize: 15,
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  heroRightCol: {
-    alignItems: "flex-end",
-  },
-  actionsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  actionItem: {
-    flex: 1,
-  },
-  chartRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    height: 92,
-    gap: 8,
-    paddingTop: 8,
-  },
-  chartCol: {
-    flex: 1,
-    alignItems: "center",
-    gap: 6,
-    height: "100%",
-  },
-  chartBars: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 3,
-    width: "100%",
-    justifyContent: "center",
-  },
-  chartBarIncome: {
-    width: 8,
-    borderRadius: 3,
-    backgroundColor: BW.fg,
-  },
-  chartBarExpense: {
-    width: 8,
-    borderRadius: 3,
-    backgroundColor: BW.borderStrong,
-  },
-  chartLabel: {
-    fontSize: 10.5,
-    color: BW.fgMuted,
-    fontWeight: "600",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: BW.border,
-  },
-  errorBanner: {
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: { fontSize: 13, color: BW.danger, fontWeight: "500" },
-  infoBanner: {
-    borderWidth: 1,
-    borderColor: BW.borderStrong,
-    backgroundColor: BW.surfaceAlt,
-    borderRadius: 10,
-    padding: 10,
-  },
-  infoText: { fontSize: 12.5, color: BW.fg, fontWeight: "500" },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 20, gap: 14, paddingBottom: 40 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    container: { gap: 14 },
+    sectionStack: { gap: 14 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+    iconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    itemsHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    heroCard: {
+      backgroundColor: palette.invertedBg,
+      borderColor: palette.invertedBg,
+      gap: 12,
+    },
+    heroLabel: {
+      color: palette.invertedFgMuted,
+      fontSize: 11.5,
+      fontWeight: "600",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+    heroAmount: {
+      color: palette.invertedFg,
+      fontSize: 28,
+      fontWeight: "700",
+      letterSpacing: -0.6,
+      ...TABULAR_NUMS,
+    },
+    heroDivider: {
+      height: 1,
+      backgroundColor: palette.invertedSurface,
+    },
+    heroSubLabel: {
+      color: palette.invertedFgMuted,
+      fontSize: 11.5,
+      fontWeight: "500",
+    },
+    heroSubValue: {
+      color: palette.invertedFg,
+      fontSize: 15,
+      fontWeight: "600",
+      marginTop: 2,
+      ...TABULAR_NUMS,
+    },
+    heroRightCol: {
+      alignItems: "flex-end",
+    },
+    actionsRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    actionItem: {
+      flex: 1,
+    },
+    chartRow: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      justifyContent: "space-between",
+      height: 92,
+      gap: 8,
+      paddingTop: 8,
+    },
+    chartCol: {
+      flex: 1,
+      alignItems: "center",
+      gap: 6,
+      height: "100%",
+    },
+    chartBars: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "flex-end",
+      gap: 3,
+      width: "100%",
+      justifyContent: "center",
+    },
+    chartBarIncome: {
+      width: 8,
+      borderRadius: 3,
+      backgroundColor: palette.fg,
+    },
+    chartBarExpense: {
+      width: 8,
+      borderRadius: 3,
+      backgroundColor: palette.borderStrong,
+    },
+    chartLabel: {
+      fontSize: 10.5,
+      color: palette.fgMuted,
+      fontWeight: "600",
+    },
+    divider: {
+      height: 1,
+      backgroundColor: palette.border,
+    },
+    errorBanner: {
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      borderRadius: 10,
+      padding: 10,
+    },
+    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
+    infoBanner: {
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
+      backgroundColor: palette.surfaceAlt,
+      borderRadius: 10,
+      padding: 10,
+    },
+    infoText: { fontSize: 12.5, color: palette.fg, fontWeight: "500" },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 20, gap: 14, paddingBottom: 40 },
+  });

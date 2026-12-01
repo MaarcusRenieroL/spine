@@ -7,9 +7,11 @@ import { Button, Card, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
 import { twoFactorTotpSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorSetupScreen() {
+  const styles = useThemedStyles(createStyles);
   const { totpSecret, totpUri, loading, apiError, completeTwoFactorSetup, skipTwoFactorSetup } =
     useAuthStore();
   const [copiedSecret, setCopiedSecret] = useState(false);
@@ -96,18 +98,19 @@ export function TwoFactorSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  stepText: { color: BW.fgMuted, fontSize: 12.5, fontWeight: "500" },
-  intro: { gap: 4 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-  qrCard: { alignItems: "center" },
-  codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
-  footerStack: { gap: 4 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stepText: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
+    intro: { gap: 4 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+    qrCard: { alignItems: "center" },
+    codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
+    footerStack: { gap: 4 },
+  });

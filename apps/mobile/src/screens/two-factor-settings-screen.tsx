@@ -20,9 +20,12 @@ import {
   twoFactorTotpSchema,
 } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { BW } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorSettingsScreen() {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const {
     twoFactorEnabled,
     totpSecret,
@@ -317,7 +320,7 @@ export function TwoFactorSettingsScreen() {
                   pressed && styles.dangerBtnPressed,
                 ]}
               >
-                {loading ? <ActivityIndicator size="small" color={BW.bg} /> : null}
+                {loading ? <ActivityIndicator size="small" color={palette.bg} /> : null}
                 <RNText style={styles.dangerBtnSolidText}>
                   {loading ? "Disabling..." : "Yes, Disable 2FA"}
                 </RNText>
@@ -338,75 +341,76 @@ export function TwoFactorSettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  intro: { gap: 4 },
-  statusHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  statusText: { flex: 1, gap: 4 },
-  errorBanner: {
-    backgroundColor: BW.dangerSurface,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorBannerText: { color: BW.danger, fontSize: 13, fontWeight: "500" },
-  qrCard: { alignItems: "center" },
-  qrPlaceholder: {
-    width: 184,
-    height: 184,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: BW.border,
-    backgroundColor: BW.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  codeGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  codeCell: {
-    width: "48%",
-    backgroundColor: BW.surfaceAlt,
-    borderWidth: 1,
-    borderColor: BW.border,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    alignItems: "center",
-  },
-  codeText: { fontSize: 13, fontWeight: "600", color: BW.fg },
-  codeUsed: { textDecorationLine: "line-through", color: BW.fgMuted },
-  codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
-  actions: { gap: 10, marginTop: 4 },
-  dangerBtn: {
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BW.danger,
-    backgroundColor: BW.dangerSurface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerBtnPressed: { opacity: 0.78 },
-  dangerBtnText: { color: BW.danger, fontSize: 15, fontWeight: "600" },
-  dangerBtnSolid: {
-    height: 46,
-    borderRadius: 10,
-    backgroundColor: BW.danger,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerBtnSolidText: { color: BW.bg, fontSize: 15, fontWeight: "600" },
-  modalSafe: { flex: 1, backgroundColor: BW.bg },
-  modalBody: { padding: 16, gap: 16 },
-  modalActions: { gap: 10, marginTop: 8 },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    intro: { gap: 4 },
+    statusHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    statusText: { flex: 1, gap: 4 },
+    errorBanner: {
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
+    qrCard: { alignItems: "center" },
+    qrPlaceholder: {
+      width: 184,
+      height: 184,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surfaceAlt,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    codeGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    codeCell: {
+      width: "48%",
+      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      alignItems: "center",
+    },
+    codeText: { fontSize: 13, fontWeight: "600", color: palette.fg },
+    codeUsed: { textDecorationLine: "line-through", color: palette.fgMuted },
+    codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
+    actions: { gap: 10, marginTop: 4 },
+    dangerBtn: {
+      height: 46,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      backgroundColor: palette.dangerSurface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dangerBtnPressed: { opacity: 0.78 },
+    dangerBtnText: { color: palette.danger, fontSize: 15, fontWeight: "600" },
+    dangerBtnSolid: {
+      height: 46,
+      borderRadius: 10,
+      backgroundColor: palette.danger,
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dangerBtnSolidText: { color: palette.bg, fontSize: 15, fontWeight: "600" },
+    modalSafe: { flex: 1, backgroundColor: palette.bg },
+    modalBody: { padding: 16, gap: 16 },
+    modalActions: { gap: 10, marginTop: 8 },
+  });

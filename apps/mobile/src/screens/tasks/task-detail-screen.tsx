@@ -1,8 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { getProjectPayload, getTaskPayload } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import {
   ListGroup,
@@ -13,24 +15,65 @@ import {
   SegmentedControl,
 } from "../../components/primitives";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
-import { Badge, Button, Card, Input, MarkdownPreview, Text } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Input,
+  LoadingState,
+  MarkdownPreview,
+  Text,
+} from "../../components/ui";
+import { type AddSubtaskValues, addSubtaskSchema } from "../../schemas/app-form-schemas";
 import { useFocusStore } from "../../state/focus-store";
 import { useTasksStore } from "../../state/tasks-store";
-import { BW } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import type { ThemePalette } from "../../theme/themes";
 
 export function TaskDetailScreen({ taskId }: { taskId: string }) {
+  const palette = useThemePalette();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { allTasks, projects, createTask, updateTask, toggleTask, setTaskStatus, deleteTask } =
-    useTasksStore();
+  const {
+    allTasks,
+    projects,
+    loading,
+    saving,
+    error,
+    loadTasks,
+    createTask,
+    updateTask,
+    toggleTask,
+    setTaskStatus,
+    deleteTask,
+    clearError,
+  } = useTasksStore();
   const startFocusSession = useFocusStore((s) => s.startSession);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [subtaskTitle, setSubtaskTitle] = useState("");
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<AddSubtaskValues>({
+    resolver: zodResolver(addSubtaskSchema),
+    defaultValues: { subtaskTitle: "" },
+    mode: "onSubmit",
+  });
 
   const taskRecord = useMemo(
     () => allTasks.find((t) => t.id === taskId) ?? null,
     [allTasks, taskId],
   );
+
+  useEffect(() => {
+    if (!taskRecord && !loading) {
+      void loadTasks();
+    }
+  }, [taskRecord, loading, loadTasks]);
 
   const subtasks = useMemo(
     () => allTasks.filter((t) => getTaskPayload(t).parent_task_id === taskId),
@@ -40,9 +83,13 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
   if (!taskRecord) {
     return (
       <Screen header={<NavHeader title="Task" onBack={() => router.back()} />}>
-        <Card>
-          <Text variant="muted">Task not found.</Text>
-        </Card>
+        {loading ? (
+          <LoadingState label="Loading task..." />
+        ) : (
+          <Card>
+            <Text variant="muted">Task not found.</Text>
+          </Card>
+        )}
       </Screen>
     );
   }
@@ -53,16 +100,14 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
     .map((id) => allTasks.find((t) => t.id === id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
-  async function handleAddSubtask() {
-    const trimmed = subtaskTitle.trim();
-    if (!trimmed) return;
+  async function onAddSubtaskSubmit(values: AddSubtaskValues) {
     await createTask({
       parent_task_id: taskId,
       project_id: p.project_id,
-      title: trimmed,
+      title: values.subtaskTitle.trim(),
       priority: p.priority,
     });
-    setSubtaskTitle("");
+    reset({ subtaskTitle: "" });
   }
 
   async function handleLaunchFocus() {
@@ -92,6 +137,7 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
       }
     >
       <View style={styles.stack}>
+        <ErrorBanner message={error} onDismiss={clearError} />
         <Card style={styles.headerCard}>
           <Text variant="title">{p.title}</Text>
           <View style={styles.badges}>
@@ -160,15 +206,28 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
         <Card style={styles.subtasksCard}>
           <View style={styles.subAddRow}>
             <View style={{ flex: 1 }}>
-              <Input
-                value={subtaskTitle}
-                onChangeText={setSubtaskTitle}
-                placeholder="Add subtask..."
-                onSubmitEditing={() => void handleAddSubtask()}
-                returnKeyType="done"
+              <Controller
+                control={control}
+                name="subtaskTitle"
+                render={({ field }) => (
+                  <Input
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="Add subtask..."
+                    error={errors.subtaskTitle?.message}
+                    onSubmitEditing={() => void handleSubmit(onAddSubtaskSubmit)()}
+                    returnKeyType="done"
+                  />
+                )}
               />
             </View>
-            <Button label="Add" size="sm" onPress={() => void handleAddSubtask()} />
+            <Button
+              label="Add"
+              size="sm"
+              loading={saving}
+              onPress={() => void handleSubmit(onAddSubtaskSubmit)()}
+            />
           </View>
 
           {subtasks.map((sub) => {
@@ -179,7 +238,7 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
                 <Ionicons
                   name={done ? "checkbox" : "square-outline"}
                   size={20}
-                  color={done ? BW.fg : BW.fgMuted}
+                  color={done ? palette.fg : palette.fgMuted}
                 />
                 <RNText style={[styles.subText, done && styles.subTextDone]}>{sp.title}</RNText>
               </Pressable>
@@ -209,14 +268,15 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  stack: { gap: 14, paddingBottom: 24 },
-  editLink: { fontSize: 15, fontWeight: "600", color: BW.fg },
-  headerCard: { gap: 10 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  subtasksCard: { gap: 10 },
-  subAddRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  subRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
-  subText: { fontSize: 14, fontWeight: "500", color: BW.fg, flex: 1 },
-  subTextDone: { color: BW.fgMuted, textDecorationLine: "line-through" },
-});
+const createStyles = (palette: ThemePalette) =>
+  StyleSheet.create({
+    stack: { gap: 14, paddingBottom: 24 },
+    editLink: { fontSize: 15, fontWeight: "600", color: palette.fg },
+    headerCard: { gap: 10 },
+    badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    subtasksCard: { gap: 10 },
+    subAddRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    subRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
+    subText: { fontSize: 14, fontWeight: "500", color: palette.fg, flex: 1 },
+    subTextDone: { color: palette.fgMuted, textDecorationLine: "line-through" },
+  });
