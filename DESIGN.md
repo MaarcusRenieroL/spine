@@ -1,0 +1,43 @@
+# DESIGN.md — Spine Visual & UX System
+
+Spine follows an **Editorial Monochrome Personal OS** aesthetic with optional open-source color themes, designed for fast daily execution (10–15 minutes/day) on mobile.
+
+## 1. Theme Architecture
+
+Themes live in [themes.ts](./apps/mobile/src/theme/themes.ts) and persist locally via [theme-store.ts](./apps/mobile/src/state/theme-store.ts) (`useThemeStore`, `useThemePalette()`, and `useThemedStyles(factory)` in [bw.ts](./apps/mobile/src/theme/bw.ts)). All screens, modals, pickers, shared UI primitives, `AppHeader`, `BottomTabBar`, `ModuleSwitcherModal`, and inverted hero cards (`invertedFgMuted`, `invertedBorder`, `invertedSurface`) compute styles dynamically from `ThemePalette`.
+
+Supported presets in **Settings → Theme Studio** (selected via `<Select>` dropdown with a 3-swatch preview bar):
+1. **Monochrome Light** (default) — `#FFFFFF` canvas & cards, `#0A0A0A` obsidian accents.
+2. **Monochrome Dark** — `#0A0A0A` OLED background, `#141414` cards, `#FAFAFA` chalk highlights.
+3. **Gruvbox Dark** — `#282828` warm earth, `#32302F` surfaces, `#FE8019` orange accents.
+4. **Gruvbox Light** — `#FBF1C7` warm paper, `#F9F5D7` surfaces, `#AF3A03` rust accents.
+5. **Catppuccin Mocha** — `#1E1E2E` slate, `#242437` cards, `#CBA6F7` mauve highlights.
+6. **Catppuccin Macchiato** — `#24273A` twilight slate, `#2B2F44` cards, `#C6A0F6` mauve highlights.
+7. **Catppuccin Frappé** — `#303446` medium slate, `#383C50` cards, `#CA9EE6` mauve highlights.
+8. **Catppuccin Latte** — `#EFF1F5` daylight, `#FFFFFF` cards, `#8839EF` violet highlights.
+9. **Tokyo Night** — `#1A1B26` deep indigo, `#24283B` surfaces, `#7AA2F7` neon blue highlights.
+10. **Tokyo Night Storm** — `#24283B` stormy navy, `#292E42` surfaces, `#7AA2F7` neon blue highlights.
+11. **Tokyo Night Day** — `#E1E2E7` crisp daylight, `#F2F3F7` surfaces, `#2E7DE9` cobalt highlights.
+12. **Nord** — `#2E3440` polar night, `#3B4252` surfaces, `#88C0D0` frost cyan highlights.
+13. **Dracula** — `#282A36` dark violet, `#303341` surfaces, `#FF79C6` pink highlights.
+14. **Solarized Dark** — `#002B36` deep teal, `#073642` surfaces, `#268BD2` blue highlights.
+15. **Solarized Light** — `#FDF6E3` warm parchment, `#FFFBF0` surfaces, `#268BD2` blue highlights.
+16. **One Dark** — `#282C34` slate, `#2C313C` surfaces, `#61AFEF` sky blue highlights.
+17. **Rosé Pine** — `#191724` pine dark, `#1F1D2E` surfaces, `#EBBCBA` rose highlights.
+18. **Rosé Pine Dawn** — `#FAF4ED` sunlit clay, `#FFFAF3` surfaces, `#D7827E` rose highlights.
+19. **Kanagawa** — `#1F1F28` sumi ink, `#2A2A37` surfaces, `#7E9CD8` wave blue highlights.
+20. **Everforest Dark** — `#2D353B` warm sage, `#343F44` surfaces, `#A7C080` moss green highlights.
+
+## 2. Core Layout Patterns
+
+- **`AppHeader`** ([app-header.tsx](./apps/mobile/src/components/app-header.tsx)): Generic persistent top bar rendered once in `RootLayout` across all `TOP_LEVEL_DOCK_ROUTES` (`[S]` module switcher trigger + route title on the left; `SyncStatusPill` + Settings gear on the right).
+- **`HeroBanner`** ([hero-banner.tsx](./apps/mobile/src/components/ui/hero-banner.tsx)): High-contrast summary banner (`borderRadius: 20`, `padding: 18`) with uppercase mono kicker, display title, optional right action pill, hairline divider, and 3-column `TABULAR_NUMS` telemetry row.
+- **`BottomTabBar`** ([bottom-tab-bar.tsx](./apps/mobile/src/components/bottom-tab-bar.tsx)): Floating capsule dock (`borderRadius: 28`, `maxWidth: 420`) with `Animated.spring` sliding pill, non-private live micro-badges, and `BOTTOM_DOCK_CLEARANCE = 108`. Shown only on `TOP_LEVEL_DOCK_ROUTES`; automatically hidden on detail/chat sub-routes.
+- **`ModuleSwitcherModal`** ([module-switcher.tsx](./apps/mobile/src/components/module-switcher.tsx)): 2×2 Quick Jump bento grid (`Today`, `Vault`, `Remote Mac`, `Settings`), reorderable pinned dock slots, and grouped module directory.
+- **Sessions Hub → Full-Screen Chat + Files** (`/modules/mac-pilot` → `/modules/mac-pilot/chat` & `/modules/mac-pilot/files`): Hub lists `Workspaces` + date-grouped sessions (`Today`, `Yesterday`, `Previous 7 Days`, `Older`) with the Bottom Dock; tapping a session pushes a full-screen chat with the composer flush at the bottom edge. Files & Media maintains a folder navigation back-stack (`historyStack` + `BackHandler`) so Back pops to the previous folder before exiting to the Hub. Daemon setup & connection testing live solely in **Settings** (no separate Monitor screen).
+
+## 3. Typography & Ergonomics Guardrails
+
+- **Tabular Numerals (`TABULAR_NUMS`):** Mandatory on all countdown timers, INR paise currency totals, percentages, streaks, and badge counters.
+- **Forms:** Every form uses `react-hook-form` + `zod` (`@hookform/resolvers/zod`) with inline validation errors.
+- **Zero-Private-Data OS Surfaces:** Notifications and Live Surfaces (Dynamic Island / Live Alerts) never expose Vault secrets, encrypted Journal text, or INR amounts.

@@ -28,6 +28,22 @@ _Avoid_: Backlink-only, foreign key
 An action-gated spotlight walkthrough (`TourProvider` + `<TourTarget>`) that locks `Next` until the user performs the target action, split into a Core Tour and per-module mini-tours.
 _Avoid_: Onboarding wizard, static carousel
 
+**Live Surface**:
+The OS-level real-time capsule surface (iOS `ActivityKit` Dynamic Island + Lock Screen Live Activity, Android 16 `Notification.ProgressStyle` / OnePlus Live Alerts, and Android ≤15 ongoing notification fallback) reserved strictly for active **Blocking Action Gates** (`HARD_BLOCK`) and active **Focus Timers**, enforcing zero private data exposure.
+_Avoid_: Notification banner, status bar widget
+
+**Bottom Dock**:
+The floating capsule navigation bar on top-level Spine mobile screens displaying **Today**, up to 3 pinned/starred modules (with live non-private status dots), and the **Modules** switcher modal.
+_Avoid_: Tab drawer, footer menu
+
+**Theme Studio**:
+The in-app palette switcher in Settings offering 6 curated open-source themes (`Monochrome Light`, `Monochrome Dark`, `Gruvbox Dark`, `Catppuccin Mocha`, `Tokyo Night`, `Nord`) persisted locally via `useThemeStore`.
+_Avoid_: Skin selector, color override
+
+**Remote Mac**:
+An optional, cleanly decoupled remote-control companion module (`/modules/mac-pilot`, short label `Remote`) connecting Spine mobile directly to a standalone Mac daemon over LAN/Tailscale for coding agents, file search/streaming, and Mac health monitoring; never touches Spine's **DEK** or sync outbox.
+_Avoid_: Cloud bridge, Spine AI server, Mac Pilot
+
 ## Security & Vault
 
 **DEK (Data Encryption Key)**:

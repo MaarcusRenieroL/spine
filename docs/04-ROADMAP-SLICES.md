@@ -29,7 +29,7 @@
 ## `SPINE-0.3.x` — INR Double-Entry Finance Tracker
 - [x] **`SPINE-0.3.0`:** Double-entry integer paise (`INR`) ledger engine & Accounts CRUD (Bank, UPI, **Cash in Hand**, Credit Cards, Loans, Income/Expense/Equity) + Transfers & Multi-Splits.
 - [x] **`SPINE-0.3.1`:** Primary Finance Email Ingestion (inbound webhook `/api/v1/finance/inbound-email` + parser) & SHA-256 deduplication. Background Google OAuth2 Gmail polling worker (`gmail_connections` + `GmailFinanceWorker`) implemented; optional IMAP fallback deferred to `SPINE-1.x`.
-- [x] **`SPINE-0.3.2`:** On-Device & CSV Ingestion: Bank/UPI alert parser (HDFC, Canara, SBI, ICICI, GPay/UPI), `/api/v1/finance/ingest` hook, and CSV statement importer *(no SMS/notification listening; server PDF statement extraction deferred to `SPINE-1.x`)*.
+- [x] **`SPINE-0.3.2`:** On-Device & CSV Ingestion: Bank/UPI alert parser (HDFC, Canara, SBI, ICICI, GPay/UPI), `/api/v1/finance/ingest` hook, CSV statement importer, and server-side PDF statement parser (`/api/v1/finance/import-pdf`) *(no SMS/notification listening; deferred to `SPINE-1.x`)*.
 - [x] **`SPINE-0.3.3`:** Rule-Based Auto-Categorization, merchant normalization, and fast untriaged (`PENDING`) transaction inbox.
 - [x] **`SPINE-0.3.4`:** Monthly Category Budgets, rollover toggle, and live **Daily Safe-to-Spend** engine.
 - [x] **`SPINE-0.3.5`:** Credit Card Tracker (statement cycle, due date, billed/unbilled, utilization %, due-date Blocking Alerts) & EMIs/Loans Tracker (principal, EMI, remaining tenure, payment calendar).
@@ -69,6 +69,7 @@
 - **`SPINE-0.8.3`:** Reviews & Analytics (auto-generated Weekly/Monthly/Yearly scorecards across all modules, saved into Knowledge Base → Journal, optional Sunday evening Blocking Alert).
 
 ## `SPINE-0.9.x` — Pre-Release Hardening, Backup & Full QA
+- [x] **`SPINE-0.9.x` (Companion):** Upgraded floating **Bottom Dock** (animated sliding active pill, non-private live status badges, pinned module reordering, 2×2 Quick Jump bento grid), decoupled **Remote Mac** Sessions Hub + full-screen Chat (`/modules/mac-pilot` with auto-titled global threads, date-grouped sessions, and clean Monitor), Calendar direct entity navigation, and **Theme Studio** (6 open-source themes + unified Settings).
 - **`SPINE-0.9.0`:** `.spinebackup` full encrypted local + server export/restore archive & disaster-recovery drill.
 - **`SPINE-0.9.1`:** Performance & low-RAM VPS profiling (< 600 MB target), offline conflict-resolution stress tests, and security/crypto audit.
 - **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.

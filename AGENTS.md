@@ -5,6 +5,7 @@ Spine is a single-user, self-hosted, offline-first Personal Operating System. Re
 ## Context Pointers
 
 - [PRODUCT.md](./PRODUCT.md) — product purpose, target platforms (Android daily driver + iOS Simulator), and locked-in architectural constraints.
+- [DESIGN.md](./DESIGN.md) — visual design system, 6 open-source themes, layout patterns (`HeroBanner`, Bottom Dock, Hub→Chat), and UI guardrails.
 - [GLOSSARY.md](./GLOSSARY.md) — canonical domain vocabulary (`_Avoid_` lists retired or ambiguous synonyms). Read before naming new types, tables, or UI labels.
 - [docs/01-PRD.md](./docs/01-PRD.md) — full 17-module target specification.
 - [docs/02-ARCHITECTURE.md](./docs/02-ARCHITECTURE.md) — implemented system architecture, auth, and crypto boundaries.
@@ -18,6 +19,12 @@ Spine is a single-user, self-hosted, offline-first Personal Operating System. Re
 - **Zero-knowledge boundary:** Vault items and encrypted Journal entries are encrypted client-side with Argon2id + AES-256-GCM. Server workers, sync endpoints, and future AI (`SPINE-3.0.x`) only ever see opaque ciphertext.
 - **Safety whitelist on Blocking:** Enforced Blocking Action Gates and future OS-level blockers always preserve access to Dialer, UPI/Banking, Maps, Camera, and Emergency SOS.
 - **Finance money representation:** Store all INR amounts as integer paise; never use floating-point numbers for money.
+
+## Engineering Methodology (for AI Agents & Contributors)
+
+- **Type-first invariants (Matt Pocock):** Model domain boundaries with Zod schemas (`packages/types/src/entity-specs.ts`, form schemas) as the single source of truth; derive TypeScript types and runtime validation from one place, write red-green unit tests for domain rules, and strictly reuse [GLOSSARY.md](./GLOSSARY.md) terms.
+- **Good-taste simplicity (Linus Torvalds):** Prefer clean data structures over special-case `if/else` chains; keep functions shallow with early returns, eliminate dead code and redundant wrappers, and preserve clear ownership boundaries (e.g., Remote Mac daemon stays decoupled from Spine Vault/Sync).
+- **Tight verification loops (Andrej Karpathy):** Make minimal, verifiable changes, never swallow errors silently, and run `pnpm lint`, `pnpm typecheck`, and the affected Vitest suites after every batch of edits before declaring work done.
 
 ## Living Documentation Rule
 

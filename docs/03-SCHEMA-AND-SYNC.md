@@ -106,7 +106,8 @@ Their columns come from `EntitySpec.columns`:
   `trigger_tag`, `source`
 - **focus_sessions:** `mode`, `label`, `planned_duration_sec`,
   `actual_duration_sec`, `status`, `strict_lock`, `linked_habit_id`,
-  `linked_task_id`, `linked_project_id`, `started_at_ms`, `ended_at_ms`, `notes`
+  `linked_task_id`, `linked_project_id`, `started_at_ms`, `resumed_at_ms`,
+  `ended_at_ms`, `notes`
 - **app_blocker_rules:** `rule_type`, `name`, `is_enabled`, `package_or_domain`,
   `daily_cap_mins`, `weekly_grace_mins`, `used_grace_mins`,
   `earn_to_unlock_enabled`, `earn_habit_ids` (JSON), `reels_blocked_today`,
