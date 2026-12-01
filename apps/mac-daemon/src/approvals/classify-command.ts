@@ -6,13 +6,13 @@
  * each one, and returns the most restrictive decision.
  */
 
-import type { DaemonConfig } from "../core/config";
+import type { DaemonConfig } from "../core/config.js";
 import {
   type ApprovalDecision,
   classifySingleCommand,
   normalizeCommand,
   splitCommands,
-} from "./policy";
+} from "./policy.js";
 
 /**
  * Classify a full command string (may contain chained commands).

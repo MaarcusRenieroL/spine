@@ -5,11 +5,11 @@
  * Returns only adapters that are currently available for routing.
  */
 
-import type { DaemonConfig } from "../core/config";
-import { type AgyAdapterDeps, createAgyAdapter } from "./agy";
-import { type OllamaAdapterDeps, createOllamaAdapter } from "./ollama";
-import type { AgentAdapter, AgentId, AgentStatus } from "./types";
-import { createUnavailableAdapter } from "./unavailable";
+import type { DaemonConfig } from "../core/config.js";
+import { type AgyAdapterDeps, createAgyAdapter } from "./agy.js";
+import { type OllamaAdapterDeps, createOllamaAdapter } from "./ollama.js";
+import type { AgentAdapter, AgentId, AgentStatus } from "./types.js";
+import { createUnavailableAdapter } from "./unavailable.js";
 
 /** Registry dependencies for testability. */
 export interface RegistryDeps {

@@ -5,7 +5,13 @@
  * respects timeout and abort signals.
  */
 
-import type { AgentAdapter, AgentId, AgentRunOptions, AgentRunResult, AgentStatus } from "./types";
+import type {
+  AgentAdapter,
+  AgentId,
+  AgentRunOptions,
+  AgentRunResult,
+  AgentStatus,
+} from "./types.js";
 
 /** Default Ollama base URL; can be overridden for testing. */
 const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
@@ -131,7 +137,7 @@ export function createOllamaAdapter(deps: OllamaAdapterDeps): AgentAdapter {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              model: "llama3.2", // Default model; could be made configurable
+              model: availabilityCache?.activeModel || "llama3.2",
               prompt,
               stream: true,
             }),

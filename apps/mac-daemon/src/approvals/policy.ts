@@ -7,7 +7,7 @@
  */
 
 import type { ApprovalCategory } from "@spine/types";
-import type { DaemonConfig } from "../core/config";
+import type { DaemonConfig } from "../core/config.js";
 
 export type ApprovalDecision =
   | { needsApproval: false; category: null; summary?: string; detail?: string }
@@ -571,11 +571,6 @@ export function classifySingleCommand(
     };
   }
 
-  // Check read-only safe commands first (allowlist)
-  if (isReadOnlySafe(normalizedCommand)) {
-    return { needsApproval: false, category: null };
-  }
-
   // Check each category in priority order (most restrictive first)
   const sudoResult = detectSudoOrSystem(normalizedCommand);
   if (sudoResult) {
@@ -605,6 +600,11 @@ export function classifySingleCommand(
       summary: deleteResult.summary,
       detail: deleteResult.detail,
     };
+  }
+
+  // Check read-only safe commands only after dangerous-command detectors
+  if (isReadOnlySafe(normalizedCommand)) {
+    return { needsApproval: false, category: null };
   }
 
   const pushResult = detectGitPushOrMain(normalizedCommand);

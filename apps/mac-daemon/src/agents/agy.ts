@@ -6,7 +6,13 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import type { AgentAdapter, AgentId, AgentRunOptions, AgentRunResult, AgentStatus } from "./types";
+import type {
+  AgentAdapter,
+  AgentId,
+  AgentRunOptions,
+  AgentRunResult,
+  AgentStatus,
+} from "./types.js";
 
 /** Default path to the agy binary; can be overridden for testing. */
 const DEFAULT_AGY_PATH = "/Users/maarcusrenierol/.local/bin/agy";

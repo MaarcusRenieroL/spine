@@ -36,7 +36,15 @@ export async function browseDirectory(
   const entries: FileEntry[] = await Promise.all(
     dirents.map(async (dirent) => {
       const fullPath = `${resolvedPath}/${dirent.name}`;
-      const stats = await stat(fullPath);
+      let size = 0;
+      let modifiedAt = new Date(0).toISOString();
+      try {
+        const stats = await stat(fullPath);
+        if (!dirent.isDirectory()) size = stats.size;
+        modifiedAt = stats.mtime.toISOString();
+      } catch {
+        // Broken symlink or unreadable entry should not crash directory listing
+      }
 
       const sensitivity = classifySensitivity(fullPath, config);
       const mimeType = dirent.isDirectory() ? "inode/directory" : getMimeType(dirent.name);
@@ -44,11 +52,11 @@ export async function browseDirectory(
       return {
         path: fullPath,
         name: dirent.name,
-        size: dirent.isDirectory() ? 0 : stats.size,
+        size,
         isDir: dirent.isDirectory(),
         mimeType,
         isSensitive: sensitivity.isSensitive,
-        modifiedAt: stats.mtime.toISOString(),
+        modifiedAt,
       };
     }),
   );

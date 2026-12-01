@@ -362,6 +362,20 @@ export class DaemonStore {
     return this.sessions.get(id) ?? null;
   }
 
+  findSessionByConversationId(conversationId: string): SessionRecord | null {
+    for (const s of this.sessions.values()) {
+      if (s.conversationId === conversationId) return s;
+    }
+    return null;
+  }
+
+  findSessionForTask(taskId: string): SessionRecord | null {
+    for (const s of this.sessions.values()) {
+      if (s.taskIds.includes(taskId)) return s;
+    }
+    return null;
+  }
+
   listSessions(): SessionSummary[] {
     return [...this.sessions.values()]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

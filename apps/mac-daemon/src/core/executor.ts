@@ -67,8 +67,13 @@ export class CommandExecutor {
 
     // --- Approval gate, before any agent is chosen. ---
     const decision = classifyCommand(input.prompt, config);
+    const existingByIdOrConv = input.sessionId
+      ? (store.getSession(input.sessionId) ??
+        store.findSessionByConversationId(input.sessionId) ??
+        null)
+      : null;
     const session =
-      (input.sessionId ? store.getSession(input.sessionId) : null) ??
+      existingByIdOrConv ??
       (input.projectId
         ? (store.sessionForProject(input.projectId) ??
           store.createSession({ projectId: input.projectId }))
@@ -174,9 +179,18 @@ export class CommandExecutor {
     const task = this.deps.store.getTask(approval.taskId);
     if (!task) return null;
 
+    const sessionForTask = this.deps.store.findSessionForTask(task.id);
+
     if (!approve) {
       const cancelled = this.deps.store.updateTask(task.id, { status: "cancelled" });
       if (cancelled) this.publishTask(cancelled);
+      if (sessionForTask) {
+        this.deps.store.appendMessage(sessionForTask.id, {
+          role: "assistant",
+          content: "Command denied by user.",
+          createdAt: new Date().toISOString(),
+        });
+      }
       return cancelled;
     }
 
@@ -185,6 +199,13 @@ export class CommandExecutor {
     if (!adapter) {
       const failed = this.deps.store.updateTask(task.id, { status: "failed", summary: "no agent" });
       if (failed) this.publishTask(failed);
+      if (sessionForTask) {
+        this.deps.store.appendMessage(sessionForTask.id, {
+          role: "assistant",
+          content: "No agent available to execute approved command.",
+          createdAt: new Date().toISOString(),
+        });
+      }
       return failed;
     }
     const agentId = adapter.id;
@@ -204,13 +225,30 @@ export class CommandExecutor {
         summary: output.slice(0, 400),
       });
       if (done) this.publishTask(done);
+      if (sessionForTask) {
+        this.deps.store.appendMessage(sessionForTask.id, {
+          role: "assistant",
+          content: output || "(no output)",
+          agentId,
+          createdAt: new Date().toISOString(),
+        });
+      }
       return done;
     } catch (err) {
+      const message = err instanceof Error ? err.message : "agent failed";
       const failed = this.deps.store.updateTask(task.id, {
         status: "failed",
-        summary: err instanceof Error ? err.message : "agent failed",
+        summary: message,
       });
       if (failed) this.publishTask(failed);
+      if (sessionForTask) {
+        this.deps.store.appendMessage(sessionForTask.id, {
+          role: "assistant",
+          content: `Error: ${message}`,
+          agentId,
+          createdAt: new Date().toISOString(),
+        });
+      }
       return failed;
     }
   }

@@ -355,7 +355,8 @@ export function attachWebSocket(server: Server, hub: WsHub): WebSocketServer {
 
   wss.on("connection", (ws: WebSocket) => {
     // `ws` already exposes send/close/readyState, which is all SocketLike needs.
-    hub.attach(ws as unknown as SocketLike);
+    const detach = hub.attach(ws as unknown as SocketLike);
+    ws.on("close", detach);
   });
 
   server.on("upgrade", (req, socket, head) => {

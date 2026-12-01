@@ -4,7 +4,7 @@
  * Reports available: false without throwing, never attempts to run.
  */
 
-import type { AgentAdapter, AgentId, AgentStatus } from "./types";
+import type { AgentAdapter, AgentId, AgentStatus } from "./types.js";
 
 /** Creates an unavailable adapter for the given agent ID. */
 export function createUnavailableAdapter(id: AgentId, reason = "not installed"): AgentAdapter {
