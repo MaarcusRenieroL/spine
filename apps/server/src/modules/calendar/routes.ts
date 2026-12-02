@@ -48,7 +48,23 @@ export function createCalendarRoutes(
     return c.json({ url: buildGcalAuthUrl(config, state) });
   });
 
+  function escapeHtml(raw: string): string {
+    return raw
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   app.get("/gcal/callback", async (c) => {
+    const oauthError = c.req.query("error");
+    if (oauthError) {
+      return c.html(
+        `<html><body style='font-family:sans-serif;padding:24px'><h2>Google Sign-In Cancelled</h2><p>${escapeHtml(oauthError)}</p></body></html>`,
+        400,
+      );
+    }
     const code = c.req.query("code");
     const state = c.req.query("state");
     if (!code || !state) {
@@ -66,47 +82,54 @@ export function createCalendarRoutes(
       return c.json({ error: "Expired or invalid OAuth state" }, 400);
     }
 
-    const tokens = await exchangeGcalAuthCode(config, code, fetchFn);
-    const existing = await db.getGcalConnection(userId);
-    const encryptedRefresh = tokens.refresh_token
-      ? encryptGcalRefreshToken(tokens.refresh_token, config.serverMasterKey)
-      : existing?.refresh_token_encrypted_json;
+    try {
+      const tokens = await exchangeGcalAuthCode(config, code, fetchFn);
+      const existing = await db.getGcalConnection(userId);
+      const encryptedRefresh = tokens.refresh_token
+        ? encryptGcalRefreshToken(tokens.refresh_token, config.serverMasterKey)
+        : existing?.refresh_token_encrypted_json;
 
-    if (!encryptedRefresh) {
+      if (!encryptedRefresh) {
+        return c.json(
+          { error: "Google did not return a refresh_token. Revoke access and reconnect." },
+          400,
+        );
+      }
+
+      const email = await fetchGoogleUserEmail(tokens.access_token, fetchFn);
+      const nowMs = Date.now();
+      await db.upsertGcalConnection({
+        user_id: userId,
+        email: email ?? existing?.email ?? null,
+        refresh_token_encrypted_json: encryptedRefresh,
+        calendar_id: existing?.calendar_id ?? "primary",
+        sync_token: existing?.sync_token ?? null,
+        last_synced_at_ms: existing?.last_synced_at_ms ?? null,
+        created_at_ms: existing?.created_at_ms ?? nowMs,
+        updated_at_ms: nowMs,
+      });
+
+      const syncRes = await syncGoogleCalendarForUser(db, config, userId, fetchFn).catch(() => ({
+        pulled: 0,
+        deleted: 0,
+        pushed: 0,
+        nextSyncToken: null,
+      }));
+
+      return c.html(
+        `<html><body style="font-family:-apple-system,sans-serif;background:#FFF;color:#09090B;padding:32px;max-width:460px;margin:40px auto;border:1px solid #E4E4E7;border-radius:14px;">
+          <h2 style="margin-top:0">Google Calendar Connected</h2>
+          <p style="color:#52525B">Account: <strong>${escapeHtml(email ?? "Connected")}</strong></p>
+          <p style="color:#52525B">Initial sync pulled ${syncRes.pulled} event(s) and pushed ${syncRes.pushed} event(s).</p>
+          <p style="color:#71717A;font-size:13px;">You can close this tab and return to Spine.</p>
+        </body></html>`,
+      );
+    } catch (err) {
       return c.json(
-        { error: "Google did not return a refresh_token. Revoke access and reconnect." },
-        400,
+        { error: err instanceof Error ? err.message : "Google Calendar OAuth callback failed" },
+        502,
       );
     }
-
-    const email = await fetchGoogleUserEmail(tokens.access_token, fetchFn);
-    const nowMs = Date.now();
-    await db.upsertGcalConnection({
-      user_id: userId,
-      email: email ?? existing?.email ?? null,
-      refresh_token_encrypted_json: encryptedRefresh,
-      calendar_id: existing?.calendar_id ?? "primary",
-      sync_token: existing?.sync_token ?? null,
-      last_synced_at_ms: existing?.last_synced_at_ms ?? null,
-      created_at_ms: existing?.created_at_ms ?? nowMs,
-      updated_at_ms: nowMs,
-    });
-
-    const syncRes = await syncGoogleCalendarForUser(db, config, userId, fetchFn).catch(() => ({
-      pulled: 0,
-      deleted: 0,
-      pushed: 0,
-      nextSyncToken: null,
-    }));
-
-    return c.html(
-      `<html><body style="font-family:-apple-system,sans-serif;background:#FFF;color:#09090B;padding:32px;max-width:460px;margin:40px auto;border:1px solid #E4E4E7;border-radius:14px;">
-        <h2 style="margin-top:0">Google Calendar Connected</h2>
-        <p style="color:#52525B">Account: <strong>${email ?? "Connected"}</strong></p>
-        <p style="color:#52525B">Initial sync pulled ${syncRes.pulled} event(s) and pushed ${syncRes.pushed} event(s).</p>
-        <p style="color:#71717A;font-size:13px;">You can close this tab and return to Spine.</p>
-      </body></html>`,
-    );
   });
 
   app.post("/gcal/sync", requireAuth, async (c) => {

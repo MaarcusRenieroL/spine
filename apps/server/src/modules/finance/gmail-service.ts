@@ -55,7 +55,7 @@ export function encryptRefreshToken(refreshToken: string, serverMasterKey: Uint8
 
 export function decryptRefreshToken(encryptedJson: string, serverMasterKey: Uint8Array): string {
   const envelope = JSON.parse(encryptedJson) as DualLayerEnvelope;
-  return new TextDecoder().decode(decryptDualLayer(serverMasterKey, envelope));
+  return new TextDecoder().decode(decryptDualLayer(serverMasterKey, envelope, GMAIL_AAD));
 }
 
 export async function exchangeGmailAuthCode(

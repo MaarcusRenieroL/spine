@@ -56,7 +56,7 @@ export function decryptGcalRefreshToken(
   serverMasterKey: Uint8Array,
 ): string {
   const envelope = JSON.parse(encryptedJson) as DualLayerEnvelope;
-  return new TextDecoder().decode(decryptDualLayer(serverMasterKey, envelope));
+  return new TextDecoder().decode(decryptDualLayer(serverMasterKey, envelope, GCAL_AAD));
 }
 
 export async function exchangeGcalAuthCode(
@@ -208,7 +208,7 @@ export async function syncGoogleCalendarForUser(
   const accessToken = await refreshGcalAccessToken(config, refreshToken, fetchFn);
   const calendarId = conn.calendar_id || "primary";
 
-  async function pullPage(syncToken: string | null) {
+  async function pullPage(syncToken: string | null, pageToken?: string | null) {
     const url = new URL(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
     );
@@ -217,25 +217,41 @@ export async function syncGoogleCalendarForUser(
     if (syncToken) {
       url.searchParams.set("syncToken", syncToken);
     }
+    if (pageToken) {
+      url.searchParams.set("pageToken", pageToken);
+    }
     return fetchFn(url.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   }
 
-  let res = await pullPage(conn.sync_token);
-  if (res.status === 410 && conn.sync_token) {
-    // Incremental syncToken expired; fall back to full sync.
-    res = await pullPage(null);
-  }
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Google Calendar pull failed (${res.status}): ${errText}`);
+  let activeSyncToken = conn.sync_token;
+  let pageToken: string | null = null;
+  const allItems: GcalEventItem[] = [];
+  let finalSyncToken: string | undefined;
+
+  for (let page = 0; page < 20; page += 1) {
+    let res = await pullPage(activeSyncToken, pageToken);
+    if (res.status === 410 && activeSyncToken && page === 0) {
+      activeSyncToken = null;
+      res = await pullPage(null, null);
+    }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Google Calendar pull failed (${res.status}): ${errText}`);
+    }
+    const pageData = (await res.json()) as {
+      items?: GcalEventItem[];
+      nextPageToken?: string;
+      nextSyncToken?: string;
+    };
+    if (pageData.items) allItems.push(...pageData.items);
+    if (pageData.nextSyncToken) finalSyncToken = pageData.nextSyncToken;
+    if (!pageData.nextPageToken) break;
+    pageToken = pageData.nextPageToken;
   }
 
-  const data = (await res.json()) as {
-    items?: GcalEventItem[];
-    nextSyncToken?: string;
-  };
+  const data = { items: allItems, nextSyncToken: finalSyncToken };
 
   const existingRecords = await listAllCalendarRecords(db, userId);
   const byGoogleId = new Map(

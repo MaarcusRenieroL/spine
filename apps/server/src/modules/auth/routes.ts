@@ -328,7 +328,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     });
   });
 
-  app.post("/refresh", async (c) => {
+  app.post("/refresh", authRateLimit, async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = RefreshTokenRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -388,7 +388,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     return c.json({ ok: true });
   });
 
-  app.delete("/account", requireAuth, async (c) => {
+  app.delete("/account", authRateLimit, requireAuth, async (c) => {
     const user = c.get("authUser");
     const body = await c.req.json().catch(() => null);
     const parsed = PasswordConfirmRequestSchema.safeParse(body);
@@ -408,7 +408,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     return c.json({ ok: true });
   });
 
-  app.post("/change-password", requireAuth, async (c) => {
+  app.post("/change-password", authRateLimit, requireAuth, async (c) => {
     const user = c.get("authUser");
     const session = c.get("authSession");
     const body = await c.req.json().catch(() => null);
@@ -506,7 +506,7 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
     });
   });
 
-  app.post("/two-factor/disable", requireAuth, async (c) => {
+  app.post("/two-factor/disable", authRateLimit, requireAuth, async (c) => {
     const user = c.get("authUser");
     const body = await c.req.json().catch(() => null);
     const parsed = PasswordConfirmRequestSchema.safeParse(body);

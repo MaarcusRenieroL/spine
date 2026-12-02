@@ -112,9 +112,18 @@ export async function handleGmailOAuthCallback(
   const state = c.req.query("state");
   const oauthError = c.req.query("error");
 
+  function escapeHtml(raw: string): string {
+    return raw
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   if (oauthError) {
     return c.html(
-      `<html><body style='font-family:sans-serif;padding:24px'><h2>Google Sign-In Cancelled</h2><p>${oauthError}</p></body></html>`,
+      `<html><body style='font-family:sans-serif;padding:24px'><h2>Google Sign-In Cancelled</h2><p>${escapeHtml(oauthError)}</p></body></html>`,
       400,
     );
   }
@@ -178,7 +187,7 @@ export async function handleGmailOAuthCallback(
     return c.html(
       `<html><body style="font-family:-apple-system,sans-serif;background:#FFF;color:#09090B;padding:32px;max-width:460px;margin:40px auto;border:1px solid #E4E4E7;border-radius:14px;">
         <h2 style="margin-top:0">Gmail Connected to Spine</h2>
-        <p style="color:#52525B">Account: <strong>${email ?? "Connected"}</strong></p>
+        <p style="color:#52525B">Account: <strong>${escapeHtml(email ?? "Connected")}</strong></p>
         <p style="color:#52525B">Initial sync scanned ${syncResult.scanned} email(s) and imported ${syncResult.imported} transaction(s).</p>
         <p style="color:#52525B">You can close this window and return to Spine.</p>
       </body></html>`,
