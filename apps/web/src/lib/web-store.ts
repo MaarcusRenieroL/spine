@@ -335,10 +335,10 @@ export class SpineWebStore {
               mutation_id: m.id,
               entity_id: m.entityId,
               entity_type: m.entityType,
-              op: m.op,
+              op: m.op.toUpperCase(),
               payload: m.payload,
-              version: m.version,
-              client_updated_at_ms: m.createdAtMs,
+              base_version: m.version,
+              created_at_ms: m.createdAtMs,
             })),
           }),
         });
@@ -360,26 +360,30 @@ export class SpineWebStore {
       const body = (await pullRes.json()) as {
         next_seq?: number;
         records?: Array<{
-          id: string;
+          id?: string;
+          entity_id?: string;
           entity_type: WebEntityType;
           payload: Record<string, unknown>;
           version: number;
           updated_at_ms: number;
           deleted?: boolean;
+          deleted_at_ms?: number | null;
         }>;
       };
 
       const records = body.records ?? [];
       for (const remote of records) {
-        const local = await this.adapter.getEntity(remote.id);
+        const remoteId = remote.entity_id ?? remote.id;
+        if (!remoteId) continue;
+        const local = await this.adapter.getEntity(remoteId);
         if (!local || remote.updated_at_ms >= local.updatedAtMs) {
           await this.adapter.putEntity({
-            id: remote.id,
+            id: remoteId,
             entityType: remote.entity_type,
             payload: remote.payload ?? {},
             version: remote.version ?? 1,
             updatedAtMs: remote.updated_at_ms ?? Date.now(),
-            deleted: Boolean(remote.deleted),
+            deleted: Boolean(remote.deleted_at_ms ?? remote.deleted),
           });
         }
       }
