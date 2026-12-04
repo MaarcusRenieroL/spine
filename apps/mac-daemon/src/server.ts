@@ -25,6 +25,12 @@ import { listProjects } from "./core/projects.js";
 import { routeCommand } from "./core/router.js";
 import type { DaemonStore } from "./core/store.js";
 import type { SocketLike, WsHub } from "./core/ws-hub.js";
+import {
+  DESKTOP_CAPABILITIES,
+  DesktopActionSchema,
+  classifyDesktopActionTier,
+  executeDesktopAction,
+} from "./desktop/actions.js";
 
 export const WS_PATH = "/api/v1/ws";
 
@@ -232,6 +238,34 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
       approval: { id: c.req.param("approvalId"), status: approve ? "approved" : "denied" },
       task,
     });
+  });
+
+  // --- desktop control (Sky-style) ----------------------------------------
+  app.get("/api/v1/desktop/capabilities", (c) => c.json({ capabilities: DESKTOP_CAPABILITIES }));
+
+  app.post("/api/v1/desktop/action", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid JSON body" }, 400);
+    }
+    const rawAction = (body as { action?: unknown } | null)?.action ?? body;
+    const parsed = DesktopActionSchema.safeParse(rawAction);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "invalid desktop action" }, 400);
+    }
+    const tier = classifyDesktopActionTier(parsed.data);
+    const confirmed = Boolean((body as { confirmed?: unknown } | null)?.confirmed);
+    if (tier >= 2 && !confirmed) {
+      return c.json({ requiresConfirmation: true, tier, action: parsed.data }, 409);
+    }
+    try {
+      const result = await executeDesktopAction(parsed.data);
+      return c.json(result);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "desktop action failed" }, 500);
+    }
   });
 
   // --- files --------------------------------------------------------------
