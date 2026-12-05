@@ -46,3 +46,5 @@ export * from "./habits.js";
 export * from "./tasks.js";
 export * from "./calendar.js";
 export * from "./goals.js";
+export * from "./health.js";
+export * from "./knowledge.js";

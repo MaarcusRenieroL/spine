@@ -37,6 +37,8 @@ export const SYNC_ENTITY_TYPES = [
   "note",
   "note_link",
   "note_version",
+  "bookmark",
+  "journal_entry",
   "exercise",
   "workout",
   "workout_set",
