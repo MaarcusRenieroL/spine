@@ -4,6 +4,7 @@ import { SettingsScreen, type SettingsSection } from "../../src/screens/settings
 const VALID_SECTIONS = new Set<SettingsSection>([
   "appearance",
   "remote-mac",
+  "jarvis",
   "account",
   "notifications",
   "backup",

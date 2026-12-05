@@ -53,7 +53,9 @@ import {
   passwordConfirmSchema,
 } from "../schemas/app-form-schemas";
 import { useAuthStore } from "../state/auth-store";
+import { useJarvisStore } from "../state/jarvis-store";
 import { useMacPilotStore } from "../state/mac-pilot-store";
+import { useOnboardingStore } from "../state/onboarding-store";
 import { useSyncStore } from "../state/sync-store";
 import { useThemeStore } from "../state/theme-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
@@ -89,11 +91,18 @@ const daemonUrlFormSchema = z.object({
 
 type DaemonUrlFormValues = z.infer<typeof daemonUrlFormSchema>;
 
-export type SettingsSection = "appearance" | "remote-mac" | "account" | "notifications" | "backup";
+export type SettingsSection =
+  | "appearance"
+  | "remote-mac"
+  | "jarvis"
+  | "account"
+  | "notifications"
+  | "backup";
 
 const SECTION_TITLES: Record<SettingsSection, string> = {
   appearance: "Appearance & Fonts",
   "remote-mac": "Remote Mac",
+  jarvis: "Jarvis & AI",
   account: "Account & Sync",
   notifications: "Notifications",
   backup: "Backup & Recovery",
@@ -141,6 +150,9 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
   const saveDaemonUrl = useMacPilotStore((s) => s.saveDaemonUrl);
   const clearDaemonConnection = useMacPilotStore((s) => s.clearDaemonConnection);
   const setPreferredAgent = useMacPilotStore((s) => s.setPreferredAgent);
+  const jarvisConfig = useJarvisStore((s) => s.config);
+  const updateJarvisConfig = useJarvisStore((s) => s.updateConfig);
+  const setJarvisOpen = useJarvisStore((s) => s.setOpen);
 
   const [editingName, setEditingName] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -149,6 +161,9 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
   const [testingMac, setTestingMac] = useState(false);
   const [macTestMsg, setMacTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guidesResetNote, setGuidesResetNote] = useState<string | null>(null);
+  const resetAllModuleGuides = useOnboardingStore((s) => s.resetAllModuleGuides);
+  const completedGuidesCount = useOnboardingStore((s) => s.completedModules.length);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [availableRelease, setAvailableRelease] = useState<AppRelease | null>(null);
   const [updateCheckNote, setUpdateCheckNote] = useState<string | null>(null);
@@ -314,6 +329,20 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
               onPress={() => router.push("/settings/remote-mac")}
             />
             <ListRow
+              label="Jarvis & AI"
+              subtitle="NVIDIA NIM, Ollama & 3-tier approvals"
+              value={
+                jarvisConfig.provider === "nvidia"
+                  ? "NVIDIA"
+                  : jarvisConfig.provider === "ollama"
+                    ? "Ollama"
+                    : "Offline"
+              }
+              left={<Ionicons name="sparkles-outline" size={18} color={palette.fgMuted} />}
+              chevron
+              onPress={() => router.push("/settings/jarvis")}
+            />
+            <ListRow
               label="Account & Sync"
               subtitle={serverReachable ? "Connected" : "Offline"}
               value={
@@ -397,6 +426,106 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
               {FONT_PRESETS[fontId].description} — &ldquo;Focus on what matters today.&rdquo;
             </Text>
           </Card>
+
+          <SectionLabel label="Onboarding & Guides" />
+          <ListGroup>
+            <ListRow
+              label="Replay Setup Wizard"
+              subtitle="Re-pick focus goals, daily target, and modules"
+              left={<Ionicons name="sparkles-outline" size={18} color={palette.fgMuted} />}
+              chevron
+              onPress={() => router.push("/setup/rhythm")}
+            />
+            <ListRow
+              label="Reset Module Steppers"
+              subtitle={guidesResetNote ?? `${completedGuidesCount} module guides completed`}
+              left={<Ionicons name="refresh-outline" size={18} color={palette.fgMuted} />}
+              chevron
+              isLast
+              onPress={() => {
+                void resetAllModuleGuides().then(() => {
+                  setGuidesResetNote("All module steppers reset — they will appear on next visit.");
+                });
+              }}
+            />
+          </ListGroup>
+        </>
+      ) : null}
+
+      {section === "jarvis" ? (
+        <>
+          <SectionLabel label="Jarvis AI Provider" />
+          <Card>
+            <Select
+              label="Active Provider"
+              value={jarvisConfig.provider}
+              options={[
+                { value: "nvidia", label: "NVIDIA NIM", subtitle: "BYOK cloud models" },
+                { value: "ollama", label: "Ollama", subtitle: "Local network model" },
+                { value: "offline", label: "Offline Rules", subtitle: "No network required" },
+              ]}
+              onChange={(provider) => void updateJarvisConfig({ provider })}
+            />
+            {jarvisConfig.provider === "nvidia" ? (
+              <>
+                <Input
+                  label="NVIDIA NIM API Key"
+                  value={jarvisConfig.nvidiaApiKey}
+                  onChangeText={(nvidiaApiKey) => void updateJarvisConfig({ nvidiaApiKey })}
+                  placeholder="nvapi-..."
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Input
+                  label="NVIDIA Model"
+                  value={jarvisConfig.nvidiaModel}
+                  onChangeText={(nvidiaModel) => void updateJarvisConfig({ nvidiaModel })}
+                  placeholder="meta/llama-3.3-70b-instruct"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </>
+            ) : null}
+            {jarvisConfig.provider === "ollama" ? (
+              <>
+                <Input
+                  label="Ollama URL"
+                  value={jarvisConfig.ollamaUrl}
+                  onChangeText={(ollamaUrl) => void updateJarvisConfig({ ollamaUrl })}
+                  placeholder="http://127.0.0.1:11434"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Input
+                  label="Ollama Model"
+                  value={jarvisConfig.ollamaModel}
+                  onChangeText={(ollamaModel) => void updateJarvisConfig({ ollamaModel })}
+                  placeholder="llama3.2"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </>
+            ) : null}
+          </Card>
+
+          <SectionLabel label="Approvals & Launch" />
+          <ListGroup>
+            <SwitchRow
+              label="Auto-approve Tier 2 actions"
+              description="Tier 1 reads auto-run; Tier 3 shell & AppleScript always prompt"
+              value={jarvisConfig.autoApproveTier2}
+              onValueChange={(autoApproveTier2) => void updateJarvisConfig({ autoApproveTier2 })}
+            />
+            <ListRow
+              label="Open Jarvis Chat"
+              subtitle="Launch the assistant sheet now"
+              left={<Ionicons name="sparkles-outline" size={18} color={palette.fgMuted} />}
+              chevron
+              isLast
+              onPress={() => setJarvisOpen(true)}
+            />
+          </ListGroup>
         </>
       ) : null}
 

@@ -18,7 +18,7 @@ export type SystemHookIntent =
     }
   | {
       kind: "quick_action";
-      action: "focus" | "water" | "capture" | "cash-expense" | "habit-checkin";
+      action: "focus" | "water" | "capture" | "cash-expense" | "habit-checkin" | "jarvis";
       amountMl: number;
       habitId?: string;
     };
@@ -34,6 +34,7 @@ export interface SystemHookDeps {
   checkInHabit?: (habitId: string, checkinDate: string) => Promise<void>;
   hasActiveFocusSession: () => boolean;
   startFocusSession: () => Promise<void>;
+  openJarvis?: () => void;
   navigate: (route: string) => void;
   todayDate?: string;
 }
@@ -63,7 +64,8 @@ export function parseSystemHookUrl(url: string): SystemHookIntent | null {
       rawKind !== "water" &&
       rawKind !== "capture" &&
       rawKind !== "cash-expense" &&
-      rawKind !== "habit-checkin"
+      rawKind !== "habit-checkin" &&
+      rawKind !== "jarvis"
     ) {
       return null;
     }
@@ -132,19 +134,29 @@ export async function dispatchSystemHook(
       deps.navigate("/modules/habits");
       return;
     }
+    case "jarvis": {
+      deps.openJarvis?.();
+      return;
+    }
   }
 }
 
 export async function createLiveSystemHookDeps(
   navigate: (route: string) => void,
 ): Promise<SystemHookDeps> {
-  const [{ useInboxStore }, { useHealthStore }, { useFocusStore }, { useHabitsStore }] =
-    await Promise.all([
-      import("../state/inbox-store"),
-      import("../state/health-store"),
-      import("../state/focus-store"),
-      import("../state/habits-store"),
-    ]);
+  const [
+    { useInboxStore },
+    { useHealthStore },
+    { useFocusStore },
+    { useHabitsStore },
+    { useJarvisStore },
+  ] = await Promise.all([
+    import("../state/inbox-store"),
+    import("../state/health-store"),
+    import("../state/focus-store"),
+    import("../state/habits-store"),
+    import("../state/jarvis-store"),
+  ]);
 
   return {
     consumePendingShare,
@@ -159,6 +171,7 @@ export async function createLiveSystemHookDeps(
         label: "Quick Focus",
         planned_duration_sec: 25 * 60,
       }),
+    openJarvis: () => useJarvisStore.getState().setOpen(true),
     navigate,
   };
 }

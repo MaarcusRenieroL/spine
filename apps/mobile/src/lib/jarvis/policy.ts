@@ -1,0 +1,293 @@
+import { z } from "zod";
+
+export const MacDesktopActionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("get_frontmost_app") }),
+  z.object({ kind: z.literal("list_running_apps") }),
+  z.object({ kind: z.literal("get_clipboard") }),
+  z.object({ kind: z.literal("get_volume") }),
+  z.object({ kind: z.literal("get_screen_context") }),
+  z.object({ kind: z.literal("open_app"), appName: z.string().trim().min(1).max(120) }),
+  z.object({
+    kind: z.literal("open_url"),
+    url: z
+      .string()
+      .trim()
+      .url()
+      .refine((v) => /^https?:\/\//i.test(v), "Only http(s) URLs are supported"),
+  }),
+  z.object({
+    kind: z.literal("set_volume"),
+    level: z.number().int().min(0).max(100).optional(),
+    muted: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal("set_clipboard"), text: z.string().max(10_000) }),
+  z.object({
+    kind: z.literal("media_control"),
+    action: z.enum(["play_pause", "next", "previous"]),
+  }),
+  z.object({
+    kind: z.literal("run_shortcut"),
+    name: z.string().trim().min(1).max(120),
+    input: z.string().max(2000).optional(),
+  }),
+  z.object({ kind: z.literal("type_text"), text: z.string().min(1).max(1000) }),
+  z.object({
+    kind: z.literal("press_key"),
+    key: z.string().trim().min(1).max(40),
+    modifiers: z.array(z.enum(["command", "shift", "option", "control"])).optional(),
+  }),
+  z.object({
+    kind: z.literal("notify"),
+    title: z.string().trim().min(1).max(120),
+    message: z.string().trim().min(1).max(500),
+  }),
+  z.object({ kind: z.literal("run_applescript"), script: z.string().trim().min(1).max(5000) }),
+]);
+
+export type MacDesktopAction = z.infer<typeof MacDesktopActionSchema>;
+
+export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
+  z.object({ tool: z.literal("spine_today_summary") }),
+  z.object({
+    tool: z.literal("spine_create_task"),
+    title: z.string().trim().min(1).max(200),
+    dueDate: z.string().optional(),
+    priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_log_expense"),
+    amountInr: z.number().positive(),
+    description: z.string().trim().min(1).max(200),
+    category: z.string().trim().min(1).max(80).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_log_water"),
+    amountMl: z.number().int().min(50).max(5000).default(250),
+  }),
+  z.object({
+    tool: z.literal("spine_start_focus"),
+    durationMinutes: z.number().int().min(5).max(180).default(25),
+    label: z.string().trim().max(120).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_capture_inbox"),
+    text: z.string().trim().min(1).max(2000),
+  }),
+  z.object({
+    tool: z.literal("spine_create_automation"),
+    title: z.string().trim().min(1).max(140),
+    triggerHour: z.number().int().min(0).max(23).optional(),
+    triggerMinute: z.number().int().min(0).max(59).optional(),
+    message: z.string().trim().max(300).optional(),
+  }),
+  z.object({
+    tool: z.literal("mac_delegate_agent"),
+    prompt: z.string().trim().min(1).max(4000),
+    agent: z.enum(["agy", "opencode", "gemini", "ollama"]).optional(),
+    projectId: z.string().trim().optional(),
+  }),
+  z.object({
+    tool: z.literal("mac_desktop_action"),
+    action: MacDesktopActionSchema,
+  }),
+  z.object({
+    tool: z.literal("mac_run_shell"),
+    command: z.string().trim().min(1).max(2000),
+    projectId: z.string().trim().optional(),
+  }),
+]);
+
+export type JarvisToolCall = z.infer<typeof JarvisToolCallSchema>;
+
+export type JarvisTier = 1 | 2 | 3;
+
+export interface JarvisTierClassification {
+  tier: JarvisTier;
+  label: string;
+  reason: string;
+}
+
+export function classifyJarvisToolTier(toolCall: JarvisToolCall): JarvisTierClassification {
+  switch (toolCall.tool) {
+    case "spine_today_summary":
+      return {
+        tier: 1,
+        label: "Tier 1 · Read-Only",
+        reason: "Reads today's tasks, habits, and focus summary.",
+      };
+
+    case "mac_desktop_action": {
+      const kind = toolCall.action.kind;
+      if (
+        kind === "get_frontmost_app" ||
+        kind === "list_running_apps" ||
+        kind === "get_clipboard" ||
+        kind === "get_volume" ||
+        kind === "get_screen_context"
+      ) {
+        return {
+          tier: 1,
+          label: "Tier 1 · Read-Only",
+          reason: `Inspects Mac state (${kind}).`,
+        };
+      }
+      if (kind === "run_applescript") {
+        return {
+          tier: 3,
+          label: "Tier 3 · High Impact",
+          reason: "Executes arbitrary AppleScript on your Mac.",
+        };
+      }
+      return {
+        tier: 2,
+        label: "Tier 2 · Mac Action",
+        reason: `Performs desktop action (${kind}) on your Mac.`,
+      };
+    }
+
+    case "mac_run_shell":
+      return {
+        tier: 3,
+        label: "Tier 3 · Shell Command",
+        reason: "Executes a command directly on your Mac.",
+      };
+
+    case "mac_delegate_agent":
+      return {
+        tier: 2,
+        label: "Tier 2 · Coding Agent",
+        reason: "Delegates task to a Mac coding agent and streams output.",
+      };
+
+    default:
+      return {
+        tier: 2,
+        label: "Tier 2 · Spine Write",
+        reason: `Updates local Spine data (${toolCall.tool}).`,
+      };
+  }
+}
+
+export interface JarvisParsedIntent {
+  reply: string;
+  toolCall?: JarvisToolCall;
+}
+
+export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
+  const input = rawInput.trim();
+  const lower = input.toLowerCase();
+
+  if (
+    /\b(today|summary|briefing|status|what do i have)\b/i.test(lower) &&
+    !/\bmac\b/i.test(lower)
+  ) {
+    return {
+      reply: "Pulling up your Spine summary for today.",
+      toolCall: { tool: "spine_today_summary" },
+    };
+  }
+
+  const focusMatch = /\b(?:start\s+)?focus(?:\s+for)?\s+(\d{1,3})\s*(?:m|min|minutes?)?\b/i.exec(
+    lower,
+  );
+  if (focusMatch || /\bstart\s+(?:deep\s+)?focus\b/i.test(lower)) {
+    const mins = focusMatch?.[1] ? Math.min(180, Math.max(5, Number(focusMatch[1]))) : 25;
+    return {
+      reply: `Starting a ${mins}-minute deep focus session.`,
+      toolCall: { tool: "spine_start_focus", durationMinutes: mins },
+    };
+  }
+
+  const waterMatch = /\b(?:log|add|drink)\s+(\d{2,4})\s*ml\s*(?:of\s+)?water\b/i.exec(lower);
+  if (waterMatch || /\b(?:log|drink)\s+water\b/i.test(lower)) {
+    const ml = waterMatch?.[1] ? Math.min(5000, Math.max(50, Number(waterMatch[1]))) : 250;
+    return {
+      reply: `Logging ${ml} ml of water in Health.`,
+      toolCall: { tool: "spine_log_water", amountMl: ml },
+    };
+  }
+
+  const expenseMatch =
+    /\b(?:spent|expense|paid|log)\s+(?:₹|rs\.?|inr\s*)?(\d+(?:\.\d{1,2})?)\s+(?:on|for)\s+(.+)/i.exec(
+      input,
+    );
+  if (expenseMatch?.[1] && expenseMatch[2]) {
+    const amountInr = Number(expenseMatch[1]);
+    const description = expenseMatch[2].trim();
+    if (Number.isFinite(amountInr) && amountInr > 0 && description) {
+      return {
+        reply: `Logging ₹${amountInr} expense for "${description}".`,
+        toolCall: { tool: "spine_log_expense", amountInr, description },
+      };
+    }
+  }
+
+  const openAppMatch = /\bopen\s+([a-z0-9 ._-]+?)\s+on\s+(?:my\s+)?mac\b/i.exec(input);
+  if (openAppMatch?.[1]) {
+    const appName = openAppMatch[1].trim();
+    return {
+      reply: `Opening ${appName} on your Mac.`,
+      toolCall: {
+        tool: "mac_desktop_action",
+        action: { kind: "open_app", appName },
+      },
+    };
+  }
+
+  if (/\b(?:what(?:'s| is)\s+open|frontmost\s+app|active\s+app)\b.*\bmac\b/i.test(lower)) {
+    return {
+      reply: "Checking the active app on your Mac.",
+      toolCall: {
+        tool: "mac_desktop_action",
+        action: { kind: "get_frontmost_app" },
+      },
+    };
+  }
+
+  const autoMatch = /\b(?:create|set up|add)\s+(?:an?\s+)?automation(?:\s+to|\s+for)?\s+(.+)/i.exec(
+    input,
+  );
+  if (autoMatch?.[1]) {
+    const title = autoMatch[1].trim();
+    return {
+      reply: `Creating an offline automation rule: "${title}".`,
+      toolCall: {
+        tool: "spine_create_automation",
+        title,
+        message: title,
+      },
+    };
+  }
+
+  const taskMatch = /\b(?:add|create)\s+(?:a\s+)?task(?:\s+to)?\s+(.+)/i.exec(input);
+  if (taskMatch?.[1]) {
+    const title = taskMatch[1].trim();
+    return {
+      reply: `Adding task: "${title}".`,
+      toolCall: { tool: "spine_create_task", title },
+    };
+  }
+
+  const agentMatch = /\b(?:ask|tell|run)\s+(?:mac\s+)?agent\s*(?:to|:)?\s+(.+)/i.exec(input);
+  if (agentMatch?.[1]) {
+    const prompt = agentMatch[1].trim();
+    return {
+      reply: "Sending that to your Mac coding agent and streaming output here.",
+      toolCall: { tool: "mac_delegate_agent", prompt },
+    };
+  }
+
+  const shellMatch = /\brun\s+(?:shell\s+)?command\s*(?:on\s+mac)?\s*[:`]\s*(.+)`?/i.exec(input);
+  if (shellMatch?.[1]) {
+    const command = shellMatch[1].trim().replace(/`$/, "");
+    return {
+      reply: `Preparing shell command on your Mac: \`${command}\``,
+      toolCall: { tool: "mac_run_shell", command },
+    };
+  }
+
+  return {
+    reply:
+      'I can help offline with Spine ("today summary", "start focus 25m", "log 250ml water", "spent 240 on coffee", "add task ...") or control your Mac ("open Cursor on mac", "ask agent to ..."). Add an NVIDIA NIM API key or Ollama URL in Jarvis Settings for full natural-language reasoning.',
+  };
+}

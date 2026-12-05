@@ -29,6 +29,12 @@ describe("system-hooks", () => {
       amountMl: 250,
     });
 
+    expect(parseSystemHookUrl("spine://quick-action?kind=jarvis")).toEqual({
+      kind: "quick_action",
+      action: "jarvis",
+      amountMl: 250,
+    });
+
     expect(parseSystemHookUrl("spine://live-action?action=pause")).toBeNull();
   });
 

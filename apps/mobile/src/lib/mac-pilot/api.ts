@@ -194,4 +194,12 @@ export const macPilotApi = {
     const base = await requireBaseUrl();
     return `${base}/api/v1/files/stream?path=${encodeURIComponent(filePath)}`;
   },
+  runDesktopAction: (action: Record<string, unknown>, confirmed = false) =>
+    requestJson<{ ok: boolean; tier: number; output: string; data?: unknown }>(
+      "/api/v1/desktop/action",
+      {
+        method: "POST",
+        body: JSON.stringify({ action, confirmed }),
+      },
+    ),
 };

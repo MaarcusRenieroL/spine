@@ -58,3 +58,6 @@ class SpineCaptureTileService : BaseSpineQuickTileService("capture")
 
 @RequiresApi(Build.VERSION_CODES.N)
 class SpineExpenseTileService : BaseSpineQuickTileService("cash-expense")
+
+@RequiresApi(Build.VERSION_CODES.N)
+class SpineJarvisTileService : BaseSpineQuickTileService("jarvis")

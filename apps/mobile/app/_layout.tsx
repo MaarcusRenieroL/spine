@@ -10,8 +10,10 @@ import { AppHeader } from "../src/components/app-header";
 import { BlockingAlertGate } from "../src/components/blocking-alert-gate";
 import { BottomTabBar, shouldShowBottomDock } from "../src/components/bottom-tab-bar";
 import { AppErrorBoundary } from "../src/components/error-boundary";
+import { JarvisSheet } from "../src/components/jarvis/jarvis-sheet";
 import { LiveSurfacePill } from "../src/components/live-surface-pill";
 import { ModuleSwitcherModal } from "../src/components/module-switcher";
+import { ModuleOnboardingHost } from "../src/components/onboarding/module-onboarding-host";
 import { UpdateBanner } from "../src/components/update-banner";
 import { resolveRedirect } from "../src/lib/auth-routing";
 import { syncBlockerToNative } from "../src/lib/blocker-sync";
@@ -33,7 +35,9 @@ import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
 import { useFocusStore } from "../src/state/focus-store";
+import { useJarvisStore } from "../src/state/jarvis-store";
 import { useMacPilotStore } from "../src/state/mac-pilot-store";
+import { useOnboardingStore } from "../src/state/onboarding-store";
 import { useSyncStore } from "../src/state/sync-store";
 import { useThemeStore } from "../src/state/theme-store";
 import { useVaultKeyStore } from "../src/state/vault-key-store";
@@ -58,7 +62,9 @@ export default function RootLayout() {
   const preventScreenCapture = useVaultKeyStore((s) => s.preventScreenCapture);
   const recordVaultActivity = useVaultKeyStore((s) => s.recordActivity);
   const hydrateDock = useDockStore((s) => s.hydrateDock);
+  const hydrateJarvis = useJarvisStore((s) => s.hydrateJarvis);
   const hydrateMacPilot = useMacPilotStore((s) => s.hydrate);
+  const hydrateOnboarding = useOnboardingStore((s) => s.hydrateOnboarding);
   const hydrateTheme = useThemeStore((s) => s.hydrateTheme);
   const palette = useThemePalette();
   const macPilotDaemonUrl = useMacPilotStore((s) => s.daemonUrl);
@@ -80,9 +86,18 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrateSession();
     void hydrateDock();
+    void hydrateJarvis();
     void hydrateMacPilot();
+    void hydrateOnboarding();
     void hydrateTheme();
-  }, [hydrateSession, hydrateDock, hydrateMacPilot, hydrateTheme]);
+  }, [
+    hydrateSession,
+    hydrateDock,
+    hydrateJarvis,
+    hydrateMacPilot,
+    hydrateOnboarding,
+    hydrateTheme,
+  ]);
 
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null || !macPilotDaemonUrl) {
@@ -96,8 +111,10 @@ export default function RootLayout() {
         const store = useMacPilotStore.getState();
         if (evt.type === "task.updated") {
           store.upsertTaskInFeed(evt.task);
+          useJarvisStore.getState().markAgentTaskUpdated(evt.task);
         } else if (evt.type === "task.log") {
           store.appendTaskLog(evt.taskId, evt.chunk);
+          useJarvisStore.getState().appendAgentOutput(evt.taskId, evt.chunk);
         } else if (evt.type === "approval.requested") {
           store.pushApproval(evt.approval);
         }
@@ -295,6 +312,8 @@ export default function RootLayout() {
           {showChrome ? <BottomTabBar /> : null}
           <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
           {hasSession && !locked && onboardingStep === null ? <LiveSurfacePill /> : null}
+          {hasSession && !locked && onboardingStep === null ? <ModuleOnboardingHost /> : null}
+          {hasSession && !locked && onboardingStep === null ? <JarvisSheet /> : null}
           <BlockingAlertGate />
         </View>
         {hydrating || redirect ? (

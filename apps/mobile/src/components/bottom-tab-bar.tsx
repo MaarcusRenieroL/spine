@@ -16,6 +16,7 @@ import { MODULE_CATALOG } from "../lib/modules";
 import { useDockStore } from "../state/dock-store";
 import { useFocusStore } from "../state/focus-store";
 import { useInboxStore } from "../state/inbox-store";
+import { useJarvisStore } from "../state/jarvis-store";
 import { useMacPilotStore } from "../state/mac-pilot-store";
 import { TABULAR_NUMS, useThemePalette } from "../theme/bw";
 
@@ -65,6 +66,7 @@ export function BottomTabBar() {
   const router = useRouter();
   const starredModules = useDockStore((s) => s.starredModules);
   const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
+  const setJarvisOpen = useJarvisStore((s) => s.setOpen);
 
   const pendingInbox = useInboxStore((s) => s.counts.pending);
   const focusSession = useFocusStore((s) => s.activeSession);
@@ -170,110 +172,128 @@ export function BottomTabBar() {
       pointerEvents="box-none"
       style={[styles.floatingWrap, { bottom: Math.max(14, insets.bottom + 4) }]}
     >
-      <View
-        style={[
-          styles.pillBar,
-          {
-            backgroundColor: palette.isDark ? palette.elevated : palette.surface,
-            borderColor: palette.borderStrong,
-          },
-        ]}
-        onLayout={(e) => {
-          const nextWidth = e.nativeEvent.layout.width;
-          if (Math.abs(nextWidth - barWidth) > 0.5) {
-            setBarWidth(nextWidth);
-          }
-        }}
-      >
-        {slotWidth > 0 && activeIndex >= 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.slidingPill,
-              {
-                backgroundColor: palette.invertedBg,
-                width: slotWidth,
-                transform: [{ translateX: pillTranslateX }],
-              },
-            ]}
-          />
-        ) : null}
-
-        {/* Fixed Slot 1: Today */}
-        <Pressable
-          onPress={() => navigateTo("/")}
-          onLongPress={() => setSwitcherOpen(true)}
-          style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+      <View style={styles.dockRow}>
+        <View
+          style={[
+            styles.pillBar,
+            styles.pillBarFlex,
+            {
+              backgroundColor: palette.isDark ? palette.elevated : palette.surface,
+              borderColor: palette.borderStrong,
+            },
+          ]}
+          onLayout={(e) => {
+            const nextWidth = e.nativeEvent.layout.width;
+            if (Math.abs(nextWidth - barWidth) > 0.5) {
+              setBarWidth(nextWidth);
+            }
+          }}
         >
-          <View style={styles.iconWrap}>
-            <Ionicons
-              name={isTodayActive ? "sunny" : "sunny-outline"}
-              size={20}
-              color={isTodayActive ? palette.invertedFg : palette.fgMuted}
+          {slotWidth > 0 && activeIndex >= 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.slidingPill,
+                {
+                  backgroundColor: palette.invertedBg,
+                  width: slotWidth,
+                  transform: [{ translateX: pillTranslateX }],
+                },
+              ]}
             />
-            {pendingInbox > 0 ? (
-              <View
-                style={[
-                  styles.countBadge,
-                  { backgroundColor: isTodayActive ? palette.invertedFg : palette.invertedBg },
-                ]}
-              >
-                <RNText
+          ) : null}
+
+          {/* Fixed Slot 1: Today */}
+          <Pressable
+            onPress={() => navigateTo("/")}
+            onLongPress={() => setSwitcherOpen(true)}
+            style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+          >
+            <View style={styles.iconWrap}>
+              <Ionicons
+                name={isTodayActive ? "sunny" : "sunny-outline"}
+                size={20}
+                color={isTodayActive ? palette.invertedFg : palette.fgMuted}
+              />
+              {pendingInbox > 0 ? (
+                <View
                   style={[
-                    styles.countBadgeText,
-                    { color: isTodayActive ? palette.invertedBg : palette.invertedFg },
+                    styles.countBadge,
+                    { backgroundColor: isTodayActive ? palette.invertedFg : palette.invertedBg },
                   ]}
                 >
-                  {pendingInbox > 9 ? "9+" : String(pendingInbox)}
-                </RNText>
-              </View>
-            ) : null}
-          </View>
-          <RNText
-            style={[
-              styles.label,
-              { color: isTodayActive ? palette.invertedFg : palette.fgMuted },
-              isTodayActive && styles.labelActive,
-            ]}
-            numberOfLines={1}
-          >
-            Today
-          </RNText>
-        </Pressable>
-
-        {/* Middle Slots: Starred Modules (up to 3) */}
-        {starredEntries.map((mod) => {
-          const active = pathname === mod.route;
-          if (keyboardVisible) return null;
-
-          return (
-            <Pressable
-              key={mod.id}
-              onPress={() => navigateTo(mod.route)}
-              onLongPress={() => setSwitcherOpen(true)}
-              style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+                  <RNText
+                    style={[
+                      styles.countBadgeText,
+                      { color: isTodayActive ? palette.invertedBg : palette.invertedFg },
+                    ]}
+                  >
+                    {pendingInbox > 9 ? "9+" : String(pendingInbox)}
+                  </RNText>
+                </View>
+              ) : null}
+            </View>
+            <RNText
+              style={[
+                styles.label,
+                { color: isTodayActive ? palette.invertedFg : palette.fgMuted },
+                isTodayActive && styles.labelActive,
+              ]}
+              numberOfLines={1}
             >
-              <View style={styles.iconWrap}>
-                <Ionicons
-                  name={active ? filledIconFor(mod.icon) : mod.icon}
-                  size={20}
-                  color={active ? palette.invertedFg : palette.fgMuted}
-                />
-                {renderModuleDot(mod.id, active)}
-              </View>
-              <RNText
-                style={[
-                  styles.label,
-                  { color: active ? palette.invertedFg : palette.fgMuted },
-                  active && styles.labelActive,
-                ]}
-                numberOfLines={1}
+              Today
+            </RNText>
+          </Pressable>
+
+          {/* Middle Slots: Starred Modules (up to 3) */}
+          {starredEntries.map((mod) => {
+            const active = pathname === mod.route;
+            if (keyboardVisible) return null;
+
+            return (
+              <Pressable
+                key={mod.id}
+                onPress={() => navigateTo(mod.route)}
+                onLongPress={() => setSwitcherOpen(true)}
+                style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
               >
-                {mod.shortName}
-              </RNText>
-            </Pressable>
-          );
-        })}
+                <View style={styles.iconWrap}>
+                  <Ionicons
+                    name={active ? filledIconFor(mod.icon) : mod.icon}
+                    size={20}
+                    color={active ? palette.invertedFg : palette.fgMuted}
+                  />
+                  {renderModuleDot(mod.id, active)}
+                </View>
+                <RNText
+                  style={[
+                    styles.label,
+                    { color: active ? palette.invertedFg : palette.fgMuted },
+                    active && styles.labelActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {mod.shortName}
+                </RNText>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Pressable
+          onPress={() => setJarvisOpen(true)}
+          accessibilityLabel="Open Jarvis"
+          style={({ pressed }) => [
+            styles.jarvisOrb,
+            {
+              backgroundColor: palette.invertedBg,
+              borderColor: palette.borderStrong,
+              shadowColor: palette.fg,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="sparkles" size={20} color={palette.invertedFg} />
+        </Pressable>
       </View>
     </View>
   );
@@ -286,6 +306,28 @@ const styles = StyleSheet.create({
     right: 16,
     alignItems: "center",
     zIndex: 50,
+  },
+  dockRow: {
+    width: "100%",
+    maxWidth: 420,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  pillBarFlex: {
+    flex: 1,
+  },
+  jarvisOrb: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   pillBar: {
     width: "100%",
