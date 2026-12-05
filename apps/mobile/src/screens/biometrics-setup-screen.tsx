@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Screen } from "../components/primitives";
 import { Button, ErrorBanner, Text } from "../components/ui";
 import { authenticateBiometric, isBiometricAvailable } from "../lib/biometrics";
@@ -42,13 +43,7 @@ export function BiometricsSetupScreen() {
     <Screen
       scroll
       contentStyle={styles.container}
-      header={
-        <NavHeader
-          title="Biometrics"
-          onBack={() => router.back()}
-          right={<Text style={styles.stepText}>Step 4 of 4</Text>}
-        />
-      }
+      header={<NavHeader title="Biometrics" onBack={() => router.back()} />}
       footer={
         <View style={styles.footerStack}>
           <Button
@@ -90,6 +85,7 @@ export function BiometricsSetupScreen() {
         </View>
       }
     >
+      <OnboardingProgressBar step={4} totalSteps={6} label="Device Lock" />
       <View style={styles.center}>
         <Animated.View style={[styles.faceBox, { transform: [{ scale: pulse }] }]}>
           <View style={styles.cornerTL} />

@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
+import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Row, Screen } from "../components/primitives";
 import { Button, Card, ErrorBanner, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
@@ -52,12 +53,7 @@ export function TwoFactorSetupScreen() {
 
   return (
     <Screen
-      header={
-        <NavHeader
-          title="Two-Factor Auth"
-          right={<Text style={styles.stepText}>Step 2 of 4</Text>}
-        />
-      }
+      header={<NavHeader title="Two-Factor Auth" />}
       footer={
         <View style={styles.footerStack}>
           <Button
@@ -70,6 +66,7 @@ export function TwoFactorSetupScreen() {
         </View>
       }
     >
+      <OnboardingProgressBar step={2} totalSteps={6} label="2FA" />
       <View style={styles.intro}>
         <Text variant="title">Protect with 2FA</Text>
         <Text variant="muted">

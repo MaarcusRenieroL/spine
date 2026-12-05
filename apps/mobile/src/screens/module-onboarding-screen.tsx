@@ -1,10 +1,13 @@
 import { useRouter } from "expo-router";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { SpringScale, animateLayout } from "../components/motion";
+import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Badge, Button, Text } from "../components/ui";
 import { MODULE_GROUPS } from "../lib/modules";
+import { getRecommendedModulesForGoals } from "../lib/onboarding-catalog";
 import { useAuthStore } from "../state/auth-store";
+import { useOnboardingStore } from "../state/onboarding-store";
 import { useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
 
@@ -23,6 +26,10 @@ export function ModuleOnboardingScreen() {
     completeModuleOnboarding,
   } = useAuthStore();
   const router = useRouter();
+  const selectedGoals = useOnboardingStore((s) => s.selectedGoals);
+  const recommendedSet = new Set(
+    selectedGoals.length > 0 ? getRecommendedModulesForGoals(selectedGoals) : [],
+  );
 
   return (
     <Screen
@@ -52,6 +59,9 @@ export function ModuleOnboardingScreen() {
         />
       }
     >
+      {returnRouteAfterModules !== "settings" ? (
+        <OnboardingProgressBar step={6} totalSteps={6} label="Modules" />
+      ) : null}
       <View style={styles.intro}>
         <Text variant="title">Choose your modules</Text>
         <Text variant="muted">
@@ -107,7 +117,10 @@ export function ModuleOnboardingScreen() {
                   ]}
                 >
                   <View style={styles.flex}>
-                    <RNText style={styles.name}>{item.name}</RNText>
+                    <View style={styles.nameRow}>
+                      <RNText style={styles.name}>{item.name}</RNText>
+                      {recommendedSet.has(item.id) ? <Badge label="Recommended" /> : null}
+                    </View>
                     <RNText style={styles.desc}>{item.description}</RNText>
                   </View>
                   <View style={[styles.checkCircle, selected && styles.checkCircleActive]}>
@@ -130,6 +143,7 @@ export function ModuleOnboardingScreen() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
+    nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     intro: { gap: 4 },
     presets: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
     groupWrap: { gap: 12 },

@@ -2,7 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveModuleIdFromPathname } from "../lib/onboarding-catalog";
 import { useDockStore } from "../state/dock-store";
+import { useOnboardingStore } from "../state/onboarding-store";
 import { useThemePalette } from "../theme/bw";
 import { SyncStatusPill } from "./ui/system-states";
 
@@ -37,8 +39,10 @@ export function AppHeader() {
   const router = useRouter();
   const palette = useThemePalette();
   const setSwitcherOpen = useDockStore((s) => s.setSwitcherOpen);
+  const openModuleGuide = useOnboardingStore((s) => s.openModuleGuide);
 
   const title = getAppHeaderTitle(pathname);
+  const moduleGuideId = resolveModuleIdFromPathname(pathname);
 
   return (
     <View
@@ -69,6 +73,16 @@ export function AppHeader() {
 
         <View style={styles.rightActions}>
           <SyncStatusPill />
+          {moduleGuideId ? (
+            <Pressable
+              onPress={() => openModuleGuide(moduleGuideId)}
+              hitSlop={8}
+              accessibilityLabel="Module guide"
+              style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="help-circle-outline" size={20} color={palette.fg} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push("/settings")}
             hitSlop={8}

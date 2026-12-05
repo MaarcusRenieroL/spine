@@ -23,7 +23,7 @@ import { useVaultKeyStore } from "./vault-key-store";
  * The router derives its redirect from this value instead of a screen-name
  * union, so the flow cannot drift out of sync with navigation.
  */
-export type OnboardingStep = "two_factor" | "recovery_key" | "biometrics" | "modules";
+export type OnboardingStep = "two_factor" | "recovery_key" | "biometrics" | "rhythm" | "modules";
 
 export interface BackupCodeItem {
   code: string;
@@ -118,6 +118,7 @@ interface AppState {
   disableTwoFactor: (password: string) => Promise<boolean>;
   finishRecoveryKeyAck: () => void;
   completeBiometricsSetup: (enabled: boolean) => Promise<void>;
+  completeRhythmOnboarding: (recommendedModules?: string[]) => void;
   toggleModule: (id: string) => void;
   setEnabledModules: (ids: string[]) => void;
   completeModuleOnboarding: () => Promise<void>;
@@ -665,7 +666,16 @@ export const useAuthStore = create<AppState>((set, get) => ({
   completeBiometricsSetup: async (enabled) => {
     const ok = await get().updateSettings({ biometric_enabled: enabled });
     if (!ok) return;
-    set({ biometricEnabled: enabled, onboardingStep: "modules" });
+    set({ biometricEnabled: enabled, onboardingStep: "rhythm" });
+  },
+
+  completeRhythmOnboarding: (recommendedModules) => {
+    set((s) => ({
+      ...(recommendedModules && recommendedModules.length > 0
+        ? { enabledModules: recommendedModules }
+        : {}),
+      onboardingStep: "modules",
+    }));
   },
 
   toggleModule: (id) =>

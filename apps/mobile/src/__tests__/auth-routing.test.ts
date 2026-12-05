@@ -53,6 +53,7 @@ describe("auth routing", () => {
     expect(resolveRedirect("/", { ...session, onboardingStep: "biometrics" })).toBe(
       "/setup/biometrics",
     );
+    expect(resolveRedirect("/", { ...session, onboardingStep: "rhythm" })).toBe("/setup/rhythm");
     expect(resolveRedirect("/settings", { ...session, onboardingStep: "modules" })).toBe(
       "/setup/modules",
     );
@@ -68,6 +69,7 @@ describe("auth routing", () => {
       "/modules/finance",
       "/settings",
       "/settings/password",
+      "/setup/rhythm",
       "/setup/modules",
       "/sync-conflicts",
       "/emergency-kit",

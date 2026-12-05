@@ -11,6 +11,21 @@ import { useAuthStore } from "../state/auth-store";
 import { MONO_FONT, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
 
+const VALUE_SLIDES = [
+  {
+    title: "Offline-First Personal OS",
+    body: "Tasks, habits, finance, notes, and calendar write to local SQLite first and sync when you are online.",
+  },
+  {
+    title: "Zero-Knowledge Vault & Focus",
+    body: "Client-side Argon2id + AES-256-GCM encryption with distraction-free focus timers and safety-whitelisted blocking.",
+  },
+  {
+    title: "Remote Mac & Guided Steppers",
+    body: "Control coding agents on your Mac and get interactive step-by-step setup guides as you explore each module.",
+  },
+] as const;
+
 export function WelcomeScreen() {
   const styles = useThemedStyles(createStyles);
   const {
@@ -24,6 +39,8 @@ export function WelcomeScreen() {
   } = useAuthStore();
   const router = useRouter();
   const [editingServer, setEditingServer] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const activeSlide = VALUE_SLIDES[slideIndex] ?? VALUE_SLIDES[0];
 
   const {
     control,
@@ -79,6 +96,25 @@ export function WelcomeScreen() {
             zero-knowledge security.
           </Text>
         </FadeSlideIn>
+
+        <Pressable
+          onPress={() => {
+            animateLayout();
+            setSlideIndex((idx) => (idx + 1) % VALUE_SLIDES.length);
+          }}
+          style={styles.slideCard}
+        >
+          <Text style={styles.slideTitle}>{activeSlide.title}</Text>
+          <Text style={styles.slideBody}>{activeSlide.body}</Text>
+          <View style={styles.slideDots}>
+            {VALUE_SLIDES.map((s, idx) => (
+              <View
+                key={s.title}
+                style={[styles.slideDot, idx === slideIndex && styles.slideDotActive]}
+              />
+            ))}
+          </View>
+        </Pressable>
 
         <Pressable
           onPress={() => {
@@ -155,6 +191,44 @@ const createStyles = (palette: ThemePalette) =>
       lineHeight: 22,
       textAlign: "center",
       maxWidth: 300,
+    },
+    slideCard: {
+      width: "100%",
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 14,
+      padding: 14,
+      gap: 6,
+      marginTop: 4,
+    },
+    slideTitle: {
+      color: palette.fg,
+      fontSize: 14,
+      fontWeight: "600",
+      textAlign: "center",
+    },
+    slideBody: {
+      color: palette.fgMuted,
+      fontSize: 13,
+      lineHeight: 18,
+      textAlign: "center",
+    },
+    slideDots: {
+      flexDirection: "row",
+      justifyContent: "center",
+      gap: 6,
+      marginTop: 4,
+    },
+    slideDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: palette.border,
+    },
+    slideDotActive: {
+      width: 16,
+      backgroundColor: palette.accent,
     },
     serverPill: {
       marginTop: 12,

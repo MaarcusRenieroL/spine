@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type CreateAccountValues, createAccountSchema } from "../schemas/auth-schemas";
@@ -39,13 +40,7 @@ export function OwnerSetupScreen() {
 
   return (
     <Screen
-      header={
-        <NavHeader
-          title="Create Account"
-          onBack={() => router.back()}
-          right={<Text style={styles.stepText}>Step 1 of 4</Text>}
-        />
-      }
+      header={<NavHeader title="Create Account" onBack={() => router.back()} />}
       footer={
         <Button
           label={loading ? "Creating Account..." : "Create Account"}
@@ -55,6 +50,7 @@ export function OwnerSetupScreen() {
         />
       }
     >
+      <OnboardingProgressBar step={1} totalSteps={6} label="Account" />
       <View style={styles.intro}>
         <Text variant="title">Create your Spine account</Text>
         <Text variant="muted">

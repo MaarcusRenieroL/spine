@@ -5,6 +5,7 @@ export const ONBOARDING_PATHS: Record<OnboardingStep, string> = {
   two_factor: "/setup/two-factor",
   recovery_key: "/setup/recovery-key",
   biometrics: "/setup/biometrics",
+  rhythm: "/setup/rhythm",
   modules: "/setup/modules",
 };
 
@@ -25,6 +26,7 @@ const AUTHENTICATED_PREFIXES = [
   "/inbox",
   "/vault",
   "/modules",
+  "/setup/rhythm",
   "/setup/modules",
   "/sync-conflicts",
   "/emergency-kit",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SpringScale } from "../components/motion";
+import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { Button, Card, NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import { useAuthStore } from "../state/auth-store";
@@ -15,14 +16,10 @@ export function RecoveryKeyScreen() {
 
   return (
     <Screen
-      header={
-        <NavHeader
-          title="Recovery & Backup"
-          right={<Text style={styles.stepText}>Step 3 of 4</Text>}
-        />
-      }
+      header={<NavHeader title="Recovery & Backup" />}
       footer={<Button label="Continue" disabled={!acknowledged} onPress={finishRecoveryKeyAck} />}
     >
+      <OnboardingProgressBar step={3} totalSteps={6} label="Backup" />
       <View style={styles.intro}>
         <Text style={styles.heading}>Save your recovery codes</Text>
         <Text style={styles.sub}>
