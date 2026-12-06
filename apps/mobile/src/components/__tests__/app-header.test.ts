@@ -37,6 +37,8 @@ describe("getAppHeaderTitle", () => {
     expect(getAppHeaderTitle("/modules/goals")).toBe("Goals");
     expect(getAppHeaderTitle("/modules/finance")).toBe("Finance");
     expect(getAppHeaderTitle("/modules/focus")).toBe("Focus");
+    expect(getAppHeaderTitle("/modules/knowledge")).toBe("Knowledge");
+    expect(getAppHeaderTitle("/modules/health")).toBe("Health");
     expect(getAppHeaderTitle("/modules/mac-pilot")).toBe("Remote Mac");
     expect(getAppHeaderTitle("/vault")).toBe("Vault");
     expect(getAppHeaderTitle("/automations")).toBe("Automations");

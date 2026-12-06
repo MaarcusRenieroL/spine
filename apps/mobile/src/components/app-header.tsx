@@ -14,6 +14,8 @@ const APP_HEADER_TITLES: Readonly<Record<string, string>> = {
   "/modules/goals": "Goals",
   "/modules/finance": "Finance",
   "/modules/focus": "Focus",
+  "/modules/knowledge": "Knowledge",
+  "/modules/health": "Health",
   "/modules/mac-pilot": "Remote Mac",
   "/vault": "Vault",
   "/automations": "Automations",

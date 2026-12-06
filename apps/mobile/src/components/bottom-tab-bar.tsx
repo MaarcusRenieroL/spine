@@ -28,6 +28,8 @@ const TOP_LEVEL_DOCK_ROUTES = new Set([
   "/modules/habits",
   "/modules/finance",
   "/modules/focus",
+  "/modules/knowledge",
+  "/modules/health",
   "/modules/mac-pilot",
 ]);
 
@@ -68,10 +70,9 @@ export function BottomTabBar() {
   const isTodayActive = pathname === "/";
   const starredActiveIdx = starredEntries.findIndex((m) => m.route === pathname);
   const isAnyStarredActive = starredActiveIdx !== -1;
-  const isModulesActive = !isTodayActive && !isAnyStarredActive;
 
-  const slotCount = 2 + starredEntries.length;
-  const activeIndex = isTodayActive ? 0 : isAnyStarredActive ? 1 + starredActiveIdx : slotCount - 1;
+  const slotCount = 1 + starredEntries.length;
+  const activeIndex = isTodayActive ? 0 : isAnyStarredActive ? 1 + starredActiveIdx : -1;
 
   const [barWidth, setBarWidth] = useState(0);
   const pillTranslateX = useRef(new Animated.Value(0)).current;
@@ -83,7 +84,7 @@ export function BottomTabBar() {
       : 0;
 
   useEffect(() => {
-    if (slotWidth <= 0) return;
+    if (slotWidth <= 0 || activeIndex < 0) return;
     const targetX = activeIndex * (slotWidth + PILL_GAP);
     if (!hasMeasuredRef.current) {
       hasMeasuredRef.current = true;
@@ -97,10 +98,6 @@ export function BottomTabBar() {
       friction: 22,
     }).start();
   }, [activeIndex, slotWidth, pillTranslateX]);
-
-  const unpinnedAttention =
-    (focusActive && !starredModules.includes("focus")) ||
-    (macPendingApprovals > 0 && !starredModules.includes("mac-pilot"));
 
   function navigateTo(route: string) {
     if (pathname === route) return;
@@ -156,7 +153,7 @@ export function BottomTabBar() {
           }
         }}
       >
-        {slotWidth > 0 ? (
+        {slotWidth > 0 && activeIndex >= 0 ? (
           <Animated.View
             pointerEvents="none"
             style={[
@@ -243,46 +240,6 @@ export function BottomTabBar() {
             </Pressable>
           );
         })}
-
-        {/* Last Fixed Slot: Modules Switcher */}
-        <Pressable
-          onPress={() => setSwitcherOpen(true)}
-          onLongPress={() => setSwitcherOpen(true)}
-          style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
-        >
-          <View style={styles.iconWrap}>
-            <Ionicons
-              name={isModulesActive ? "grid" : "grid-outline"}
-              size={20}
-              color={isModulesActive ? palette.invertedFg : palette.fgMuted}
-            />
-            {unpinnedAttention ? (
-              <View
-                style={[
-                  styles.statusDot,
-                  {
-                    backgroundColor:
-                      macPendingApprovals > 0 && !starredModules.includes("mac-pilot")
-                        ? palette.danger
-                        : isModulesActive
-                          ? palette.invertedFg
-                          : palette.fg,
-                  },
-                ]}
-              />
-            ) : null}
-          </View>
-          <RNText
-            style={[
-              styles.label,
-              { color: isModulesActive ? palette.invertedFg : palette.fgMuted },
-              isModulesActive && styles.labelActive,
-            ]}
-            numberOfLines={1}
-          >
-            Modules
-          </RNText>
-        </Pressable>
       </View>
     </View>
   );

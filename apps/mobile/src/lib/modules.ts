@@ -130,7 +130,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Knowledge & Life",
     icon: "book-outline",
     route: "/modules/knowledge",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.6.x",
   },
   {
@@ -141,7 +141,7 @@ export const MODULE_LIST: readonly ModuleCatalogEntry[] = [
     group: "Knowledge & Life",
     icon: "fitness-outline",
     route: "/modules/health",
-    implemented: false,
+    implemented: true,
     roadmapSlice: "SPINE-0.7.x",
   },
   {
