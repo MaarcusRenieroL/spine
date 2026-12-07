@@ -22,6 +22,7 @@ import { createSyncRoutes } from "./modules/sync/routes.js";
 import { createVaultKeyRoutes } from "./modules/vault-keys/routes.js";
 import { GmailFinanceWorker } from "./workers/gmail-finance-worker.js";
 import { WorkerRegistry } from "./workers/index.js";
+import { MemoryWatchdogWorker, getMemoryTelemetry } from "./workers/memory-watchdog-worker.js";
 
 export * from "./config.js";
 
@@ -92,12 +93,12 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   }
 
   app.get("/health", (c) => {
-    const mem = process.memoryUsage();
+    const telemetry = getMemoryTelemetry();
     return c.json({
       status: "ok",
       version: SPINE_VERSION,
       db_mode: config.dbMode,
-      rss_mb: Math.round(mem.rss / (1024 * 1024)),
+      ...telemetry,
       timestampMs: Date.now(),
     });
   });
@@ -127,6 +128,7 @@ if (isMain) {
       const app = createApp({ db, config });
       const workers = new WorkerRegistry();
       workers.register(new GmailFinanceWorker(db, config));
+      workers.register(new MemoryWatchdogWorker());
       workers.startAll();
       serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
         console.log(
