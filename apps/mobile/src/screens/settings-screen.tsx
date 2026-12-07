@@ -1,6 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { exportEncryptedSpineBackup, restoreEncryptedSpineBackup } from "@spine/core";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
+import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -23,6 +27,7 @@ import {
   SwitchRow,
 } from "../components/primitives";
 import { Button, Card, ErrorBanner, HeroBanner, Input, Select, Text } from "../components/ui";
+import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { macPilotApi, normalizeDaemonUrl } from "../lib/mac-pilot/api";
 import type { AgentId } from "../lib/mac-pilot/types";
 import {
@@ -41,6 +46,7 @@ import { useAuthStore } from "../state/auth-store";
 import { useMacPilotStore } from "../state/mac-pilot-store";
 import { useSyncStore } from "../state/sync-store";
 import { useThemeStore } from "../state/theme-store";
+import { useVaultKeyStore } from "../state/vault-key-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
 import { THEME_LIST } from "../theme/themes";
@@ -95,6 +101,9 @@ export function SettingsScreen() {
     signOut,
   } = useAuthStore();
   const router = useRouter();
+  const vaultDek = useVaultKeyStore((s) => s.dek);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const {
     status: syncStatus,
     pendingCount,
@@ -507,6 +516,82 @@ export function SettingsScreen() {
           onPress={() => router.push("/settings/sessions")}
         />
       </ListGroup>
+
+      <SectionLabel label="Backup & Disaster Recovery (.spinebackup)" />
+      <Card style={{ gap: 10 }}>
+        <Text variant="muted">
+          Export or restore an encrypted archive of all Spine modules using your Vault DEK.
+        </Text>
+        {backupStatus ? <Text variant="caption">{backupStatus}</Text> : null}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button
+            label="Export .spinebackup"
+            size="sm"
+            loading={backupBusy}
+            onPress={() => {
+              if (!vaultDek) {
+                setBackupStatus("Unlock Vault first to encrypt .spinebackup.");
+                return;
+              }
+              setBackupBusy(true);
+              void (async () => {
+                try {
+                  const db = await getLocalDb(getLocalDbScopeId());
+                  const { archiveText, totalRecords } = await exportEncryptedSpineBackup(
+                    db,
+                    vaultDek,
+                  );
+                  const dateTag = new Date().toISOString().slice(0, 10);
+                  const path = `${FileSystem.cacheDirectory ?? ""}spine-${dateTag}.spinebackup`;
+                  await FileSystem.writeAsStringAsync(path, archiveText);
+                  if (await Sharing.isAvailableAsync()) {
+                    await Sharing.shareAsync(path);
+                  }
+                  setBackupStatus(`Exported ${totalRecords} encrypted records.`);
+                } catch (err) {
+                  setBackupStatus(err instanceof Error ? err.message : "Export failed");
+                } finally {
+                  setBackupBusy(false);
+                }
+              })();
+            }}
+          />
+          <Button
+            label="Restore"
+            size="sm"
+            variant="outline"
+            loading={backupBusy}
+            onPress={() => {
+              if (!vaultDek) {
+                setBackupStatus("Unlock Vault first to decrypt .spinebackup.");
+                return;
+              }
+              setBackupBusy(true);
+              void (async () => {
+                try {
+                  const picked = await DocumentPicker.getDocumentAsync({
+                    type: ["*/*"],
+                    copyToCacheDirectory: true,
+                  });
+                  if (picked.canceled || !picked.assets?.[0]) return;
+                  const archiveText = await FileSystem.readAsStringAsync(picked.assets[0].uri);
+                  const db = await getLocalDb(getLocalDbScopeId());
+                  const { restoredCount } = await restoreEncryptedSpineBackup(
+                    db,
+                    vaultDek,
+                    archiveText,
+                  );
+                  setBackupStatus(`Restored ${restoredCount} records into local SQLite.`);
+                } catch (err) {
+                  setBackupStatus(err instanceof Error ? err.message : "Restore failed");
+                } finally {
+                  setBackupBusy(false);
+                }
+              })();
+            }}
+          />
+        </View>
+      </Card>
 
       <View style={styles.actions}>
         <Button label="Sign Out" variant="outline" onPress={() => void signOut()} />
