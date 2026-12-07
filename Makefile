@@ -1,4 +1,4 @@
-.PHONY: install dev build typecheck lint test test-e2e up down logs bootstrap backup-db
+.PHONY: install dev build typecheck lint test test-e2e up down logs bootstrap backup-db build-apk
 
 install:
 	pnpm install
@@ -35,3 +35,6 @@ bootstrap:
 
 backup-db:
 	./scripts/spine-backup-db.sh
+
+build-apk:
+	./scripts/build-android-apk.sh
