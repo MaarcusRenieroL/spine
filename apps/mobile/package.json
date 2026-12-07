@@ -5,8 +5,8 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "ios": "expo start --ios",
-    "android": "expo start --android",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -21,6 +21,7 @@
     "@spine/db": "workspace:*",
     "@spine/types": "workspace:*",
     "expo": "^52.0.49",
+    "expo-asset": "~11.0.5",
     "expo-av": "~15.0.2",
     "expo-clipboard": "~7.0.1",
     "expo-constants": "~17.0.8",
