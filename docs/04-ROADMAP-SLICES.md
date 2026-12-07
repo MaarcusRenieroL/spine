@@ -63,16 +63,16 @@
 - [x] **`SPINE-0.7.3`:** Sleep Log & `0–100` Sleep Quality Score (duration + consistency + 1-tap morning check-in + bedtime Blocking Alert), Body Metrics (weight 7-day moving average, measurements, encrypted progress photos), and Supplements/Medications checklist.
 
 ## `SPINE-0.8.x` — Job Tracker, Email Tracker, Personal CRM & Reviews
-- **`SPINE-0.8.0`:** Lean Job Application CRM (Kanban/List pipeline, role/CTC/URL, offline JD snapshot, linked Vault resume, interview round logs, funnel analytics).
-- **`SPINE-0.8.1`:** Email Tracker & Follow-Ups (shared Gmail/IMAP App-Password sync + manual outreach + optional custom-domain SMTP/pixel/click tracking, "No reply in N days" auto-nudges & templates).
-- **`SPINE-0.8.2`:** Lightweight Personal CRM / Contacts (directory, interaction logs, "keep in touch" nudges, birthday calendar events, cross-module links to IOUs/Jobs/Email/Notes).
-- **`SPINE-0.8.3`:** Reviews & Analytics (auto-generated Weekly/Monthly/Yearly scorecards across all modules, saved into Knowledge Base → Journal, optional Sunday evening Blocking Alert).
+- [x] **`SPINE-0.8.0`:** Lean Job Application CRM (Kanban/List pipeline, role/CTC/URL, offline JD snapshot, linked Vault resume, interview round logs, funnel analytics).
+- [x] **`SPINE-0.8.1`:** Email Tracker & Follow-Ups (shared Gmail/IMAP App-Password sync + manual outreach + optional custom-domain SMTP/pixel/click tracking, "No reply in N days" auto-nudges & templates).
+- [x] **`SPINE-0.8.2`:** Lightweight Personal CRM / Contacts (directory, interaction logs, "keep in touch" nudges, birthday calendar events, cross-module links to IOUs/Jobs/Email/Notes).
+- [x] **`SPINE-0.8.3`:** Reviews & Analytics (auto-generated Weekly/Monthly/Yearly scorecards across all modules, saved into Knowledge Base → Journal, optional Sunday evening Blocking Alert).
 
 ## `SPINE-0.9.x` — Pre-Release Hardening, Backup & Full QA
 - [x] **`SPINE-0.9.x` (Companion):** Upgraded floating **Bottom Dock** (animated sliding active pill, non-private live status badges, pinned module reordering, 2×2 Quick Jump bento grid), decoupled **Remote Mac** Sessions Hub + full-screen Chat (`/modules/mac-pilot` with auto-titled global threads, date-grouped sessions, and clean Monitor), Calendar direct entity navigation, and **Theme Studio** (6 open-source themes + unified Settings).
-- **`SPINE-0.9.0`:** `.spinebackup` full encrypted local + server export/restore archive & disaster-recovery drill.
-- **`SPINE-0.9.1`:** Performance & low-RAM VPS profiling (< 600 MB target), offline conflict-resolution stress tests, and security/crypto audit.
-- **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.
+- [x] **`SPINE-0.9.0`:** `.spinebackup` full encrypted local + server export/restore archive & disaster-recovery drill.
+- [x] **`SPINE-0.9.1`:** Performance & low-RAM VPS profiling (< 600 MB target), offline conflict-resolution stress tests, and security/crypto audit.
+- [x] **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.
 
 ## `SPINE-1.0.x` — Self-Hostable v1 Mobile Release & Deployment Hardening
 - **`SPINE-1.0.0`:** Production mobile app (Android APK + iOS Simulator/build), hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS), one-command macOS (`brew`) / Linux (`apt`) bootstrap CLI with terminal QR server pairing (`{ serverUrl, setupToken }`), and 60-second Local-Only + `TourProvider` onboarding.

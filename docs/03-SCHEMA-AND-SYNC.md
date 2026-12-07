@@ -153,6 +153,17 @@ Their columns come from `EntitySpec.columns`:
 - **body_metrics:** `metric_date`, `weight_kg`, `waist_cm`, `body_fat_pct`,
   `photo_uri`
 - **supplement_meds:** `name`, `dosage`, `schedule_slot`, `taken_dates` (JSON)
+- **job_apps:** `company`, `role`, `stage`, `ctc_lpa`, `url`, `source`,
+  `jd_snapshot_md`, `vault_resume_id`, `recruiter_name`, `applied_date`,
+  `interview_rounds` (JSON), `notes`
+- **email_reminders:** `recipient_name`, `recipient_email`, `subject`,
+  `sent_date`, `follow_up_days`, `status`, `notes`, `template_name`
+- **contacts:** `name`, `company`, `role`, `email`, `phone`, `birthday_mmdd`,
+  `keep_in_touch_days`, `last_contacted_date`, `tags` (JSON), `notes`
+- **contact_interactions:** `contact_id`, `interaction_date`, `channel`, `summary`
+- **review_snapshots:** `period`, `period_label`, `start_date`, `end_date`,
+  `tasks_completed`, `habits_checkins`, `focus_mins`, `workouts_count`,
+  `journal_entries`, `jobs_applied`, `summary_md`, `saved_to_journal`
 
 Adding a spec automatically creates its local and server tables. No manual
 migration is required for a new entity.
@@ -183,6 +194,5 @@ review.
 
 ## 5. Not Yet Modeled
 
-The career, comms, contacts and reviews tables described in
-the PRD do **not** exist yet.
+All `SPINE-0.1.x`–`0.9.x` v1 domain modules are now modeled as `EntitySpec`s.
 They are added by declaring an `EntitySpec` when their module slice is built.
