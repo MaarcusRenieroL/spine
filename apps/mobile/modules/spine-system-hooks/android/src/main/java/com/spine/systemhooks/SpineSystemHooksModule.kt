@@ -3,14 +3,101 @@ package com.spine.systemhooks
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.autofill.AutofillManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.Locale
+import java.util.UUID
 
 class SpineSystemHooksModule : Module() {
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private var speechRecognizer: SpeechRecognizer? = null
+  private var tts: TextToSpeech? = null
+  private var ttsReady = false
+  private var pendingSpeakText: String? = null
+
+  private fun destroyRecognizerOnMain() {
+    mainHandler.post {
+      speechRecognizer?.let { rec ->
+        runCatching { rec.cancel() }
+        runCatching { rec.destroy() }
+      }
+      speechRecognizer = null
+    }
+  }
+
+  private fun ensureTts(onReady: () -> Unit) {
+    val context = appContext.reactContext ?: return
+    if (tts != null && ttsReady) {
+      onReady()
+      return
+    }
+    if (tts == null) {
+      tts = TextToSpeech(context.applicationContext) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+          tts?.language = Locale.getDefault()
+          tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+              sendEvent("onTtsStart", emptyMap<String, Any?>())
+            }
+
+            override fun onDone(utteranceId: String?) {
+              sendEvent("onTtsDone", emptyMap<String, Any?>())
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+              sendEvent("onTtsDone", emptyMap<String, Any?>())
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+              sendEvent("onTtsDone", emptyMap<String, Any?>())
+            }
+          })
+          ttsReady = true
+          val queued = pendingSpeakText
+          pendingSpeakText = null
+          if (!queued.isNullOrBlank()) {
+            val id = UUID.randomUUID().toString()
+            tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, id)
+          }
+          onReady()
+        }
+      }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("SpineSystemHooks")
+
+    Events(
+      "onVoicePartial",
+      "onVoiceResult",
+      "onVoiceRms",
+      "onVoiceError",
+      "onVoiceEnd",
+      "onTtsStart",
+      "onTtsDone",
+    )
+
+    OnDestroy {
+      destroyRecognizerOnMain()
+      tts?.let { engine ->
+        runCatching { engine.stop() }
+        runCatching { engine.shutdown() }
+      }
+      tts = null
+      ttsReady = false
+    }
 
     Function("isSupported") {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -105,6 +192,107 @@ class SpineSystemHooksModule : Module() {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
       }
       context.startActivity(intent)
+      true
+    }
+
+    Function("isVoiceRecognitionAvailable") {
+      val context = appContext.reactContext ?: return@Function false
+      SpeechRecognizer.isRecognitionAvailable(context)
+    }
+
+    AsyncFunction("startVoiceListening") {
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        sendEvent("onVoiceError", mapOf("message" to "Speech recognition is unavailable on this device."))
+        return@AsyncFunction false
+      }
+      mainHandler.post {
+        speechRecognizer?.let { prev ->
+          runCatching { prev.cancel() }
+          runCatching { prev.destroy() }
+        }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+          override fun onReadyForSpeech(params: Bundle?) {}
+          override fun onBeginningOfSpeech() {}
+          override fun onRmsChanged(rmsdB: Float) {
+            sendEvent("onVoiceRms", mapOf("rms" to rmsdB.toDouble()))
+          }
+
+          override fun onBufferReceived(buffer: ByteArray?) {}
+          override fun onEndOfSpeech() {
+            sendEvent("onVoiceEnd", emptyMap<String, Any?>())
+          }
+
+          override fun onError(error: Int) {
+            val msg = when (error) {
+              SpeechRecognizer.ERROR_AUDIO -> "Audio recording error."
+              SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required."
+              SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network speech error."
+              SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap to try again."
+              SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
+              else -> "Speech recognition error ($error)."
+            }
+            sendEvent("onVoiceError", mapOf("message" to msg, "code" to error))
+          }
+
+          override fun onResults(results: Bundle?) {
+            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val text = matches?.firstOrNull()?.trim() ?: ""
+            sendEvent("onVoiceResult", mapOf("text" to text))
+          }
+
+          override fun onPartialResults(partialResults: Bundle?) {
+            val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val text = matches?.firstOrNull()?.trim() ?: ""
+            if (text.isNotEmpty()) {
+              sendEvent("onVoicePartial", mapOf("text" to text))
+            }
+          }
+
+          override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+        }
+        recognizer.startListening(intent)
+      }
+      true
+    }
+
+    AsyncFunction("stopVoiceListening") {
+      mainHandler.post {
+        speechRecognizer?.let { rec ->
+          runCatching { rec.stopListening() }
+        }
+      }
+      true
+    }
+
+    AsyncFunction("speakText") { text: String ->
+      val trimmed = text.trim()
+      if (trimmed.isEmpty()) return@AsyncFunction false
+      pendingSpeakText = trimmed
+      ensureTts {
+        val queued = pendingSpeakText
+        pendingSpeakText = null
+        if (!queued.isNullOrBlank()) {
+          val id = UUID.randomUUID().toString()
+          tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, id)
+        }
+      }
+      true
+    }
+
+    AsyncFunction("stopSpeaking") {
+      pendingSpeakText = null
+      tts?.stop()
+      sendEvent("onTtsDone", emptyMap<String, Any?>())
       true
     }
   }

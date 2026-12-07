@@ -32,6 +32,17 @@ interface SpineSystemHooksNative {
   canRequestPackageInstalls?: () => boolean;
   openUnknownSourcesSettings?: () => Promise<boolean>;
   installApk?: (contentUri: string) => Promise<boolean>;
+  isVoiceRecognitionAvailable?: () => boolean;
+  startVoiceListening?: () => Promise<boolean>;
+  stopVoiceListening?: () => Promise<boolean>;
+  speakText?: (text: string) => Promise<boolean>;
+  stopSpeaking?: () => Promise<boolean>;
+  addListener?: (
+    eventName: string,
+    listener: (payload: Record<string, unknown>) => void,
+  ) => {
+    remove: () => void;
+  };
 }
 
 function getNativeModule(): SpineSystemHooksNative | null {
@@ -141,4 +152,94 @@ export async function installApk(contentUri: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export function isVoiceRecognitionAvailable(): boolean {
+  const mod = getNativeModule();
+  if (!mod?.isVoiceRecognitionAvailable) return false;
+  try {
+    return Boolean(mod.isVoiceRecognitionAvailable());
+  } catch {
+    return false;
+  }
+}
+
+export async function startVoiceListening(): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.startVoiceListening) return false;
+  try {
+    return await mod.startVoiceListening();
+  } catch {
+    return false;
+  }
+}
+
+export async function stopVoiceListening(): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.stopVoiceListening) return false;
+  try {
+    return await mod.stopVoiceListening();
+  } catch {
+    return false;
+  }
+}
+
+export async function speakText(text: string): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.speakText) return false;
+  try {
+    return await mod.speakText(text);
+  } catch {
+    return false;
+  }
+}
+
+export async function stopSpeaking(): Promise<boolean> {
+  const mod = getNativeModule();
+  if (!mod?.stopSpeaking) return false;
+  try {
+    return await mod.stopSpeaking();
+  } catch {
+    return false;
+  }
+}
+
+export interface VoiceEventHandlers {
+  onPartial?: (text: string) => void;
+  onResult?: (text: string) => void;
+  onRms?: (rms: number) => void;
+  onError?: (message: string, code?: number) => void;
+  onEnd?: () => void;
+  onTtsStart?: () => void;
+  onTtsDone?: () => void;
+}
+
+export function subscribeVoiceEvents(handlers: VoiceEventHandlers): () => void {
+  const mod = getNativeModule();
+  if (!mod?.addListener) return () => {};
+  const subs = [
+    mod.addListener("onVoicePartial", (p) => {
+      if (typeof p?.text === "string") handlers.onPartial?.(p.text);
+    }),
+    mod.addListener("onVoiceResult", (p) => {
+      if (typeof p?.text === "string") handlers.onResult?.(p.text);
+    }),
+    mod.addListener("onVoiceRms", (p) => {
+      if (typeof p?.rms === "number") handlers.onRms?.(p.rms);
+    }),
+    mod.addListener("onVoiceError", (p) => {
+      handlers.onError?.(
+        typeof p?.message === "string" ? p.message : "Voice error",
+        typeof p?.code === "number" ? p.code : undefined,
+      );
+    }),
+    mod.addListener("onVoiceEnd", () => handlers.onEnd?.()),
+    mod.addListener("onTtsStart", () => handlers.onTtsStart?.()),
+    mod.addListener("onTtsDone", () => handlers.onTtsDone?.()),
+  ];
+  return () => {
+    for (const s of subs) {
+      s.remove();
+    }
+  };
 }

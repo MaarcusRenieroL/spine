@@ -96,6 +96,24 @@ function withSpineSystemHooks(config) {
       ],
     });
 
+    manifest.queries = manifest.queries || [{}];
+    const queryBlock = manifest.queries[0] || {};
+    queryBlock.intent = queryBlock.intent || [];
+    for (const actionName of [
+      "android.speech.RecognitionService",
+      "android.intent.action.TTS_SERVICE",
+    ]) {
+      const exists = queryBlock.intent.some(
+        (item) => item?.action?.[0]?.$?.["android:name"] === actionName,
+      );
+      if (!exists) {
+        queryBlock.intent.push({
+          action: [{ $: { "android:name": actionName } }],
+        });
+      }
+    }
+    manifest.queries[0] = queryBlock;
+
     return cfg;
   });
 }

@@ -1,11 +1,23 @@
 import AuthenticationServices
+import AVFoundation
 import ExpoModulesCore
 
 public final class SpineSystemHooksModule: Module {
   private var pendingShare: [String: Any?]? = nil
+  private let synthesizer = AVSpeechSynthesizer()
 
   public func definition() -> ModuleDefinition {
     Name("SpineSystemHooks")
+
+    Events(
+      "onVoicePartial",
+      "onVoiceResult",
+      "onVoiceRms",
+      "onVoiceError",
+      "onVoiceEnd",
+      "onTtsStart",
+      "onTtsDone"
+    )
 
     Function("isSupported") {
       if #available(iOS 12.0, *) {
@@ -66,6 +78,32 @@ public final class SpineSystemHooksModule: Module {
 
     AsyncFunction("installApk") { (_ contentUri: String) -> Bool in
       return false
+    }
+
+    Function("isVoiceRecognitionAvailable") {
+      return false
+    }
+
+    AsyncFunction("startVoiceListening") { () -> Bool in
+      return false
+    }
+
+    AsyncFunction("stopVoiceListening") { () -> Bool in
+      return false
+    }
+
+    AsyncFunction("speakText") { (text: String) -> Bool in
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return false }
+      let utterance = AVSpeechUtterance(string: trimmed)
+      self.synthesizer.stopSpeaking(at: .immediate)
+      self.synthesizer.speak(utterance)
+      return true
+    }
+
+    AsyncFunction("stopSpeaking") { () -> Bool in
+      self.synthesizer.stopSpeaking(at: .immediate)
+      return true
     }
   }
 }
