@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Linking, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { parseWikiLinkInner } from "../../lib/knowledge-links";
 import {
@@ -336,7 +336,7 @@ export function RichMarkdownView({
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
-  const blocks: RichMarkdownBlock[] = parseRichMarkdown(markdown);
+  const blocks: RichMarkdownBlock[] = useMemo(() => parseRichMarkdown(markdown), [markdown]);
 
   if (!markdown.trim()) {
     return <RNText style={styles.emptyText}>Nothing written yet.</RNText>;

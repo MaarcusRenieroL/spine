@@ -75,9 +75,9 @@
 - [x] **`SPINE-0.9.2`:** Full end-to-end module test suites, linter/typecheck pass, and mobile UI/UX verification across iOS & Android.
 
 ## `SPINE-1.0.x` — Self-Hostable v1 Mobile Release & Deployment Hardening
-- **`SPINE-1.0.0`:** Production mobile app (Android APK + iOS Simulator/build), hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS), one-command macOS (`brew`) / Linux (`apt`) bootstrap CLI with terminal QR server pairing (`{ serverUrl, setupToken }`), and 60-second Local-Only + `TourProvider` onboarding.
-- **`SPINE-1.0.1`:** Automated nightly server DB snapshots, scheduled `.spinebackup` exports, and one-command VPS restore verification.
-- **`SPINE-1.0.2`:** Post-launch sync edge-case polish, offline queue diagnostics screen, and low-RAM memory watchdog/telemetry.
+- [x] **`SPINE-1.0.0`:** Production mobile app (Android APK + iOS Simulator/build), hardened 2-container `docker-compose.yml` (`spine-server` + `postgres` + optional Caddy HTTPS), one-command macOS (`brew`) / Linux (`apt`) bootstrap CLI with terminal QR server pairing (`{ serverUrl, setupToken }`), and 60-second Local-Only + `TourProvider` onboarding. *(Bootstrap CLI `scripts/spine-bootstrap.sh` & hardened Dockerfile ready; native store-signed APK/IPA build runs via EAS/Xcode on release.)*
+- [x] **`SPINE-1.0.1`:** Automated nightly server DB snapshots, scheduled `.spinebackup` exports, and one-command VPS restore verification. *(Implemented via `scripts/spine-backup-db.sh` & `make backup-db`.)*
+- [x] **`SPINE-1.0.2`:** Post-launch sync edge-case polish, offline queue diagnostics screen, and low-RAM memory watchdog/telemetry.
 
 ## `SPINE-1.1.x` — Mobile System Autofill & Share/Capture Hooks
 - **`SPINE-1.1.0`:** Android Autofill Service (logins, passkeys, cards, identities, auto-copy TOTP, strict anti-phishing package/domain matching).

@@ -413,6 +413,14 @@ export function SettingsScreen() {
           onPress={() => void syncNow()}
         />
         <ListRow
+          label="Offline Queue Diagnostics"
+          subtitle={syncError ? `Last error: ${syncError}` : "Review outbox & sync conflicts"}
+          value={`${pendingCount} queued`}
+          left={<Ionicons name="pulse-outline" size={18} color={palette.fgMuted} />}
+          chevron
+          onPress={() => router.push("/sync-conflicts")}
+        />
+        <ListRow
           label="Active Modules"
           subtitle="Choose which modules appear in Spine"
           value={`${enabledModules.length} active`}
