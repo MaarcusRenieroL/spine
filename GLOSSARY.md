@@ -33,7 +33,7 @@ The OS-level real-time capsule surface (iOS `ActivityKit` Dynamic Island + Lock 
 _Avoid_: Notification banner, status bar widget
 
 **Bottom Dock**:
-The floating capsule navigation bar on top-level Spine mobile screens displaying **Today**, up to 3 pinned/starred modules (with live non-private status dots), and the **Modules** switcher modal.
+The floating capsule navigation bar on top-level Spine mobile screens displaying **Today** and up to 3 pinned/starred modules (with live non-private status dots); all modules are opened via the top-left `AppHeader` switcher.
 _Avoid_: Tab drawer, footer menu
 
 **Theme Studio**:
