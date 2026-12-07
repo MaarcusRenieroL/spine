@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+export NODE_ENV=production
+export CI=1
 
 if [[ ! -d "$ANDROID_HOME" ]]; then
   echo "Android SDK not found at $ANDROID_HOME" >&2
@@ -17,7 +19,7 @@ VERSION_CODE="$(node -e 'const d = require(process.argv[1]); console.log(d.expo.
 echo "Building Spine Android release APK v${VERSION} (build ${VERSION_CODE})..."
 
 cd "$ROOT_DIR/apps/mobile"
-npx expo prebuild --platform android --non-interactive
+npx expo prebuild --platform android
 
 cd "$ROOT_DIR/apps/mobile/android"
 ./gradlew assembleRelease

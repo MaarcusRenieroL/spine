@@ -1,4 +1,4 @@
-const { withAndroidManifest, withInfoPlist } = require("@expo/config-plugins");
+const { withAndroidManifest, withInfoPlist } = require("expo/config-plugins");
 
 function withSpineLiveSurface(config) {
   const withIos = withInfoPlist(config, (cfg) => {
