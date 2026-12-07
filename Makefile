@@ -22,13 +22,13 @@ test-e2e:
 	pnpm test:e2e
 
 up:
-	docker compose -f docker/docker-compose.yml up -d
+	docker compose --env-file .env -f docker/docker-compose.yml up -d
 
 down:
-	docker compose -f docker/docker-compose.yml down
+	docker compose --env-file .env -f docker/docker-compose.yml down
 
 logs:
-	docker compose -f docker/docker-compose.yml logs -f
+	docker compose --env-file .env -f docker/docker-compose.yml logs -f
 
 bootstrap:
 	./scripts/spine-bootstrap.sh

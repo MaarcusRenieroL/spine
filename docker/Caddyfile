@@ -1,4 +1,15 @@
 {$SPINE_DOMAIN:localhost} {
   encode zstd gzip
-  reverse_proxy spine-server:3000
+
+  handle /api/* {
+    reverse_proxy spine-server:3000
+  }
+
+  handle /health {
+    reverse_proxy spine-server:3000
+  }
+
+  handle {
+    reverse_proxy spine-web:80
+  }
 }
