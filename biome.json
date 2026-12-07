@@ -6,7 +6,17 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignore": ["node_modules", "dist", ".turbo", "target", "coverage", ".impeccable"]
+    "ignore": [
+      "node_modules",
+      "dist",
+      ".turbo",
+      "target",
+      "coverage",
+      ".impeccable",
+      "apps/landing/public/assets",
+      "apps/landing/out",
+      "apps/landing/.next"
+    ]
   },
   "formatter": {
     "enabled": true,

@@ -36,5 +36,9 @@ apps/mobile/.expo/
 apps/mobile/ios/
 apps/mobile/android/
 apps/desktop/src-tauri/target/
+apps/landing/.taste-skill/
+apps/landing/shots/
+apps/landing/.next/
+apps/landing/out/
 target/
 *.log

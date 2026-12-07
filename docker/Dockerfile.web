@@ -12,6 +12,7 @@ COPY packages/ui/package.json ./packages/ui/
 COPY apps/server/package.json ./apps/server/
 COPY apps/mobile/package.json ./apps/mobile/
 COPY apps/web/package.json ./apps/web/
+COPY apps/landing/package.json ./apps/landing/
 
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
