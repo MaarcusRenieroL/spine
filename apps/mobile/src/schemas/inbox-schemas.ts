@@ -69,6 +69,7 @@ export interface TriageTargetOption {
 export const TRIAGE_TARGETS: readonly TriageTargetOption[] = [
   { type: "task", label: "Task", subtitle: "Convert to an actionable task" },
   { type: "note", label: "Knowledge Note", subtitle: "Save to Knowledge Base" },
+  { type: "bookmark", label: "Reading Queue", subtitle: "Save link or snippet to Bookmarks" },
   { type: "ledger_entry", label: "Finance Entry", subtitle: "Log as an INR transaction" },
   { type: "calendar_event", label: "Calendar Block", subtitle: "Schedule on your calendar" },
   { type: "job_app", label: "Job Lead", subtitle: "Track in Job CRM pipeline" },

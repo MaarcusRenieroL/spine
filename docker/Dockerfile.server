@@ -2,19 +2,23 @@ FROM node:24-alpine AS base
 RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
 WORKDIR /app
 
-COPY package.json pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY packages/types/package.json ./packages/types/
 COPY packages/crypto/package.json ./packages/crypto/
 COPY packages/db/package.json ./packages/db/
 COPY packages/core/package.json ./packages/core/
+COPY packages/api-client/package.json ./packages/api-client/
+COPY packages/ui/package.json ./packages/ui/
 COPY apps/server/package.json ./apps/server/
+COPY apps/mobile/package.json ./apps/mobile/
+COPY apps/web/package.json ./apps/web/
 
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY packages ./packages
 COPY apps/server ./apps/server
 
-RUN pnpm --filter @spine/server build
+RUN pnpm --filter @spine/server... build
 
 ENV NODE_OPTIONS="--max-old-space-size=192"
 EXPOSE 3000

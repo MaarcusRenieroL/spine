@@ -217,4 +217,60 @@ describe("InboxService", () => {
 
     exec.close();
   });
+
+  it("materializes target entities on 1-tap triage across task, note, bookmark, job_app, and calendar_event", async () => {
+    const exec = new NodeSqliteExecutor(":memory:");
+    await initLocalDatabase(exec);
+    const db = new LocalDatabase(exec);
+    const inbox = new InboxService(db);
+
+    const taskSrc = await inbox.capture({ raw_text: "Ship Spine v1.0.0\nVerify Docker smoke" });
+    const noteSrc = await inbox.capture({ raw_text: "Zettelkasten graph design" });
+    const bookmarkSrc = await inbox.capture({
+      content_type: "LINK",
+      url: "https://sqlite.org/pragma.html",
+      raw_text: "SQLite PRAGMA docs",
+    });
+    const jobSrc = await inbox.capture({
+      content_type: "LINK",
+      url: "https://careers.example.com/123",
+      raw_text: "Acme Systems",
+    });
+    const calSrc = await inbox.capture({ raw_text: "Dentist appointment" });
+
+    const tTask = await inbox.triage(taskSrc.id, { targetType: "task", nowMs: 1_700_000_000_000 });
+    const tNote = await inbox.triage(noteSrc.id, { targetType: "note", nowMs: 1_700_000_001_000 });
+    const tBookmark = await inbox.triage(bookmarkSrc.id, {
+      targetType: "bookmark",
+      nowMs: 1_700_000_002_000,
+    });
+    const tJob = await inbox.triage(jobSrc.id, {
+      targetType: "job_app",
+      nowMs: 1_700_000_003_000,
+    });
+    const tCal = await inbox.triage(calSrc.id, {
+      targetType: "calendar_event",
+      nowMs: 1_700_000_004_000,
+    });
+
+    const taskEntity = await db.getEntity("task", tTask.triaged_to_id!);
+    expect(taskEntity?.payload.title).toBe("Ship Spine v1.0.0");
+
+    const noteEntity = await db.getEntity("note", tNote.triaged_to_id!);
+    expect(noteEntity?.payload.title).toBe("Zettelkasten graph design");
+
+    const bookmarkEntity = await db.getEntity("bookmark", tBookmark.triaged_to_id!);
+    expect(bookmarkEntity?.payload.url).toBe("https://sqlite.org/pragma.html");
+    expect(bookmarkEntity?.payload.status).toBe("TO_READ");
+
+    const jobEntity = await db.getEntity("job_app", tJob.triaged_to_id!);
+    expect(jobEntity?.payload.company).toBe("Acme Systems");
+    expect(jobEntity?.payload.stage).toBe("WISHLIST");
+
+    const calEntity = await db.getEntity("calendar_event", tCal.triaged_to_id!);
+    expect(calEntity?.payload.title).toBe("Dentist appointment");
+    expect(calEntity?.payload.kind).toBe("REMINDER");
+
+    exec.close();
+  });
 });

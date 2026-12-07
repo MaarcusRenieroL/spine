@@ -73,6 +73,34 @@ function emptyAccountState(scopeId: string | null): InboxAccountState {
   };
 }
 
+function refreshTriagedDestinationStore(targetType: InboxTriageTarget): void {
+  switch (targetType) {
+    case "task":
+      void import("./tasks-store")
+        .then((m) => m.useTasksStore.getState().loadTasks())
+        .catch(() => {});
+      return;
+    case "note":
+    case "bookmark":
+      void import("./knowledge-store")
+        .then((m) => m.useKnowledgeStore.getState().loadKnowledge())
+        .catch(() => {});
+      return;
+    case "job_app":
+      void import("./career-crm-store")
+        .then((m) => m.useCareerCrmStore.getState().loadCareerCrm())
+        .catch(() => {});
+      return;
+    case "calendar_event":
+      void import("./calendar-store")
+        .then((m) => m.useCalendarStore.getState().loadEvents())
+        .catch(() => {});
+      return;
+    case "ledger_entry":
+      return;
+  }
+}
+
 function triggerBackgroundSync(scopeId: string): void {
   void useSyncStore
     .getState()
@@ -248,6 +276,7 @@ export const useInboxStore = create<InboxState>((set, get) => {
           return;
         }
         set({ saving: false });
+        refreshTriagedDestinationStore(targetType);
         triggerBackgroundSync(operation.scopeId);
       } catch (err) {
         if (!isScopeOperationCurrent(operation)) {
