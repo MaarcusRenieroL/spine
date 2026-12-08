@@ -13,8 +13,15 @@ import type { ThemePalette } from "../theme/themes";
 
 export function WelcomeScreen() {
   const styles = useThemedStyles(createStyles);
-  const { serverUrl, serverReachable, ownerExists, loading, setServerUrl, checkConnection } =
-    useAuthStore();
+  const {
+    serverUrl,
+    serverReachable,
+    ownerExists,
+    loading,
+    apiError,
+    setServerUrl,
+    checkConnection,
+  } = useAuthStore();
   const router = useRouter();
   const [editingServer, setEditingServer] = useState(false);
 
@@ -86,6 +93,12 @@ export function WelcomeScreen() {
           </Text>
           <Text style={styles.serverEdit}>{editingServer ? "Done" : "Edit"}</Text>
         </Pressable>
+
+        {apiError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{apiError}</Text>
+          </View>
+        ) : null}
 
         {editingServer ? (
           <Card style={styles.serverCard}>
@@ -161,6 +174,16 @@ const createStyles = (palette: ThemePalette) =>
     serverPillText: { color: palette.fgMuted, fontFamily: MONO_FONT, fontSize: 12, maxWidth: 200 },
     serverEdit: { color: palette.fg, fontSize: 12, fontWeight: "600" },
     serverCard: { width: "100%", marginTop: 4 },
+    errorBanner: {
+      maxWidth: 320,
+      backgroundColor: palette.dangerSurface,
+      borderWidth: 1,
+      borderColor: palette.danger,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    errorBannerText: { color: palette.danger, fontSize: 12.5, fontWeight: "500", lineHeight: 17 },
     footerStack: { gap: 10 },
     ownerHint: {
       color: palette.fgMuted,

@@ -5,13 +5,18 @@
     "version": "1.0.0",
     "scheme": "spine",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.spine.app",
       "supportsTablet": true
     },
     "android": {
       "package": "com.spine.app",
-      "versionCode": 1
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0a0d14"
+      }
     },
     "plugins": [
       "expo-router",
@@ -35,7 +40,8 @@
           "microphonePermission": "Allow Spine Mac Pilot to record voice commands for local Whisper transcription."
         }
       ],
-      "./modules/spine-live-surface/plugin/withSpineLiveSurface"
+      "./modules/spine-live-surface/plugin/withSpineLiveSurface",
+      "./plugins/withCleartextTraffic"
     ]
   }
 }
