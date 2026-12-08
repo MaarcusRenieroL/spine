@@ -165,6 +165,37 @@ empty for the local SQLite file. The container follows the Node 24 pin.
 Start compose with the repo-root env file:
 `docker compose -f docker/docker-compose.yml --env-file .env up -d`.
 
+### Local device loop
+
+A JavaScript-only change does not need an APK rebuild. `pnpm --filter
+@spine/mobile android` builds and installs a debug app once, and Metro then
+hot-reloads every subsequent edit. Rebuild the release APK only for native
+changes — `app.json`, config plugins, native modules, dependency upgrades:
+
+```sh
+./scripts/build-android-apk.sh          # writes releases/spine-v<version>-build<code>.apk
+./scripts/install-android-apk.sh        # adb install -r of the newest APK, then launches it
+```
+
+`install-android-apk.sh --build` does both. Over wireless debugging set
+`ADB_TARGET=<phone-ip>:<port>`; the phone's Tailscale address works.
+
+### Releasing and update checks
+
+APKs are not committed. Release artifacts live on GitHub Releases, which has
+no size or bandwidth limit and costs nothing. `./scripts/publish-release.sh`
+tags `v<version>-build<code>` and uploads the APK plus its checksum; the APK
+filename is the version source of truth, so `spine-v<version>-build<code>.apk`
+must not be renamed.
+
+On launch and on every return to the foreground the app reads
+`GET https://api.github.com/repos/MaarcusRenieroL/spine/releases/latest`
+anonymously (the repo is public, so no token ships in the APK and nothing about
+the device is sent). It compares `Application.nativeBuildVersion` with the build
+in the asset name and shows a dismissible banner when a newer one exists; a
+failed or rate-limited check renders nothing. `versionCode` must therefore be
+bumped for an update to be offered — `versionName` can stay stable.
+
 ## 9. Testing
 
 - `pnpm test` runs Vitest across packages.
