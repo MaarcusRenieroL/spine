@@ -1,7 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  Dimensions,
+  Modal,
+  Pressable,
+  Text as RNText,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MODULE_CATALOG, MODULE_LIST, type ModuleCatalogEntry } from "../lib/modules";
 import { useAuthStore } from "../state/auth-store";
 import { MAX_STARRED_MODULES, useDockStore } from "../state/dock-store";
@@ -15,6 +23,11 @@ import { shouldShowBottomDock } from "./bottom-tab-bar";
 import { ListGroup, ListRow, SectionLabel } from "./primitives";
 import { Badge, Button, Text } from "./ui";
 
+/** Fraction of the screen the module sheet may occupy. */
+const SHEET_HEIGHT_RATIO = 0.88;
+/** Height of the sheet's fixed header row: 14 + 14 padding + 34 content + 1 border. */
+const SHEET_HEADER_HEIGHT = 63;
+
 export function ModuleSwitcherModal({
   visible,
   onClose,
@@ -23,6 +36,7 @@ export function ModuleSwitcherModal({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
   const palette = useThemePalette();
@@ -61,6 +75,18 @@ export function ModuleSwitcherModal({
       router.push(route);
     }
   };
+
+  // The ScrollView carries its own numeric height bound. Relying on the sheet's
+  // maxHeight plus flexShrink leaves the list laid out at full content height, so
+  // the sheet merely clips it and nothing below the fold can be reached. This is
+  // the same bound-the-scroll-view-directly pattern ui/select.tsx already uses.
+  const scrollMaxHeight = Math.max(
+    160,
+    Math.round(Dimensions.get("window").height * SHEET_HEIGHT_RATIO) -
+      SHEET_HEADER_HEIGHT -
+      insets.bottom -
+      8,
+  );
 
   const getModuleBadge = (mod: ModuleCatalogEntry): string => {
     if (mod.id === "vault") {
@@ -101,7 +127,7 @@ export function ModuleSwitcherModal({
           </View>
 
           <ScrollView
-            style={styles.scroll}
+            style={[styles.scroll, { maxHeight: scrollMaxHeight }]}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
           >
@@ -377,9 +403,8 @@ const createStyles = (palette: ThemePalette) =>
       borderBottomWidth: 1,
       borderBottomColor: palette.border,
     },
-    // The sheet is capped by maxHeight, so the scroll area has to be allowed to
-    // shrink below its content height — otherwise it lays out at full length and
-    // the list below the fold can never be reached.
+    // Kept as a shrink allowance in case the sheet is ever given a definite
+    // height; the effective bound comes from scrollMaxHeight above.
     scroll: {
       flexShrink: 1,
     },
