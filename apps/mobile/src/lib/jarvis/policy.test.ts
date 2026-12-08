@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyJarvisToolTier, parseOfflineJarvisIntent } from "./policy";
+import { classifyJarvisToolTier, parseOfflineJarvisIntent, parseVoiceConfirmation } from "./policy";
 
 describe("jarvis policy & offline intents", () => {
   it("classifies tools into 3 approval tiers", () => {
@@ -22,6 +22,12 @@ describe("jarvis policy & offline intents", () => {
         prompt: "Fix failing tests",
       }).tier,
     ).toBe(2);
+    expect(
+      classifyJarvisToolTier({
+        tool: "mac_search_files",
+        query: "notes",
+      }).tier,
+    ).toBe(1);
     expect(
       classifyJarvisToolTier({
         tool: "mac_run_shell",
@@ -54,9 +60,20 @@ describe("jarvis policy & offline intents", () => {
       tool: "mac_desktop_action",
       action: { kind: "open_app", appName: "Cursor" },
     });
+    expect(parseOfflineJarvisIntent("find notes on my mac").toolCall).toEqual({
+      tool: "mac_search_files",
+      query: "notes",
+    });
     expect(parseOfflineJarvisIntent("ask agent to run pnpm test").toolCall).toEqual({
       tool: "mac_delegate_agent",
       prompt: "run pnpm test",
     });
+  });
+
+  it("parses hands-free yes/no voice confirmations", () => {
+    expect(parseVoiceConfirmation("yes go ahead")).toBe("approve");
+    expect(parseVoiceConfirmation("Approve")).toBe("approve");
+    expect(parseVoiceConfirmation("no cancel that")).toBe("deny");
+    expect(parseVoiceConfirmation("what is the weather")).toBeNull();
   });
 });

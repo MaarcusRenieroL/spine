@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,19 +13,13 @@ import {
   Text,
   View,
 } from "react-native";
+import { subscribeVoiceEvents } from "../../../modules/spine-system-hooks";
 import { type JarvisProvider, NVIDIA_DEFAULT_MODELS } from "../../lib/jarvis/llm-client";
 import { useJarvisStore } from "../../state/jarvis-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea } from "../primitives";
 import { Badge, Button, Input, Select } from "../ui";
-
-const QUICK_PROMPTS = [
-  "Today summary",
-  "Start focus 25m",
-  "Log 250ml water",
-  "What's open on my mac?",
-] as const;
 
 const PROVIDER_OPTIONS: { value: JarvisProvider; label: string; subtitle: string }[] = [
   { value: "nvidia", label: "NVIDIA NIM", subtitle: "Bring your own NVIDIA API key" },
@@ -37,17 +33,69 @@ export function JarvisSheet() {
 
   const open = useJarvisStore((s) => s.open);
   const busy = useJarvisStore((s) => s.busy);
+  const muted = useJarvisStore((s) => s.muted);
+  const voicePhase = useJarvisStore((s) => s.voicePhase);
+  const liveTranscript = useJarvisStore((s) => s.liveTranscript);
+  const voiceRms = useJarvisStore((s) => s.voiceRms);
+  const lastError = useJarvisStore((s) => s.lastError);
   const config = useJarvisStore((s) => s.config);
   const messages = useJarvisStore((s) => s.messages);
+
   const setOpen = useJarvisStore((s) => s.setOpen);
+  const toggleMute = useJarvisStore((s) => s.toggleMute);
   const updateConfig = useJarvisStore((s) => s.updateConfig);
-  const clearMessages = useJarvisStore((s) => s.clearMessages);
+  const startListening = useJarvisStore((s) => s.startListening);
+  const stopListening = useJarvisStore((s) => s.stopListening);
   const sendMessage = useJarvisStore((s) => s.sendMessage);
   const approvePendingTool = useJarvisStore((s) => s.approvePendingTool);
   const denyPendingTool = useJarvisStore((s) => s.denyPendingTool);
 
-  const [draft, setDraft] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (!open) return;
+    const unsub = subscribeVoiceEvents({
+      onPartial: (text) => useJarvisStore.getState().handleVoicePartial(text),
+      onResult: (text) => void useJarvisStore.getState().handleVoiceFinal(text),
+      onRms: (rms) => useJarvisStore.getState().handleVoiceRms(rms),
+      onError: (msg) => useJarvisStore.getState().handleVoiceError(msg),
+      onTtsDone: () => useJarvisStore.getState().handleTtsDone(),
+    });
+    void useJarvisStore.getState().startListening();
+    return () => {
+      unsub();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (voicePhase === "listening" || voicePhase === "speaking" || voicePhase === "thinking") {
+      const targetScale = voicePhase === "listening" ? 1.08 + voiceRms * 0.24 : 1.14;
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: targetScale,
+            duration: voicePhase === "thinking" ? 500 : 750,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: voicePhase === "thinking" ? 500 : 750,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ]),
+      );
+      loop.start();
+      return () => loop.stop();
+    }
+    pulseAnim.setValue(1);
+    return undefined;
+  }, [pulseAnim, voicePhase, voiceRms]);
 
   if (!open) return null;
 
@@ -58,10 +106,45 @@ export function JarvisSheet() {
         ? "Ollama"
         : "Offline";
 
-  function submitDraft(overrideText?: string) {
-    const text = (overrideText ?? draft).trim();
+  const latestUser = [...messages].reverse().find((m) => m.role === "user");
+  const latestBot = [...messages].reverse().find((m) => m.role === "assistant");
+  const pendingApproval = [...messages]
+    .reverse()
+    .find((m) => m.role === "assistant" && m.toolStatus === "pending");
+
+  const statusText =
+    voicePhase === "listening"
+      ? "Listening..."
+      : voicePhase === "thinking"
+        ? "Thinking..."
+        : voicePhase === "speaking"
+          ? "Speaking..."
+          : voicePhase === "awaiting_approval"
+            ? 'Say "yes" or tap Approve'
+            : "Tap to talk";
+
+  const orbIcon: keyof typeof Ionicons.glyphMap =
+    voicePhase === "listening"
+      ? "mic"
+      : voicePhase === "speaking"
+        ? "volume-high"
+        : voicePhase === "thinking"
+          ? "ellipsis-horizontal"
+          : "mic-outline";
+
+  function handleOrbPress() {
+    if (voicePhase === "listening") {
+      void stopListening();
+    } else {
+      void startListening();
+    }
+  }
+
+  function submitDraft() {
+    const text = draft.trim();
     if (!text) return;
-    if (!overrideText) setDraft("");
+    setDraft("");
+    setKeyboardOpen(false);
     void sendMessage(text);
   }
 
@@ -80,30 +163,31 @@ export function JarvisSheet() {
           <View style={styles.container}>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
-                <View style={[styles.orbBadge, { backgroundColor: palette.invertedBg }]}>
-                  <Ionicons name="sparkles" size={14} color={palette.invertedFg} />
-                </View>
                 <Text style={styles.headerTitle}>Jarvis</Text>
                 <Badge label={providerLabel} />
               </View>
               <View style={styles.headerActions}>
+                <Pressable
+                  onPress={toggleMute}
+                  hitSlop={10}
+                  accessibilityLabel={muted ? "Unmute Jarvis" : "Mute Jarvis"}
+                >
+                  <Ionicons
+                    name={muted ? "volume-mute-outline" : "volume-high-outline"}
+                    size={20}
+                    color={muted ? palette.fgMuted : palette.fg}
+                  />
+                </Pressable>
                 <Pressable
                   onPress={() => setSettingsOpen((v) => !v)}
                   hitSlop={10}
                   accessibilityLabel="Jarvis provider settings"
                 >
                   <Ionicons
-                    name={settingsOpen ? "chatbubble-outline" : "options-outline"}
+                    name={settingsOpen ? "mic-outline" : "options-outline"}
                     size={20}
                     color={palette.fg}
                   />
-                </Pressable>
-                <Pressable
-                  onPress={clearMessages}
-                  hitSlop={10}
-                  accessibilityLabel="Clear Jarvis chat"
-                >
-                  <Ionicons name="trash-outline" size={19} color={palette.fgMuted} />
                 </Pressable>
                 <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityLabel="Close">
                   <Ionicons name="close" size={22} color={palette.fg} />
@@ -165,7 +249,7 @@ export function JarvisSheet() {
                   <View style={styles.flex}>
                     <Text style={styles.switchTitle}>Auto-approve Tier 2 actions</Text>
                     <Text style={styles.switchSub}>
-                      Tier 1 reads always auto-run; Tier 3 shell/AppleScript always asks.
+                      Tier 1 reads auto-run; Tier 3 shell & AppleScript always ask.
                     </Text>
                   </View>
                   <Switch
@@ -176,121 +260,157 @@ export function JarvisSheet() {
                   />
                 </View>
 
-                <Button label="Back to Chat" onPress={() => setSettingsOpen(false)} />
+                <Button label="Back to Voice" onPress={() => setSettingsOpen(false)} />
               </ScrollView>
             ) : (
-              <>
+              <View style={styles.voiceStage}>
+                <View style={styles.orbSection}>
+                  <View style={styles.orbContainer}>
+                    <Animated.View
+                      style={[
+                        styles.orbHalo,
+                        {
+                          borderColor:
+                            voicePhase === "listening" ? palette.accent : palette.borderStrong,
+                          transform: [{ scale: pulseAnim }],
+                        },
+                      ]}
+                    />
+                    <Pressable
+                      onPress={handleOrbPress}
+                      accessibilityLabel="Jarvis voice button"
+                      style={({ pressed }) => [
+                        styles.orbCore,
+                        {
+                          backgroundColor:
+                            voicePhase === "listening" ? palette.accent : palette.invertedBg,
+                        },
+                        pressed && styles.orbPressed,
+                      ]}
+                    >
+                      <Ionicons name={orbIcon} size={42} color={palette.invertedFg} />
+                    </Pressable>
+                  </View>
+
+                  <Text style={styles.statusLabel}>{statusText}</Text>
+
+                  {lastError ? <Text style={styles.errorText}>{lastError}</Text> : null}
+                </View>
+
                 <ScrollView
-                  style={styles.flex}
-                  contentContainerStyle={styles.chatBody}
-                  keyboardShouldPersistTaps="handled"
+                  style={styles.resultScroll}
+                  contentContainerStyle={styles.resultContent}
+                  showsVerticalScrollIndicator={false}
                 >
-                  {messages.length === 0 ? (
-                    <View style={styles.emptyState}>
-                      <Text style={styles.emptyTitle}>Ask Jarvis anything</Text>
-                      <Text style={styles.emptySub}>
-                        Control Spine modules offline or run coding agents & desktop actions on your
-                        Mac. Vault secrets always stay isolated.
+                  {liveTranscript || latestUser ? (
+                    <Text style={styles.transcriptText} numberOfLines={3}>
+                      “{liveTranscript || latestUser?.content}”
+                    </Text>
+                  ) : (
+                    <Text style={styles.hintText}>
+                      Try “Start focus 25 minutes”, “Find notes on my Mac”, or “Add task review PR”.
+                    </Text>
+                  )}
+
+                  {latestBot ? (
+                    <View style={styles.replyBox}>
+                      <Text style={styles.replyText}>
+                        {latestBot.toolOutput || latestBot.content}
                       </Text>
-                      <View style={styles.chipRow}>
-                        {QUICK_PROMPTS.map((prompt) => (
-                          <Pressable
-                            key={prompt}
-                            onPress={() => submitDraft(prompt)}
-                            style={styles.chip}
-                          >
-                            <Text style={styles.chipText}>{prompt}</Text>
-                          </Pressable>
-                        ))}
+                    </View>
+                  ) : null}
+
+                  {pendingApproval ? (
+                    <View style={styles.actionCard}>
+                      <Text style={styles.actionTier}>
+                        {pendingApproval.toolTierLabel ?? "Approval Required"}
+                      </Text>
+                      {pendingApproval.toolTierReason ? (
+                        <Text style={styles.actionReason}>{pendingApproval.toolTierReason}</Text>
+                      ) : null}
+                      <View style={styles.approvalButtons}>
+                        <View style={styles.flex}>
+                          <Button
+                            label="Approve"
+                            size="sm"
+                            onPress={() => void approvePendingTool(pendingApproval.id)}
+                          />
+                        </View>
+                        <View style={styles.flex}>
+                          <Button
+                            label="Deny"
+                            size="sm"
+                            variant="secondary"
+                            onPress={() => denyPendingTool(pendingApproval.id)}
+                          />
+                        </View>
                       </View>
                     </View>
-                  ) : (
-                    messages.map((msg) => {
-                      const isUser = msg.role === "user";
-                      return (
-                        <View
-                          key={msg.id}
-                          style={[styles.msgBubble, isUser ? styles.userBubble : styles.botBubble]}
-                        >
-                          <Text style={[styles.msgText, isUser && styles.userMsgText]}>
-                            {msg.content}
+                  ) : null}
+
+                  {latestBot?.files && latestBot.files.length > 0 ? (
+                    <View style={styles.actionCard}>
+                      <Text style={styles.actionTier}>Mac Files</Text>
+                      {latestBot.files.map((file) => (
+                        <View key={file.path} style={styles.fileRow}>
+                          <Ionicons
+                            name={file.isDir ? "folder-outline" : "document-outline"}
+                            size={15}
+                            color={palette.fgMuted}
+                          />
+                          <Text style={styles.fileName} numberOfLines={1}>
+                            {file.name}
                           </Text>
-
-                          {msg.toolCall ? (
-                            <View style={styles.toolCard}>
-                              <View style={styles.toolHeader}>
-                                <Text style={styles.toolTier}>{msg.toolTierLabel ?? "Action"}</Text>
-                                <Text style={styles.toolStatus}>{msg.toolStatus ?? "pending"}</Text>
-                              </View>
-                              {msg.toolTierReason ? (
-                                <Text style={styles.toolReason}>{msg.toolTierReason}</Text>
-                              ) : null}
-
-                              {msg.toolStatus === "pending" ? (
-                                <View style={styles.approvalActions}>
-                                  <View style={styles.flex}>
-                                    <Button
-                                      label="Approve"
-                                      size="sm"
-                                      onPress={() => void approvePendingTool(msg.id)}
-                                    />
-                                  </View>
-                                  <View style={styles.flex}>
-                                    <Button
-                                      label="Deny"
-                                      size="sm"
-                                      variant="secondary"
-                                      onPress={() => denyPendingTool(msg.id)}
-                                    />
-                                  </View>
-                                </View>
-                              ) : null}
-
-                              {msg.toolOutput ? (
-                                <Text style={styles.toolOutput}>{msg.toolOutput}</Text>
-                              ) : null}
-
-                              {msg.agentOutput ? (
-                                <View style={styles.agentLogBox}>
-                                  <Text style={styles.agentLogLabel}>Agent Output</Text>
-                                  <Text style={styles.agentLogText}>{msg.agentOutput}</Text>
-                                </View>
-                              ) : null}
-                            </View>
-                          ) : null}
                         </View>
-                      );
-                    })
-                  )}
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {latestBot?.agentOutput ? (
+                    <View style={styles.actionCard}>
+                      <Text style={styles.actionTier}>Agent Output</Text>
+                      <Text style={styles.agentLog}>{latestBot.agentOutput}</Text>
+                    </View>
+                  ) : null}
                 </ScrollView>
 
-                <View style={styles.composer}>
-                  <View style={styles.flex}>
-                    <Input
-                      value={draft}
-                      onChangeText={setDraft}
-                      placeholder="Ask Jarvis to act on Spine or Mac..."
-                      returnKeyType="send"
-                      onSubmitEditing={() => submitDraft()}
-                    />
+                {keyboardOpen ? (
+                  <View style={styles.composer}>
+                    <View style={styles.flex}>
+                      <Input
+                        value={draft}
+                        onChangeText={setDraft}
+                        placeholder="Type silently to Jarvis..."
+                        returnKeyType="send"
+                        autoFocus
+                        onSubmitEditing={submitDraft}
+                      />
+                    </View>
+                    <Pressable
+                      onPress={submitDraft}
+                      disabled={busy || !draft.trim()}
+                      style={[
+                        styles.sendBtn,
+                        { backgroundColor: palette.invertedBg },
+                        (busy || !draft.trim()) && styles.sendBtnDisabled,
+                      ]}
+                    >
+                      <Ionicons name="arrow-up" size={18} color={palette.invertedFg} />
+                    </Pressable>
                   </View>
-                  <Pressable
-                    onPress={() => submitDraft()}
-                    disabled={busy || !draft.trim()}
-                    style={[
-                      styles.sendBtn,
-                      { backgroundColor: palette.invertedBg },
-                      (busy || !draft.trim()) && styles.sendBtnDisabled,
-                    ]}
-                  >
-                    <Ionicons
-                      name={busy ? "hourglass-outline" : "arrow-up"}
-                      size={18}
-                      color={palette.invertedFg}
-                    />
-                  </Pressable>
-                </View>
-              </>
+                ) : (
+                  <View style={styles.bottomCorner}>
+                    <Pressable
+                      onPress={() => setKeyboardOpen(true)}
+                      hitSlop={10}
+                      accessibilityLabel="Type instead"
+                      style={styles.keyboardBtn}
+                    >
+                      <Ionicons name="keypad-outline" size={18} color={palette.fgMuted} />
+                    </Pressable>
+                  </View>
+                )}
+              </View>
             )}
           </View>
         </KeyboardAvoidingView>
@@ -310,35 +430,26 @@ const createStyles = (palette: ThemePalette) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 16,
+      paddingHorizontal: 18,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
     },
     headerLeft: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
     },
-    orbBadge: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     headerTitle: {
       color: palette.fg,
-      fontSize: 17,
+      fontSize: 18,
       fontWeight: "700",
     },
     headerActions: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
+      gap: 16,
     },
     settingsBody: {
-      padding: 16,
+      padding: 18,
       gap: 14,
     },
     switchRow: {
@@ -361,134 +472,144 @@ const createStyles = (palette: ThemePalette) =>
       fontSize: 12,
       marginTop: 2,
     },
-    chatBody: {
-      padding: 16,
-      gap: 12,
+    voiceStage: {
+      flex: 1,
+      paddingHorizontal: 20,
+      paddingBottom: 14,
     },
-    emptyState: {
-      paddingTop: 24,
-      gap: 10,
-    },
-    emptyTitle: {
-      color: palette.fg,
-      fontSize: 20,
-      fontWeight: "700",
-    },
-    emptySub: {
-      color: palette.fgMuted,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    chipRow: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      marginTop: 8,
-    },
-    chip: {
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      backgroundColor: palette.surface,
-    },
-    chipText: {
-      color: palette.fg,
-      fontSize: 12,
-      fontWeight: "600",
-    },
-    msgBubble: {
-      borderRadius: 14,
-      padding: 12,
-      maxWidth: "92%",
-      gap: 8,
-    },
-    userBubble: {
-      alignSelf: "flex-end",
-      backgroundColor: palette.invertedBg,
-    },
-    botBubble: {
-      alignSelf: "flex-start",
-      backgroundColor: palette.surface,
-      borderWidth: 1,
-      borderColor: palette.border,
-    },
-    msgText: {
-      color: palette.fg,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    userMsgText: {
-      color: palette.invertedFg,
-    },
-    toolCard: {
-      backgroundColor: palette.bg,
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 10,
-      padding: 10,
-      gap: 8,
-    },
-    toolHeader: {
-      flexDirection: "row",
-      justifyContent: "space-between",
+    orbSection: {
       alignItems: "center",
+      justifyContent: "center",
+      paddingTop: 28,
+      paddingBottom: 18,
+      gap: 16,
     },
-    toolTier: {
+    orbContainer: {
+      width: 170,
+      height: 170,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    orbHalo: {
+      position: "absolute",
+      width: 152,
+      height: 152,
+      borderRadius: 76,
+      borderWidth: 2,
+      opacity: 0.45,
+    },
+    orbCore: {
+      width: 118,
+      height: 118,
+      borderRadius: 59,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    orbPressed: {
+      opacity: 0.85,
+    },
+    statusLabel: {
+      color: palette.fg,
+      fontSize: 16,
+      fontWeight: "600",
+      letterSpacing: 0.2,
+    },
+    errorText: {
+      color: palette.danger,
+      fontSize: 12,
+      textAlign: "center",
+    },
+    resultScroll: {
+      flex: 1,
+    },
+    resultContent: {
+      gap: 12,
+      paddingBottom: 12,
+    },
+    transcriptText: {
+      color: palette.fgMuted,
+      fontSize: 15,
+      textAlign: "center",
+      lineHeight: 22,
+    },
+    hintText: {
+      color: palette.fgMuted,
+      fontSize: 13,
+      textAlign: "center",
+      lineHeight: 20,
+      paddingHorizontal: 12,
+    },
+    replyBox: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 14,
+      padding: 14,
+    },
+    replyText: {
+      color: palette.fg,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: "center",
+    },
+    actionCard: {
+      backgroundColor: palette.surface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+    },
+    actionTier: {
       color: palette.fg,
       fontFamily: MONO_FONT,
       fontSize: 11,
       fontWeight: "600",
     },
-    toolStatus: {
+    actionReason: {
       color: palette.fgMuted,
-      fontFamily: MONO_FONT,
-      fontSize: 11,
-      textTransform: "uppercase",
+      fontSize: 13,
     },
-    toolReason: {
-      color: palette.fgMuted,
-      fontSize: 12,
-    },
-    approvalActions: {
+    approvalButtons: {
       flexDirection: "row",
       gap: 8,
     },
-    toolOutput: {
+    fileRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    fileName: {
+      flex: 1,
       color: palette.fg,
       fontFamily: MONO_FONT,
       fontSize: 12,
     },
-    agentLogBox: {
-      backgroundColor: palette.surface,
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 8,
-      padding: 8,
-      gap: 4,
-    },
-    agentLogLabel: {
-      color: palette.fgMuted,
-      fontFamily: MONO_FONT,
-      fontSize: 10,
-      textTransform: "uppercase",
-    },
-    agentLogText: {
+    agentLog: {
       color: palette.fg,
       fontFamily: MONO_FONT,
       fontSize: 11,
       lineHeight: 16,
     },
+    bottomCorner: {
+      alignItems: "flex-end",
+      paddingTop: 4,
+    },
+    keyboardBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     composer: {
       flexDirection: "row",
       alignItems: "flex-end",
       gap: 8,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: palette.border,
-      backgroundColor: palette.bg,
+      paddingTop: 8,
     },
     sendBtn: {
       width: 42,

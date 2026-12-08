@@ -1,15 +1,28 @@
 import { toDateString } from "@spine/core";
+import { Audio } from "expo-av";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import {
+  isVoiceRecognitionAvailable,
+  speakText,
+  startVoiceListening,
+  stopSpeaking,
+  stopVoiceListening,
+} from "../../modules/spine-system-hooks";
 import {
   type JarvisLlmConfig,
   type JarvisProvider,
   NVIDIA_DEFAULT_MODELS,
   callJarvisLlm,
 } from "../lib/jarvis/llm-client";
-import { type JarvisTier, type JarvisToolCall, classifyJarvisToolTier } from "../lib/jarvis/policy";
+import {
+  type JarvisTier,
+  type JarvisToolCall,
+  classifyJarvisToolTier,
+  parseVoiceConfirmation,
+} from "../lib/jarvis/policy";
 import { macPilotApi } from "../lib/mac-pilot/api";
-import type { Task as MacTask } from "../lib/mac-pilot/types";
+import type { FileEntry, Task as MacTask } from "../lib/mac-pilot/types";
 import { useAlertStore } from "./alert-store";
 import { useFinanceStore } from "./finance-store";
 import { useFocusStore } from "./focus-store";
@@ -26,6 +39,8 @@ export interface JarvisConfig extends JarvisLlmConfig {
 
 export type JarvisToolStatus = "pending" | "running" | "done" | "denied" | "error";
 
+export type JarvisVoicePhase = "idle" | "listening" | "thinking" | "speaking" | "awaiting_approval";
+
 export interface JarvisMessage {
   id: string;
   role: "user" | "assistant";
@@ -37,6 +52,7 @@ export interface JarvisMessage {
   toolTierReason?: string;
   toolStatus?: JarvisToolStatus;
   toolOutput?: string;
+  files?: FileEntry[];
   agentTaskId?: string;
   agentOutput?: string;
 }
@@ -45,12 +61,26 @@ interface JarvisState {
   hydrated: boolean;
   open: boolean;
   busy: boolean;
+  muted: boolean;
+  voicePhase: JarvisVoicePhase;
+  liveTranscript: string;
+  voiceRms: number;
+  lastError: string | null;
   config: JarvisConfig;
   messages: JarvisMessage[];
   hydrateJarvis: () => Promise<void>;
   setOpen: (open: boolean) => void;
+  toggleMute: () => void;
   updateConfig: (patch: Partial<JarvisConfig>) => Promise<void>;
   clearMessages: () => void;
+  startListening: () => Promise<void>;
+  stopListening: () => Promise<void>;
+  handleVoicePartial: (text: string) => void;
+  handleVoiceRms: (rms: number) => void;
+  handleVoiceError: (message: string) => void;
+  handleVoiceFinal: (text: string) => Promise<void>;
+  handleTtsDone: () => void;
+  speakReply: (text: string) => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
   approvePendingTool: (messageId: string) => Promise<void>;
   denyPendingTool: (messageId: string) => void;
@@ -81,7 +111,7 @@ async function persistConfig(config: JarvisConfig): Promise<void> {
 
 async function executeToolCall(
   toolCall: JarvisToolCall,
-): Promise<{ output: string; agentTaskId?: string }> {
+): Promise<{ output: string; files?: FileEntry[]; agentTaskId?: string }> {
   switch (toolCall.tool) {
     case "spine_today_summary": {
       const tasks = useTasksStore.getState().allTasks;
@@ -91,7 +121,7 @@ async function executeToolCall(
       const activeFocus = useFocusStore.getState().activeSession;
       const pendingAlerts = useAlertStore.getState().alerts.length;
       return {
-        output: `Open tasks: ${openTasks.length} · Focus: ${activeFocus ? "Active" : "Idle"} · Alerts: ${pendingAlerts}`,
+        output: `You have ${openTasks.length} open tasks, focus is ${activeFocus ? "active" : "idle"}, and ${pendingAlerts} alerts pending.`,
       };
     }
 
@@ -107,7 +137,7 @@ async function executeToolCall(
         due_date: toolCall.dueDate ?? toDateString(),
         priority: toolCall.priority ? priorityMap[toolCall.priority] : "P3",
       });
-      return { output: `Created task "${toolCall.title}".` };
+      return { output: `Created task: ${toolCall.title}.` };
     }
 
     case "spine_log_expense": {
@@ -128,12 +158,12 @@ async function executeToolCall(
         category: toolCall.category ?? "General",
       });
       if (!ok) throw new Error("Failed to record expense.");
-      return { output: `Recorded ₹${toolCall.amountInr} for "${toolCall.description}".` };
+      return { output: `Recorded ${toolCall.amountInr} rupees for ${toolCall.description}.` };
     }
 
     case "spine_log_water": {
       await useHealthStore.getState().logHydration(toDateString(), toolCall.amountMl);
-      return { output: `Logged ${toolCall.amountMl} ml water.` };
+      return { output: `Logged ${toolCall.amountMl} milliliters of water.` };
     }
 
     case "spine_start_focus": {
@@ -142,7 +172,7 @@ async function executeToolCall(
         label: toolCall.label || "Jarvis Focus",
         planned_duration_sec: toolCall.durationMinutes * 60,
       });
-      return { output: `Started ${toolCall.durationMinutes}m focus session.` };
+      return { output: `Started a ${toolCall.durationMinutes} minute focus session.` };
     }
 
     case "spine_capture_inbox": {
@@ -150,7 +180,7 @@ async function executeToolCall(
         content_type: "TEXT",
         raw_text: toolCall.text,
       });
-      return { output: "Captured to Spine Inbox." };
+      return { output: "Captured to your Spine Inbox." };
     }
 
     case "spine_create_automation": {
@@ -159,7 +189,19 @@ async function executeToolCall(
         message: toolCall.message || toolCall.title,
         required_action_type: "acknowledge",
       });
-      return { output: `Created automation alert "${toolCall.title}".` };
+      return { output: `Created automation alert: ${toolCall.title}.` };
+    }
+
+    case "mac_search_files": {
+      const res = await macPilotApi.searchFiles(toolCall.query);
+      const count = res.files.length;
+      return {
+        output:
+          count > 0
+            ? `Found ${count} file${count === 1 ? "" : "s"} matching ${toolCall.query}.`
+            : `No files found matching ${toolCall.query}.`,
+        files: res.files.slice(0, 6),
+      };
     }
 
     case "mac_desktop_action": {
@@ -176,7 +218,7 @@ async function executeToolCall(
       );
       if (res.kind === "task") {
         return {
-          output: `Dispatched (${res.task.status})`,
+          output: `Dispatched to Mac agent (${res.task.status}).`,
           agentTaskId: res.task.id,
         };
       }
@@ -193,7 +235,7 @@ async function executeToolCall(
       );
       if (res.kind === "task") {
         return {
-          output: `Queued shell command (${res.task.status})`,
+          output: `Queued shell command (${res.task.status}).`,
           agentTaskId: res.task.id,
         };
       }
@@ -208,6 +250,11 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
   hydrated: false,
   open: false,
   busy: false,
+  muted: false,
+  voicePhase: "idle",
+  liveTranscript: "",
+  voiceRms: 0,
+  lastError: null,
   config: DEFAULT_CONFIG,
   messages: [],
 
@@ -248,7 +295,26 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     set({ hydrated: true });
   },
 
-  setOpen: (open) => set({ open }),
+  setOpen: (open) => {
+    if (!open) {
+      void stopVoiceListening();
+      void stopSpeaking();
+      set({ open: false, voicePhase: "idle", liveTranscript: "", voiceRms: 0 });
+      return;
+    }
+    set({ open: true, lastError: null });
+  },
+
+  toggleMute: () => {
+    const nextMuted = !get().muted;
+    if (nextMuted) {
+      void stopSpeaking();
+    }
+    set({
+      muted: nextMuted,
+      ...(nextMuted && get().voicePhase === "speaking" ? { voicePhase: "idle" } : {}),
+    });
+  },
 
   updateConfig: async (patch) => {
     const next = { ...get().config, ...patch };
@@ -256,7 +322,115 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     await persistConfig(next);
   },
 
-  clearMessages: () => set({ messages: [] }),
+  clearMessages: () => set({ messages: [], liveTranscript: "", lastError: null }),
+
+  startListening: async () => {
+    await stopSpeaking();
+    set({ lastError: null, liveTranscript: "", voiceRms: 0 });
+
+    const perm = await Audio.requestPermissionsAsync();
+    if (!perm.granted) {
+      set({
+        voicePhase: "idle",
+        lastError: "Microphone permission is required for voice mode.",
+      });
+      return;
+    }
+
+    if (!isVoiceRecognitionAvailable()) {
+      set({
+        voicePhase: "idle",
+        lastError: "On-device speech recognition is unavailable on this device.",
+      });
+      return;
+    }
+
+    set({ voicePhase: "listening" });
+    const started = await startVoiceListening();
+    if (!started) {
+      set({
+        voicePhase: "idle",
+        lastError: "Could not start voice recognition.",
+      });
+    }
+  },
+
+  stopListening: async () => {
+    await stopVoiceListening();
+    if (get().voicePhase === "listening") {
+      set({ voicePhase: "idle", voiceRms: 0 });
+    }
+  },
+
+  handleVoicePartial: (text) => {
+    set({ liveTranscript: text });
+  },
+
+  handleVoiceRms: (rms) => {
+    set({ voiceRms: Math.max(0, Math.min(1, (rms + 2) / 12)) });
+  },
+
+  handleVoiceError: (message) => {
+    set({ voicePhase: "idle", voiceRms: 0, lastError: message });
+  },
+
+  handleVoiceFinal: async (text) => {
+    const cleaned = text.trim();
+    set({ liveTranscript: cleaned, voiceRms: 0 });
+    if (!cleaned) {
+      set({ voicePhase: "idle" });
+      return;
+    }
+
+    const pendingMsg = [...get().messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.toolStatus === "pending");
+
+    if (pendingMsg) {
+      const decision = parseVoiceConfirmation(cleaned);
+      if (decision === "approve") {
+        await get().approvePendingTool(pendingMsg.id);
+        return;
+      }
+      if (decision === "deny") {
+        get().denyPendingTool(pendingMsg.id);
+        return;
+      }
+    }
+
+    await get().sendMessage(cleaned);
+  },
+
+  handleTtsDone: () => {
+    const pendingMsg = [...get().messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.toolStatus === "pending");
+    if (pendingMsg) {
+      set({ voicePhase: "awaiting_approval" });
+      if (get().open && isVoiceRecognitionAvailable()) {
+        void get().startListening();
+      }
+      return;
+    }
+    if (get().voicePhase === "speaking") {
+      set({ voicePhase: "idle" });
+    }
+  },
+
+  speakReply: async (text) => {
+    const trimmed = text.trim();
+    if (!trimmed || get().muted) {
+      const hasPending = get().messages.some((m) => m.toolStatus === "pending");
+      set({ voicePhase: hasPending ? "awaiting_approval" : "idle" });
+      return;
+    }
+    set({ voicePhase: "speaking" });
+    const ok = await speakText(trimmed);
+    if (!ok) {
+      const hasPending = get().messages.some((m) => m.toolStatus === "pending");
+      set({ voicePhase: hasPending ? "awaiting_approval" : "idle" });
+    }
+  },
 
   sendMessage: async (text) => {
     const trimmed = text.trim();
@@ -268,7 +442,12 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
       content: trimmed,
       createdAtMs: Date.now(),
     };
-    set((s) => ({ messages: [...s.messages, userMsg], busy: true }));
+    set((s) => ({
+      messages: [...s.messages, userMsg],
+      busy: true,
+      voicePhase: "thinking",
+      lastError: null,
+    }));
 
     try {
       const history = get()
@@ -289,6 +468,7 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
             },
           ],
         }));
+        await get().speakReply(intent.reply);
         return;
       }
 
@@ -312,21 +492,27 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
 
       if (shouldAutoRun) {
         await get().approvePendingTool(assistantId);
+      } else {
+        set({ voicePhase: "awaiting_approval" });
+        await get().speakReply(`${intent.reply} Say yes to approve or no to cancel.`);
       }
     } catch (error) {
+      const errText =
+        error instanceof Error ? error.message : "Jarvis hit an error processing that.";
       set((s) => ({
         busy: false,
+        lastError: errText,
         messages: [
           ...s.messages,
           {
             id: makeId(),
             role: "assistant",
-            content:
-              error instanceof Error ? error.message : "Jarvis hit an error processing that.",
+            content: errText,
             createdAtMs: Date.now(),
           },
         ],
       }));
+      await get().speakReply(errText);
     }
   },
 
@@ -335,6 +521,7 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     if (!msg?.toolCall) return;
 
     set((s) => ({
+      voicePhase: "thinking",
       messages: s.messages.map((m) =>
         m.id === messageId ? { ...m, toolStatus: "running" as const } : m,
       ),
@@ -349,23 +536,28 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
                 ...m,
                 toolStatus: "done" as const,
                 toolOutput: res.output,
+                files: res.files,
                 agentTaskId: res.agentTaskId,
               }
             : m,
         ),
       }));
+      await get().speakReply(res.output);
     } catch (error) {
+      const errMsg = error instanceof Error ? error.message : "Action failed.";
       set((s) => ({
+        lastError: errMsg,
         messages: s.messages.map((m) =>
           m.id === messageId
             ? {
                 ...m,
                 toolStatus: "error" as const,
-                toolOutput: error instanceof Error ? error.message : "Action failed.",
+                toolOutput: errMsg,
               }
             : m,
         ),
       }));
+      await get().speakReply(errMsg);
     }
   },
 
@@ -373,10 +565,11 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     set((s) => ({
       messages: s.messages.map((m) =>
         m.id === messageId
-          ? { ...m, toolStatus: "denied" as const, toolOutput: "Action denied." }
+          ? { ...m, toolStatus: "denied" as const, toolOutput: "Action cancelled." }
           : m,
       ),
     }));
+    void get().speakReply("Cancelled.");
   },
 
   appendAgentOutput: (taskId, chunk) => {

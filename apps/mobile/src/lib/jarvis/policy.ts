@@ -91,6 +91,10 @@ export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
     action: MacDesktopActionSchema,
   }),
   z.object({
+    tool: z.literal("mac_search_files"),
+    query: z.string().trim().min(1).max(200),
+  }),
+  z.object({
     tool: z.literal("mac_run_shell"),
     command: z.string().trim().min(1).max(2000),
     projectId: z.string().trim().optional(),
@@ -114,6 +118,13 @@ export function classifyJarvisToolTier(toolCall: JarvisToolCall): JarvisTierClas
         tier: 1,
         label: "Tier 1 · Read-Only",
         reason: "Reads today's tasks, habits, and focus summary.",
+      };
+
+    case "mac_search_files":
+      return {
+        tier: 1,
+        label: "Tier 1 · Read-Only",
+        reason: `Searches Mac files matching "${toolCall.query}".`,
       };
 
     case "mac_desktop_action": {
@@ -244,6 +255,18 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
     };
   }
 
+  const fileSearchMatch =
+    /\b(?:find|search|locate)\s+(?:files?\s+(?:named|matching|for)?\s*)?(.+?)\s+(?:on\s+(?:my\s+)?mac|in\s+(?:my\s+)?files)\b/i.exec(
+      input,
+    );
+  if (fileSearchMatch?.[1]) {
+    const query = fileSearchMatch[1].trim();
+    return {
+      reply: `Searching your Mac files for ${query}.`,
+      toolCall: { tool: "mac_search_files", query },
+    };
+  }
+
   const autoMatch = /\b(?:create|set up|add)\s+(?:an?\s+)?automation(?:\s+to|\s+for)?\s+(.+)/i.exec(
     input,
   );
@@ -288,6 +311,22 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
 
   return {
     reply:
-      'I can help offline with Spine ("today summary", "start focus 25m", "log 250ml water", "spent 240 on coffee", "add task ...") or control your Mac ("open Cursor on mac", "ask agent to ..."). Add an NVIDIA NIM API key or Ollama URL in Jarvis Settings for full natural-language reasoning.',
+      'I can help offline with Spine ("today summary", "start focus 25m", "log 250ml water", "spent 240 on coffee", "add task ...") or control your Mac ("open Cursor on mac", "find notes on mac", "ask agent to ..."). Add an NVIDIA NIM API key or Ollama URL in Jarvis Settings for full natural-language reasoning.',
   };
+}
+
+export function parseVoiceConfirmation(transcript: string): "approve" | "deny" | null {
+  const normalized = transcript.trim().toLowerCase();
+  if (!normalized) return null;
+  if (
+    /^(yes|yeah|yep|yup|sure|approve|approved|confirm|go ahead|do it|run it|ok|okay)\b/.test(
+      normalized,
+    )
+  ) {
+    return "approve";
+  }
+  if (/^(no|nope|nah|cancel|deny|denied|stop|don't|dont|abort|never mind)\b/.test(normalized)) {
+    return "deny";
+  }
+  return null;
 }
