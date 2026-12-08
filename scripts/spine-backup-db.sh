@@ -29,9 +29,10 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_FILE="$BACKUP_DIR/spine-pg-${STAMP}.sql.gz"
 PG_USER="${POSTGRES_USER:-spine}"
 PG_DB="${POSTGRES_DB:-spine}"
+PG_CONTAINER="${SPINE_PG_CONTAINER:-root-postgres}"
 
-echo "Dumping Postgres ($PG_DB) from container spine-postgres..."
-docker exec spine-postgres pg_dump -U "$PG_USER" "$PG_DB" | gzip -9 >"$OUT_FILE"
+echo "Dumping Postgres ($PG_DB) from container $PG_CONTAINER..."
+docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" "$PG_DB" | gzip -9 >"$OUT_FILE"
 gzip -t "$OUT_FILE"
 
 echo "Pruning backups older than ${RETENTION_DAYS} days..."
