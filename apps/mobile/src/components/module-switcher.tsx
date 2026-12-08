@@ -100,7 +100,11 @@ export function ModuleSwitcherModal({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+          >
             <SectionLabel label="Quick Jump" />
             <View style={styles.quickGrid}>
               <Pressable
@@ -372,6 +376,12 @@ const createStyles = (palette: ThemePalette) =>
       paddingVertical: 14,
       borderBottomWidth: 1,
       borderBottomColor: palette.border,
+    },
+    // The sheet is capped by maxHeight, so the scroll area has to be allowed to
+    // shrink below its content height — otherwise it lays out at full length and
+    // the list below the fold can never be reached.
+    scroll: {
+      flexShrink: 1,
     },
     headerTitleRow: {
       flexDirection: "row",
