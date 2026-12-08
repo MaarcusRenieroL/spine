@@ -12,6 +12,7 @@ import { BottomTabBar, shouldShowBottomDock } from "../src/components/bottom-tab
 import { AppErrorBoundary } from "../src/components/error-boundary";
 import { LiveSurfacePill } from "../src/components/live-surface-pill";
 import { ModuleSwitcherModal } from "../src/components/module-switcher";
+import { UpdateBanner } from "../src/components/update-banner";
 import { resolveRedirect } from "../src/lib/auth-routing";
 import { useLiveSurfaceStore } from "../src/lib/live-surface";
 import { connectDaemonWs } from "../src/lib/mac-pilot/ws";
@@ -210,6 +211,7 @@ export default function RootLayout() {
           onTouchStart={recordVaultActivity}
         >
           {showChrome ? <AppHeader /> : null}
+          {showChrome ? <UpdateBanner /> : null}
           <Stack
             screenOptions={{
               headerShown: false,
