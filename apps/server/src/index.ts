@@ -20,6 +20,7 @@ import { createFinanceRoutes, handleGmailOAuthCallback } from "./modules/finance
 import { createSettingsRoutes } from "./modules/settings/routes.js";
 import { createSyncRoutes } from "./modules/sync/routes.js";
 import { createVaultKeyRoutes } from "./modules/vault-keys/routes.js";
+import { requestLog } from "./request-log.js";
 import { GmailFinanceWorker } from "./workers/gmail-finance-worker.js";
 import { WorkerRegistry } from "./workers/index.js";
 import { MemoryWatchdogWorker, getMemoryTelemetry } from "./workers/memory-watchdog-worker.js";
@@ -53,6 +54,10 @@ export function createApp(options: CreateAppOptions = {}): Hono {
 
   const app = new Hono();
   const isProd = process.env.NODE_ENV === "production";
+
+  if (config.requestLog) {
+    app.use("*", requestLog({ trustProxy: config.trustProxy }));
+  }
 
   app.use(
     "*",
@@ -111,6 +116,24 @@ export function createApp(options: CreateAppOptions = {}): Hono {
   app.route("/api/v1/calendar", createCalendarRoutes(db, config));
   // Legacy Life OS Google Cloud OAuth redirect URI alias
   app.get("/v1/batches/gmail/callback", (c) => handleGmailOAuthCallback(c, db, config));
+
+  app.notFound((c) =>
+    c.json(
+      {
+        error: `No route for ${c.req.method} ${new URL(c.req.url).pathname}`,
+        code: "NOT_FOUND",
+      },
+      404,
+    ),
+  );
+
+  app.onError((err, c) => {
+    console.error(
+      `[spine] unhandled error on ${c.req.method} ${new URL(c.req.url).pathname}:`,
+      err instanceof Error ? (err.stack ?? err.message) : err,
+    );
+    return c.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, 500);
+  });
 
   return app;
 }
