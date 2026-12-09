@@ -74,6 +74,7 @@ interface AppState {
   hydrating: boolean;
   /** True when a stored session exists but the OS biometric gate has not passed. */
   locked: boolean;
+  autoLockSuppressedUntilMs: number;
   onboardingStep: OnboardingStep | null;
   ownerExists: boolean | null;
   sessions: ActiveSessionItem[];
@@ -139,6 +140,7 @@ interface AppState {
     appearance_theme?: AppearanceTheme;
   }) => Promise<boolean>;
   lockApp: () => void;
+  suppressAutoLock: (durationMs?: number) => void;
   unlockBiometric: () => Promise<boolean>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   loadSessions: () => Promise<void>;
@@ -268,6 +270,7 @@ function makeClient(
 export const useAuthStore = create<AppState>((set, get) => ({
   hydrating: true,
   locked: false,
+  autoLockSuppressedUntilMs: 0,
   onboardingStep: null,
   ownerExists: null,
   sessions: [],
@@ -910,7 +913,12 @@ export const useAuthStore = create<AppState>((set, get) => ({
     }
   },
 
+  suppressAutoLock: (durationMs = 30_000) => {
+    set({ autoLockSuppressedUntilMs: Date.now() + durationMs });
+  },
+
   lockApp: () => {
+    if (Date.now() < get().autoLockSuppressedUntilMs) return;
     const { user, tokens, biometricEnabled, onboardingStep } = get();
     if (user && tokens && biometricEnabled && onboardingStep === null) {
       set({ locked: true });

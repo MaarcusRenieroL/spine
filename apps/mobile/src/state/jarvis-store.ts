@@ -24,6 +24,7 @@ import {
 import { macPilotApi } from "../lib/mac-pilot/api";
 import type { FileEntry, Task as MacTask } from "../lib/mac-pilot/types";
 import { useAlertStore } from "./alert-store";
+import { useAuthStore } from "./auth-store";
 import { useFinanceStore } from "./finance-store";
 import { useFocusStore } from "./focus-store";
 import { useHealthStore } from "./health-store";
@@ -328,8 +329,17 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     await stopSpeaking();
     set({ lastError: null, liveTranscript: "", voiceRms: 0 });
 
-    const perm = await Audio.requestPermissionsAsync();
-    if (!perm.granted) {
+    let granted = false;
+    const existing = await Audio.getPermissionsAsync();
+    if (existing.granted) {
+      granted = true;
+    } else {
+      useAuthStore.getState().suppressAutoLock(30_000);
+      const requested = await Audio.requestPermissionsAsync();
+      granted = requested.granted;
+    }
+
+    if (!granted) {
       set({
         voicePhase: "idle",
         lastError: "Microphone permission is required for voice mode.",

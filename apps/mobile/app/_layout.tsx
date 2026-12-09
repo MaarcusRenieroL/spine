@@ -260,13 +260,28 @@ export default function RootLayout() {
     return () => clearTimeout(timer);
   }, [alerts, hasSession, locked]);
 
+  const backgroundedAtRef = useRef<number | null>(null);
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background") {
-        useVaultKeyStore.getState().lockVault();
-        useAuthStore.getState().lockApp();
+        backgroundedAtRef.current = Date.now();
+        if (Date.now() >= useAuthStore.getState().autoLockSuppressedUntilMs) {
+          useVaultKeyStore.getState().lockVault();
+        }
         void syncWidgetsFromStores();
       } else if (nextState === "active") {
+        const backgroundedAt = backgroundedAtRef.current;
+        backgroundedAtRef.current = null;
+        const elapsedMs = backgroundedAt ? Date.now() - backgroundedAt : 0;
+        if (
+          elapsedMs >= 15_000 &&
+          Date.now() >= useAuthStore.getState().autoLockSuppressedUntilMs
+        ) {
+          useVaultKeyStore.getState().lockVault();
+          useAuthStore.getState().lockApp();
+        }
+
         const auth = useAuthStore.getState();
         if (auth.user && auth.tokens && !auth.locked && auth.onboardingStep === null) {
           void useAlertStore.getState().loadAlerts();

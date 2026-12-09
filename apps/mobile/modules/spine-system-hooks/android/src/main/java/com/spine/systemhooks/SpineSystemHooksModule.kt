@@ -211,7 +211,7 @@ class SpineSystemHooksModule : Module() {
           runCatching { prev.cancel() }
           runCatching { prev.destroy() }
         }
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
         speechRecognizer = recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
           override fun onReadyForSpeech(params: Bundle?) {}
