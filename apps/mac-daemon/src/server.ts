@@ -268,6 +268,75 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
     }
   });
 
+  // --- local Ollama proxy -------------------------------------------------
+  app.get("/api/v1/ollama/models", async (c) => {
+    try {
+      const res = await fetch("http://127.0.0.1:11434/api/tags", {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        return c.json({ error: `Ollama returned HTTP ${res.status}` }, 502);
+      }
+      const data = (await res.json()) as { models?: { name?: string }[] };
+      const models = (data.models ?? [])
+        .map((m) => m.name?.trim())
+        .filter((name): name is string => Boolean(name));
+      return c.json({ models });
+    } catch (err) {
+      return c.json(
+        {
+          error:
+            err instanceof Error
+              ? `Ollama unreachable on Mac: ${err.message}`
+              : "Ollama unreachable on Mac",
+        },
+        502,
+      );
+    }
+  });
+
+  app.post("/api/v1/ollama/chat", async (c) => {
+    let body: { model?: unknown; messages?: unknown };
+    try {
+      body = (await c.req.json()) as { model?: unknown; messages?: unknown };
+    } catch {
+      return c.json({ error: "invalid JSON body" }, 400);
+    }
+    if (typeof body.model !== "string" || !Array.isArray(body.messages)) {
+      return c.json({ error: "model and messages are required" }, 400);
+    }
+    try {
+      const res = await fetch("http://127.0.0.1:11434/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: body.model,
+          messages: body.messages,
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        return c.json(
+          { error: text || `Ollama HTTP ${res.status}` },
+          res.status as 400 | 404 | 500 | 502,
+        );
+      }
+      return c.body(text, 200, { "content-type": "application/json" });
+    } catch (err) {
+      return c.json(
+        {
+          error:
+            err instanceof Error
+              ? `Ollama request failed on Mac: ${err.message}`
+              : "Ollama request failed on Mac",
+        },
+        502,
+      );
+    }
+  });
+
   // --- files --------------------------------------------------------------
   // Every path here goes through `resolveAndValidatePath`, which enforces the
   // allow-list roots and rejects symlink escapes. See the adversarial suite.
