@@ -13,6 +13,7 @@ export interface JarvisLlmConfig {
   nvidiaModel: string;
   ollamaUrl: string;
   ollamaModel: string;
+  macDaemonUrl?: string;
 }
 
 export interface JarvisChatTurn {
@@ -22,8 +23,9 @@ export interface JarvisChatTurn {
 
 export const NVIDIA_DEFAULT_MODELS = [
   "meta/llama-3.3-70b-instruct",
-  "deepseek-ai/deepseek-r1",
-  "qwen/qwen2.5-coder-32b-instruct",
+  "meta/llama-3.1-8b-instruct",
+  "nvidia/llama-3.1-nemotron-70b-instruct",
+  "qwen/qwen2.5-7b-instruct",
 ] as const;
 
 const JARVIS_SYSTEM_PROMPT = `You are Jarvis, the voice-first personal assistant inside Spine (an offline-first Personal OS with Remote Mac control).
@@ -70,6 +72,102 @@ export function parseJarvisLlmResponse(rawText: string): JarvisParsedIntent {
   }
 }
 
+function isLocalhostUrl(url: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(url.trim());
+}
+
+function shouldProxyViaMacDaemon(ollamaUrl: string, macDaemonUrl: string): boolean {
+  if (!macDaemonUrl) return false;
+  if (!ollamaUrl || isLocalhostUrl(ollamaUrl)) return true;
+  try {
+    const ollamaHost = new URL(ollamaUrl).hostname.toLowerCase();
+    const daemonHost = new URL(macDaemonUrl).hostname.toLowerCase();
+    return Boolean(ollamaHost && daemonHost && ollamaHost === daemonHost);
+  } catch {
+    return false;
+  }
+}
+
+export function resolveOllamaChatEndpoint(ollamaUrl: string, macDaemonUrl?: string): string {
+  const cleanOllama = ollamaUrl.trim().replace(/\/+$/, "");
+  const cleanDaemon = (macDaemonUrl ?? "").trim().replace(/\/+$/, "");
+  if (shouldProxyViaMacDaemon(cleanOllama, cleanDaemon)) {
+    return `${cleanDaemon}/api/v1/ollama/chat`;
+  }
+  return cleanOllama ? `${cleanOllama}/api/chat` : "";
+}
+
+export function resolveOllamaModelsEndpoint(ollamaUrl: string, macDaemonUrl?: string): string {
+  const cleanOllama = ollamaUrl.trim().replace(/\/+$/, "");
+  const cleanDaemon = (macDaemonUrl ?? "").trim().replace(/\/+$/, "");
+  if (shouldProxyViaMacDaemon(cleanOllama, cleanDaemon)) {
+    return `${cleanDaemon}/api/v1/ollama/models`;
+  }
+  return cleanOllama ? `${cleanOllama}/api/tags` : "";
+}
+
+async function readErrorDetail(res: Response): Promise<string> {
+  try {
+    const raw = await res.text();
+    if (!raw) return "";
+    try {
+      const json = JSON.parse(raw) as {
+        detail?: string;
+        message?: string;
+        error?: string | { message?: string };
+      };
+      if (typeof json.detail === "string" && json.detail) return json.detail;
+      if (typeof json.message === "string" && json.message) return json.message;
+      if (typeof json.error === "string" && json.error) return json.error;
+      if (json.error && typeof json.error === "object" && typeof json.error.message === "string") {
+        return json.error.message;
+      }
+    } catch {
+      // Raw text fallback
+    }
+    return raw.slice(0, 180);
+  } catch {
+    return "";
+  }
+}
+
+export async function fetchNvidiaModels(
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) throw new Error("Enter your NVIDIA NIM API key first.");
+  const res = await fetchImpl("https://integrate.api.nvidia.com/v1/models", {
+    headers: { authorization: `Bearer ${cleanKey}` },
+  });
+  if (!res.ok) {
+    const detail = await readErrorDetail(res);
+    throw new Error(`NVIDIA NIM HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+  }
+  const json = (await res.json()) as { data?: { id?: string }[] };
+  return (json.data ?? []).map((m) => m.id?.trim()).filter((id): id is string => Boolean(id));
+}
+
+export async function fetchOllamaModels(
+  ollamaUrl: string,
+  macDaemonUrl?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  const endpoint = resolveOllamaModelsEndpoint(ollamaUrl, macDaemonUrl);
+  if (!endpoint) {
+    throw new Error("Configure Ollama URL or Remote Mac Daemon URL first.");
+  }
+  const res = await fetchImpl(endpoint);
+  if (!res.ok) {
+    const detail = await readErrorDetail(res);
+    throw new Error(`Ollama HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+  }
+  const json = (await res.json()) as { models?: Array<string | { name?: string }> };
+  return (json.models ?? [])
+    .map((m) => (typeof m === "string" ? m.trim() : m.name?.trim()))
+    .filter((name): name is string => Boolean(name));
+}
+
 export async function callJarvisLlm(
   config: JarvisLlmConfig,
   history: readonly JarvisChatTurn[],
@@ -108,7 +206,13 @@ export async function callJarvisLlm(
       }),
     });
     if (!res.ok) {
-      throw new Error(`NVIDIA NIM returned HTTP ${res.status}`);
+      const detail = await readErrorDetail(res);
+      if (res.status === 410) {
+        throw new Error(
+          `NVIDIA NIM 410: Model retired or Public API Endpoints not enabled on this key. Tap 'Fetch Live Models' to pick an active model.${detail ? ` (${detail})` : ""}`,
+        );
+      }
+      throw new Error(`NVIDIA NIM HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
     }
     const json = (await res.json()) as {
       choices?: { message?: { content?: string | null } }[];
@@ -117,11 +221,11 @@ export async function callJarvisLlm(
     return parseJarvisLlmResponse(content);
   }
 
-  const base = config.ollamaUrl.trim().replace(/\/+$/, "");
-  if (!base) {
+  const endpoint = resolveOllamaChatEndpoint(config.ollamaUrl, config.macDaemonUrl);
+  if (!endpoint) {
     return parseOfflineJarvisIntent(userMessage);
   }
-  const res = await fetchImpl(`${base}/api/chat`, {
+  const res = await fetchImpl(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -131,7 +235,8 @@ export async function callJarvisLlm(
     }),
   });
   if (!res.ok) {
-    throw new Error(`Ollama returned HTTP ${res.status}`);
+    const detail = await readErrorDetail(res);
+    throw new Error(`Ollama HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
   }
   const json = (await res.json()) as { message?: { content?: string } };
   return parseJarvisLlmResponse(json.message?.content ?? "");

@@ -37,6 +37,11 @@ import {
   downloadAndInstallRelease,
   resumePendingApkInstall,
 } from "../lib/app-updater";
+import {
+  NVIDIA_DEFAULT_MODELS,
+  fetchNvidiaModels,
+  fetchOllamaModels,
+} from "../lib/jarvis/llm-client";
 import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { macPilotApi, normalizeDaemonUrl } from "../lib/mac-pilot/api";
 import type { AgentId } from "../lib/mac-pilot/types";
@@ -162,6 +167,9 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
   const [macTestMsg, setMacTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guidesResetNote, setGuidesResetNote] = useState<string | null>(null);
+  const [jarvisModels, setJarvisModels] = useState<string[]>([]);
+  const [fetchingJarvisModels, setFetchingJarvisModels] = useState(false);
+  const [jarvisModelNote, setJarvisModelNote] = useState<string | null>(null);
   const resetAllModuleGuides = useOnboardingStore((s) => s.resetAllModuleGuides);
   const completedGuidesCount = useOnboardingStore((s) => s.completedModules.length);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -477,14 +485,41 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
-                <Input
+                <Select
                   label="NVIDIA Model"
                   value={jarvisConfig.nvidiaModel}
-                  onChangeText={(nvidiaModel) => void updateJarvisConfig({ nvidiaModel })}
-                  placeholder="meta/llama-3.3-70b-instruct"
-                  autoCapitalize="none"
-                  autoCorrect={false}
+                  options={(jarvisModels.length > 0 ? jarvisModels : [...NVIDIA_DEFAULT_MODELS])
+                    .filter((v, i, arr) => arr.indexOf(v) === i)
+                    .map((m) => ({ value: m, label: m }))}
+                  onChange={(nvidiaModel) => void updateJarvisConfig({ nvidiaModel })}
                 />
+                <Button
+                  label={fetchingJarvisModels ? "Fetching..." : "Fetch Live Models"}
+                  variant="outline"
+                  size="sm"
+                  loading={fetchingJarvisModels}
+                  onPress={() => {
+                    void (async () => {
+                      setFetchingJarvisModels(true);
+                      setJarvisModelNote(null);
+                      try {
+                        const models = await fetchNvidiaModels(jarvisConfig.nvidiaApiKey);
+                        setJarvisModels(models);
+                        setJarvisModelNote(`Loaded ${models.length} live models.`);
+                        if (models[0] && !models.includes(jarvisConfig.nvidiaModel)) {
+                          await updateJarvisConfig({ nvidiaModel: models[0] });
+                        }
+                      } catch (err) {
+                        setJarvisModelNote(
+                          err instanceof Error ? err.message : "Failed to fetch models.",
+                        );
+                      } finally {
+                        setFetchingJarvisModels(false);
+                      }
+                    })();
+                  }}
+                />
+                {jarvisModelNote ? <Text variant="muted">{jarvisModelNote}</Text> : null}
               </>
             ) : null}
             {jarvisConfig.provider === "ollama" ? (
@@ -493,18 +528,51 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
                   label="Ollama URL"
                   value={jarvisConfig.ollamaUrl}
                   onChangeText={(ollamaUrl) => void updateJarvisConfig({ ollamaUrl })}
-                  placeholder="http://127.0.0.1:11434"
+                  placeholder="Leave default to proxy via Remote Mac"
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
-                <Input
+                <Select
                   label="Ollama Model"
                   value={jarvisConfig.ollamaModel}
-                  onChangeText={(ollamaModel) => void updateJarvisConfig({ ollamaModel })}
-                  placeholder="llama3.2"
-                  autoCapitalize="none"
-                  autoCorrect={false}
+                  options={(jarvisModels.length > 0
+                    ? jarvisModels
+                    : [jarvisConfig.ollamaModel || "llama3.2", "qwen2.5-coder:7b", "mistral"]
+                  )
+                    .filter((v, i, arr) => arr.indexOf(v) === i)
+                    .map((m) => ({ value: m, label: m }))}
+                  onChange={(ollamaModel) => void updateJarvisConfig({ ollamaModel })}
                 />
+                <Button
+                  label={fetchingJarvisModels ? "Fetching..." : "Fetch Mac Ollama Models"}
+                  variant="outline"
+                  size="sm"
+                  loading={fetchingJarvisModels}
+                  onPress={() => {
+                    void (async () => {
+                      setFetchingJarvisModels(true);
+                      setJarvisModelNote(null);
+                      try {
+                        const models = await fetchOllamaModels(
+                          jarvisConfig.ollamaUrl,
+                          savedDaemonUrl,
+                        );
+                        setJarvisModels(models);
+                        setJarvisModelNote(`Loaded ${models.length} Mac Ollama models.`);
+                        if (models[0] && !models.includes(jarvisConfig.ollamaModel)) {
+                          await updateJarvisConfig({ ollamaModel: models[0] });
+                        }
+                      } catch (err) {
+                        setJarvisModelNote(
+                          err instanceof Error ? err.message : "Failed to fetch models.",
+                        );
+                      } finally {
+                        setFetchingJarvisModels(false);
+                      }
+                    })();
+                  }}
+                />
+                {jarvisModelNote ? <Text variant="muted">{jarvisModelNote}</Text> : null}
               </>
             ) : null}
           </Card>

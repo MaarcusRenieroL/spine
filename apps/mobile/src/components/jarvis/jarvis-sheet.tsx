@@ -14,8 +14,14 @@ import {
   View,
 } from "react-native";
 import { subscribeVoiceEvents } from "../../../modules/spine-system-hooks";
-import { type JarvisProvider, NVIDIA_DEFAULT_MODELS } from "../../lib/jarvis/llm-client";
+import {
+  type JarvisProvider,
+  NVIDIA_DEFAULT_MODELS,
+  fetchNvidiaModels,
+  fetchOllamaModels,
+} from "../../lib/jarvis/llm-client";
 import { useJarvisStore } from "../../state/jarvis-store";
+import { useMacPilotStore } from "../../state/mac-pilot-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { ModalSafeArea } from "../primitives";
@@ -53,6 +59,10 @@ export function JarvisSheet() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [liveModels, setLiveModels] = useState<string[]>([]);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [modelFetchNote, setModelFetchNote] = useState<string | null>(null);
+  const macDaemonUrl = useMacPilotStore((s) => s.daemonUrl);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
@@ -148,6 +158,32 @@ export function JarvisSheet() {
     void sendMessage(text);
   }
 
+  async function handleFetchModels() {
+    setFetchingModels(true);
+    setModelFetchNote(null);
+    try {
+      const models =
+        config.provider === "nvidia"
+          ? await fetchNvidiaModels(config.nvidiaApiKey)
+          : await fetchOllamaModels(config.ollamaUrl, macDaemonUrl);
+      setLiveModels(models);
+      if (models.length === 0) {
+        setModelFetchNote("No models returned.");
+      } else {
+        setModelFetchNote(`Loaded ${models.length} live models.`);
+        if (config.provider === "nvidia" && !models.includes(config.nvidiaModel)) {
+          await updateConfig({ nvidiaModel: models[0] });
+        } else if (config.provider === "ollama" && !models.includes(config.ollamaModel)) {
+          await updateConfig({ ollamaModel: models[0] });
+        }
+      }
+    } catch (err) {
+      setModelFetchNote(err instanceof Error ? err.message : "Failed to fetch models.");
+    } finally {
+      setFetchingModels(false);
+    }
+  }
+
   return (
     <Modal
       visible
@@ -218,9 +254,20 @@ export function JarvisSheet() {
                     <Select
                       label="NVIDIA Model"
                       value={config.nvidiaModel}
-                      options={NVIDIA_DEFAULT_MODELS.map((m) => ({ value: m, label: m }))}
+                      options={(liveModels.length > 0
+                        ? liveModels
+                        : [...NVIDIA_DEFAULT_MODELS]
+                      ).map((m) => ({ value: m, label: m }))}
                       onChange={(nvidiaModel) => void updateConfig({ nvidiaModel })}
                     />
+                    <Button
+                      label={fetchingModels ? "Fetching..." : "Fetch Live Models"}
+                      size="sm"
+                      variant="outline"
+                      loading={fetchingModels}
+                      onPress={() => void handleFetchModels()}
+                    />
+                    {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
                   </>
                 ) : null}
 
@@ -230,18 +277,29 @@ export function JarvisSheet() {
                       label="Ollama Base URL"
                       value={config.ollamaUrl}
                       onChangeText={(ollamaUrl) => void updateConfig({ ollamaUrl })}
-                      placeholder="http://127.0.0.1:11434"
+                      placeholder="Leave default to proxy via Remote Mac"
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
-                    <Input
+                    <Select
                       label="Ollama Model"
                       value={config.ollamaModel}
-                      onChangeText={(ollamaModel) => void updateConfig({ ollamaModel })}
-                      placeholder="llama3.2"
-                      autoCapitalize="none"
-                      autoCorrect={false}
+                      options={(liveModels.length > 0
+                        ? liveModels
+                        : [config.ollamaModel || "llama3.2", "qwen2.5-coder:7b", "mistral"]
+                      )
+                        .filter((v, i, arr) => arr.indexOf(v) === i)
+                        .map((m) => ({ value: m, label: m }))}
+                      onChange={(ollamaModel) => void updateConfig({ ollamaModel })}
                     />
+                    <Button
+                      label={fetchingModels ? "Fetching..." : "Fetch Mac Ollama Models"}
+                      size="sm"
+                      variant="outline"
+                      loading={fetchingModels}
+                      onPress={() => void handleFetchModels()}
+                    />
+                    {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
                   </>
                 ) : null}
 

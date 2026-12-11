@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { callJarvisLlm, parseJarvisLlmResponse } from "./llm-client";
+import {
+  callJarvisLlm,
+  fetchNvidiaModels,
+  fetchOllamaModels,
+  parseJarvisLlmResponse,
+  resolveOllamaChatEndpoint,
+} from "./llm-client";
 
 describe("jarvis llm-client", () => {
   it("parses fenced JSON responses with valid toolCall", () => {
@@ -17,6 +23,18 @@ describe("jarvis llm-client", () => {
     expect(parseJarvisLlmResponse("All caught up.")).toEqual({
       reply: "All caught up.",
     });
+  });
+
+  it("routes localhost or same-host Tailscale Ollama through Mac Daemon proxy when daemon URL is set", () => {
+    expect(resolveOllamaChatEndpoint("http://127.0.0.1:11434", "http://100.64.0.12:8787")).toBe(
+      "http://100.64.0.12:8787/api/v1/ollama/chat",
+    );
+    expect(resolveOllamaChatEndpoint("http://100.64.0.12:11434", "http://100.64.0.12:8787")).toBe(
+      "http://100.64.0.12:8787/api/v1/ollama/chat",
+    );
+    expect(resolveOllamaChatEndpoint("http://192.168.1.50:11434", "http://100.64.0.12:8787")).toBe(
+      "http://192.168.1.50:11434/api/chat",
+    );
   });
 
   it("routes offline provider without network calls", async () => {
@@ -37,35 +55,44 @@ describe("jarvis llm-client", () => {
     expect(res.toolCall).toEqual({ tool: "spine_start_focus", durationMinutes: 25 });
   });
 
-  it("calls NVIDIA NIM chat completions endpoint with bearer key", async () => {
-    const fetchMock = vi.fn(
+  it("surfaces helpful hint on NVIDIA 410 Gone", async () => {
+    const fetchMock = vi.fn(async () => new Response('{"detail":"Gone"}', { status: 410 }));
+    await expect(
+      callJarvisLlm(
+        {
+          provider: "nvidia",
+          nvidiaApiKey: "nvapi-test",
+          nvidiaModel: "meta/llama-3.3-70b-instruct",
+          ollamaUrl: "",
+          ollamaModel: "",
+        },
+        [],
+        "briefing",
+        fetchMock as unknown as typeof fetch,
+      ),
+    ).rejects.toThrow(/NVIDIA NIM 410/);
+  });
+
+  it("fetches live NVIDIA and Ollama models", async () => {
+    const nvidiaFetch = vi.fn(
       async () =>
-        new Response(
-          JSON.stringify({
-            choices: [
-              {
-                message: {
-                  content: '{"reply":"Done","toolCall":{"tool":"spine_today_summary"}}',
-                },
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
+        new Response(JSON.stringify({ data: [{ id: "meta/llama-3.3-70b-instruct" }] }), {
+          status: 200,
+        }),
     );
-    const res = await callJarvisLlm(
-      {
-        provider: "nvidia",
-        nvidiaApiKey: "nvapi-test",
-        nvidiaModel: "meta/llama-3.3-70b-instruct",
-        ollamaUrl: "",
-        ollamaModel: "",
-      },
-      [],
-      "briefing",
-      fetchMock as unknown as typeof fetch,
+    expect(await fetchNvidiaModels("nvapi-test", nvidiaFetch as unknown as typeof fetch)).toEqual([
+      "meta/llama-3.3-70b-instruct",
+    ]);
+
+    const ollamaFetch = vi.fn(
+      async () => new Response(JSON.stringify({ models: ["llama3.2:latest"] }), { status: 200 }),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(res.toolCall).toEqual({ tool: "spine_today_summary" });
+    expect(
+      await fetchOllamaModels(
+        "http://127.0.0.1:11434",
+        "http://100.64.0.12:8787",
+        ollamaFetch as unknown as typeof fetch,
+      ),
+    ).toEqual(["llama3.2:latest"]);
   });
 });

@@ -463,7 +463,14 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
       const history = get()
         .messages.slice(-8)
         .map((m) => ({ role: m.role, content: m.content }));
-      const intent = await callJarvisLlm(get().config, history, trimmed);
+      const intent = await callJarvisLlm(
+        {
+          ...get().config,
+          macDaemonUrl: useMacPilotStore.getState().daemonUrl,
+        },
+        history,
+        trimmed,
+      );
 
       if (!intent.toolCall) {
         set((s) => ({
