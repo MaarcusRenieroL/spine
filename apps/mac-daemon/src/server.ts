@@ -306,16 +306,31 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
       return c.json({ error: "model and messages are required" }, 400);
     }
     try {
-      const res = await fetch("http://127.0.0.1:11434/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: body.model,
-          messages: body.messages,
-          stream: false,
-        }),
-        signal: AbortSignal.timeout(60_000),
-      });
+      const chatWithModel = async (modelName: string) =>
+        fetch("http://127.0.0.1:11434/api/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: modelName,
+            messages: body.messages,
+            stream: false,
+          }),
+          signal: AbortSignal.timeout(60_000),
+        });
+
+      let res = await chatWithModel(body.model);
+      if (res.status === 404) {
+        const tagsRes = await fetch("http://127.0.0.1:11434/api/tags", {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (tagsRes.ok) {
+          const tagsJson = (await tagsRes.json()) as { models?: { name?: string }[] };
+          const fallbackModel = tagsJson.models?.find((m) => m.name?.trim())?.name?.trim();
+          if (fallbackModel && fallbackModel !== body.model) {
+            res = await chatWithModel(fallbackModel);
+          }
+        }
+      }
       const text = await res.text();
       if (!res.ok) {
         return c.json(
