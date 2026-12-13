@@ -76,6 +76,7 @@ interface JarvisState {
   clearMessages: () => void;
   startListening: () => Promise<void>;
   stopListening: () => Promise<void>;
+  cancelThinking: () => void;
   handleVoicePartial: (text: string) => void;
   handleVoiceRms: (rms: number) => void;
   handleVoiceError: (message: string) => void;
@@ -370,6 +371,10 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     if (get().voicePhase === "listening") {
       set({ voicePhase: "idle", voiceRms: 0 });
     }
+  },
+
+  cancelThinking: () => {
+    set({ busy: false, voicePhase: "idle", lastError: "Cancelled." });
   },
 
   handleVoicePartial: (text) => {

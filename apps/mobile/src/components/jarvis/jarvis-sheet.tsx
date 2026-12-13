@@ -52,6 +52,7 @@ export function JarvisSheet() {
   const updateConfig = useJarvisStore((s) => s.updateConfig);
   const startListening = useJarvisStore((s) => s.startListening);
   const stopListening = useJarvisStore((s) => s.stopListening);
+  const cancelThinking = useJarvisStore((s) => s.cancelThinking);
   const sendMessage = useJarvisStore((s) => s.sendMessage);
   const approvePendingTool = useJarvisStore((s) => s.approvePendingTool);
   const denyPendingTool = useJarvisStore((s) => s.denyPendingTool);
@@ -145,6 +146,8 @@ export function JarvisSheet() {
   function handleOrbPress() {
     if (voicePhase === "listening") {
       void stopListening();
+    } else if (voicePhase === "thinking") {
+      cancelThinking();
     } else {
       void startListening();
     }

@@ -32,6 +32,9 @@ describe("jarvis llm-client", () => {
     expect(resolveOllamaChatEndpoint("http://100.64.0.12:11434", "http://100.64.0.12:8787")).toBe(
       "http://100.64.0.12:8787/api/v1/ollama/chat",
     );
+    expect(
+      resolveOllamaChatEndpoint("http://my-mac.tailad174c.ts.net:11434", "http://100.64.0.12:8787"),
+    ).toBe("http://100.64.0.12:8787/api/v1/ollama/chat");
     expect(resolveOllamaChatEndpoint("http://192.168.1.50:11434", "http://100.64.0.12:8787")).toBe(
       "http://192.168.1.50:11434/api/chat",
     );

@@ -82,9 +82,33 @@ function shouldProxyViaMacDaemon(ollamaUrl: string, macDaemonUrl: string): boole
   try {
     const ollamaHost = new URL(ollamaUrl).hostname.toLowerCase();
     const daemonHost = new URL(macDaemonUrl).hostname.toLowerCase();
-    return Boolean(ollamaHost && daemonHost && ollamaHost === daemonHost);
+    if (!ollamaHost || !daemonHost) return false;
+    if (ollamaHost === daemonHost) return true;
+    // Also proxy Tailscale MagicDNS / CGNAT hosts through the configured Mac Daemon.
+    if (ollamaHost.endsWith(".ts.net") || /^100\./.test(ollamaHost)) return true;
+    return false;
   } catch {
     return false;
+  }
+}
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs = 20_000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -192,19 +216,24 @@ export async function callJarvisLlm(
     if (!config.nvidiaApiKey.trim()) {
       return parseOfflineJarvisIntent(userMessage);
     }
-    const res = await fetchImpl("https://integrate.api.nvidia.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${config.nvidiaApiKey.trim()}`,
+    const res = await fetchWithTimeout(
+      fetchImpl,
+      "https://integrate.api.nvidia.com/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${config.nvidiaApiKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model: config.nvidiaModel.trim() || NVIDIA_DEFAULT_MODELS[0],
+          messages,
+          temperature: 0.2,
+          max_tokens: 700,
+        }),
       },
-      body: JSON.stringify({
-        model: config.nvidiaModel.trim() || NVIDIA_DEFAULT_MODELS[0],
-        messages,
-        temperature: 0.2,
-        max_tokens: 700,
-      }),
-    });
+      20_000,
+    );
     if (!res.ok) {
       const detail = await readErrorDetail(res);
       if (res.status === 410) {
@@ -225,15 +254,20 @@ export async function callJarvisLlm(
   if (!endpoint) {
     return parseOfflineJarvisIntent(userMessage);
   }
-  const res = await fetchImpl(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model: config.ollamaModel.trim() || "llama3.2",
-      messages,
-      stream: false,
-    }),
-  });
+  const res = await fetchWithTimeout(
+    fetchImpl,
+    endpoint,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: config.ollamaModel.trim() || "llama3.2",
+        messages,
+        stream: false,
+      }),
+    },
+    20_000,
+  );
   if (!res.ok) {
     const detail = await readErrorDetail(res);
     throw new Error(`Ollama HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
