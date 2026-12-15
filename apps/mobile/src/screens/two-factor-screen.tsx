@@ -13,7 +13,7 @@ import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorScreen() {
   const styles = useThemedStyles(createStyles);
-  const { loading, apiError, clearError, verifyTwoFactor } = useAuthStore();
+  const { loading, apiError, clearError, verifyTwoFactor, cancelTwoFactor } = useAuthStore();
   const router = useRouter();
   const [mode, setMode] = useState<"totp" | "backup">("totp");
 
@@ -44,7 +44,15 @@ export function TwoFactorScreen() {
 
   return (
     <Screen
-      header={<NavHeader title="Verification" onBack={() => router.back()} />}
+      header={
+        <NavHeader
+          title="Verification"
+          onBack={() => {
+            cancelTwoFactor();
+            router.replace("/sign-in");
+          }}
+        />
+      }
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify"}

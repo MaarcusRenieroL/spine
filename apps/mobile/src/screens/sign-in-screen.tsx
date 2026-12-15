@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Keyboard, Text as RNText, StyleSheet, View } from "react-native";
 import { NavHeader, Screen } from "../components/primitives";
 import { Button, Card, Input, Text } from "../components/ui";
 import { type SignInValues, signInSchema } from "../schemas/auth-schemas";
@@ -36,7 +36,10 @@ export function SignInScreen() {
             label={loading ? "Signing In..." : "Sign In"}
             loading={loading}
             disabled={!isValid}
-            onPress={handleSubmit((vals) => void signIn(vals.email, vals.password))}
+            onPress={handleSubmit((vals) => {
+              Keyboard.dismiss();
+              void signIn(vals.email, vals.password);
+            })}
           />
           <Button
             label="Forgot Password?"

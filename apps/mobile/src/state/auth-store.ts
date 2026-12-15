@@ -126,6 +126,7 @@ interface AppState {
 
   signIn: (email: string, password: string) => Promise<boolean>;
   verifyTwoFactor: (mode: "totp" | "backup", code: string) => Promise<boolean>;
+  cancelTwoFactor: () => void;
   startPasswordReset: (
     email: string,
     method: "recovery" | "backup",
@@ -759,6 +760,8 @@ export const useAuthStore = create<AppState>((set, get) => ({
       if (isAuthEpochCurrent(operation)) set({ loading: false });
     }
   },
+
+  cancelTwoFactor: () => set({ twoFactorTicket: null, apiError: null }),
 
   verifyTwoFactor: async (mode, code) => {
     const ticketObj = get().twoFactorTicket;
