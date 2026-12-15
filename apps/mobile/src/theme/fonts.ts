@@ -1,4 +1,4 @@
-export type FontId = "system" | "editorial" | "humanist" | "rounded" | "mono";
+export type FontId = "system" | "editorial" | "humanist" | "rounded" | "mono" | "grotesk";
 
 export interface FontPreset {
   id: FontId;
@@ -16,41 +16,49 @@ export const FONT_PRESETS: Record<FontId, FontPreset> = {
     ios: undefined,
     android: undefined,
   },
-  editorial: {
-    id: "editorial",
-    name: "Editorial Serif",
-    description: "Classic bookish serif for reading & notes",
-    ios: "Georgia",
-    android: "serif",
-  },
   humanist: {
     id: "humanist",
-    name: "Humanist Sans",
-    description: "Crisp geometric humanist sans-serif",
-    ios: "Avenir Next",
-    android: "sans-serif-medium",
+    name: "Inter",
+    description: "Google Fonts · Crisp modern UI sans-serif",
+    ios: "Inter_400Regular",
+    android: "Inter_400Regular",
   },
   rounded: {
     id: "rounded",
-    name: "Soft Rounded",
-    description: "Warm, approachable rounded UI typography",
-    ios: "Avenir",
-    android: "sans-serif-light",
+    name: "Plus Jakarta Sans",
+    description: "Google Fonts · Warm geometric sans-serif",
+    ios: "PlusJakartaSans_400Regular",
+    android: "PlusJakartaSans_400Regular",
+  },
+  grotesk: {
+    id: "grotesk",
+    name: "Space Grotesk",
+    description: "Google Fonts · Expressive tech display sans",
+    ios: "SpaceGrotesk_400Regular",
+    android: "SpaceGrotesk_400Regular",
+  },
+  editorial: {
+    id: "editorial",
+    name: "Lora Serif",
+    description: "Google Fonts · Editorial bookish serif",
+    ios: "Lora_400Regular",
+    android: "Lora_400Regular",
   },
   mono: {
     id: "mono",
-    name: "Monospace",
-    description: "Technical fixed-width terminal feel",
-    ios: "Menlo",
-    android: "monospace",
+    name: "JetBrains Mono",
+    description: "Google Fonts · Sharp developer monospace",
+    ios: "JetBrainsMono_400Regular",
+    android: "JetBrainsMono_400Regular",
   },
 };
 
 export const FONT_LIST: readonly FontPreset[] = [
   FONT_PRESETS.system,
   FONT_PRESETS.humanist,
-  FONT_PRESETS.editorial,
   FONT_PRESETS.rounded,
+  FONT_PRESETS.grotesk,
+  FONT_PRESETS.editorial,
   FONT_PRESETS.mono,
 ];
 

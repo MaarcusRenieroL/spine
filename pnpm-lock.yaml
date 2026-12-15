@@ -261,6 +261,21 @@ importers:
       '@babel/runtime':
         specifier: ^8.1.5
         version: 8.1.5
+      '@expo-google-fonts/inter':
+        specifier: ^0.4.3
+        version: 0.4.3
+      '@expo-google-fonts/jetbrains-mono':
+        specifier: ^0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/lora':
+        specifier: ^0.4.2
+        version: 0.4.2
+      '@expo-google-fonts/plus-jakarta-sans':
+        specifier: ^0.4.2
+        version: 0.4.2
+      '@expo-google-fonts/space-grotesk':
+        specifier: ^0.4.1
+        version: 0.4.1
       '@expo/vector-icons':
         specifier: ^14.0.4
         version: 14.0.4
@@ -312,6 +327,9 @@ importers:
       expo-file-system:
         specifier: ~18.0.12
         version: 18.0.12(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))
+      expo-font:
+        specifier: ~13.0.4
+        version: 13.0.4(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)
       expo-linking:
         specifier: ~7.0.5
         version: 7.0.5(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)
@@ -334,6 +352,9 @@ importers:
         specifier: ~14.0.1
         version: 14.0.1(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))
       expo-sharing:
+        specifier: ~13.0.1
+        version: 13.0.1(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))
+      expo-speech:
         specifier: ~13.0.1
         version: 13.0.1(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1))
       expo-sqlite:
@@ -1682,6 +1703,21 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@expo-google-fonts/inter@0.4.3':
+    resolution: {integrity: sha512-wXmsU0xo/mE4B6MblYXLa0QAXbSnkHXqqaX31sXVbI2ZH9A+dMX7zukR+a0UeU3s46GdUt9ehZtsqKsJoDoptw==}
+
+  '@expo-google-fonts/jetbrains-mono@0.4.1':
+    resolution: {integrity: sha512-CslACrtMOcRwoWXCO7OMEI+9w3fukWSoBtvNz46OqPoogEuuoY0tkDY1O8sFumk8t0pC6Cx0Xr95O0TOQhpkug==}
+
+  '@expo-google-fonts/lora@0.4.2':
+    resolution: {integrity: sha512-Bnofh2mIOUKp4KUS48VjaBgug4lQOcw/ftU0NFv5OPtiutL422//G1v63xDZEMUEL6ft4fi5q94/uKcpDjbPag==}
+
+  '@expo-google-fonts/plus-jakarta-sans@0.4.2':
+    resolution: {integrity: sha512-6LYVmVGwjQvH+uzzWlVc9+oMj4lkNQ41aymVDjO+x8aFk8kCye20wOyLomYMZaMezA++Uf1mZRCw3W3Fy/hxEA==}
+
+  '@expo-google-fonts/space-grotesk@0.4.1':
+    resolution: {integrity: sha512-ZVQYw4Ok/pgcSJiufP8oRZE3AVxS9xtmKEUfsurbHkHNdMc/GA1gDXP9G4Cr7KL4KqSc0haexR2TuMigotCn4Q==}
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
@@ -3422,6 +3458,11 @@ packages:
     peerDependencies:
       expo: '*'
 
+  expo-speech@13.0.1:
+    resolution: {integrity: sha512-J7tvFzORsFpIKihMnayeY5lCPc15giDrlN+ws2uUNo0MvLv1HCYEu/5p3+aMmZXXsY5I1QlconD4CwRWw3JFig==}
+    peerDependencies:
+      expo: '*'
+
   expo-sqlite@15.1.4:
     resolution: {integrity: sha512-1SG5Qi6/L2SK/o5EKtvEmlMVGdra/wYYh/intI94/ovsUfZGFrDG31YGtTt4rLpE95M6FwHUVpALO8g9/G9B2Q==}
     peerDependencies:
@@ -3527,6 +3568,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -6745,6 +6787,16 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@expo-google-fonts/inter@0.4.3': {}
+
+  '@expo-google-fonts/jetbrains-mono@0.4.1': {}
+
+  '@expo-google-fonts/lora@0.4.2': {}
+
+  '@expo-google-fonts/plus-jakarta-sans@0.4.2': {}
+
+  '@expo-google-fonts/space-grotesk@0.4.1': {}
+
   '@expo/bunyan@4.0.1':
     dependencies:
       uuid: 8.3.2
@@ -8712,6 +8764,10 @@ snapshots:
       expo: 52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)
 
   expo-sharing@13.0.1(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)):
+    dependencies:
+      expo: 52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)
+
+  expo-speech@13.0.1(expo@52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)):
     dependencies:
       expo: 52.0.49(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@expo/metro-runtime@4.0.1(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1)))(react-native@0.76.9(@babel/core@7.29.16(supports-color@8.1.1))(@babel/preset-env@7.29.14(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@18.3.32)(react@18.3.1)(supports-color@8.1.1))(react@18.3.1)(supports-color@8.1.1)
 
