@@ -281,7 +281,7 @@ export function BottomTabBar() {
         </View>
         <Pressable
           onPress={() => setJarvisOpen(true)}
-          accessibilityLabel="Open Jarvis"
+          accessibilityLabel="Open Cortex"
           style={({ pressed }) => [
             styles.jarvisOrb,
             {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { classifyJarvisToolTier, parseOfflineJarvisIntent, parseVoiceConfirmation } from "./policy";
+import {
+  classifyJarvisToolTier,
+  parseOfflineJarvisIntent,
+  parseVoiceConfirmation,
+  shouldTriggerMorningBriefing,
+} from "./policy";
 
 describe("jarvis policy & offline intents", () => {
   it("classifies tools into 3 approval tiers", () => {
@@ -60,6 +65,10 @@ describe("jarvis policy & offline intents", () => {
       tool: "mac_desktop_action",
       action: { kind: "open_app", appName: "Cursor" },
     });
+    expect(parseOfflineJarvisIntent("create a calendar event Dentist").toolCall).toEqual({
+      tool: "spine_create_calendar_event",
+      title: "Dentist",
+    });
     expect(parseOfflineJarvisIntent("find notes on my mac").toolCall).toEqual({
       tool: "mac_search_files",
       query: "notes",
@@ -68,6 +77,15 @@ describe("jarvis policy & offline intents", () => {
       tool: "mac_delegate_agent",
       prompt: "run pnpm test",
     });
+  });
+
+  it("triggers morning briefing only once per morning on first open", () => {
+    const morning = new Date(2026, 11, 18, 9, 30, 0);
+    const afternoon = new Date(2026, 11, 18, 15, 0, 0);
+    expect(shouldTriggerMorningBriefing(morning, null)).toBe(true);
+    expect(shouldTriggerMorningBriefing(morning, "2026-12-17")).toBe(true);
+    expect(shouldTriggerMorningBriefing(morning, "2026-12-18")).toBe(false);
+    expect(shouldTriggerMorningBriefing(afternoon, null)).toBe(false);
   });
 
   it("parses hands-free yes/no voice confirmations", () => {

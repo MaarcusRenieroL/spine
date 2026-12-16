@@ -24,6 +24,7 @@ class SpineSystemHooksModule : Module() {
   private var tts: TextToSpeech? = null
   private var ttsReady = false
   private var pendingSpeakText: String? = null
+  private var pendingSpeakVoiceId: String? = null
 
   private fun destroyRecognizerOnMain() {
     mainHandler.post {
@@ -65,14 +66,26 @@ class SpineSystemHooksModule : Module() {
           })
           ttsReady = true
           val queued = pendingSpeakText
+          val queuedVoice = pendingSpeakVoiceId
           pendingSpeakText = null
+          pendingSpeakVoiceId = null
           if (!queued.isNullOrBlank()) {
+            applyVoice(queuedVoice)
             val id = UUID.randomUUID().toString()
             tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, id)
           }
           onReady()
         }
       }
+    }
+  }
+
+  private fun applyVoice(voiceId: String?) {
+    val engine = tts ?: return
+    if (voiceId.isNullOrBlank()) return
+    val match = engine.voices?.firstOrNull { it.name == voiceId }
+    if (match != null) {
+      engine.voice = match
     }
   }
 
@@ -274,14 +287,35 @@ class SpineSystemHooksModule : Module() {
       true
     }
 
-    AsyncFunction("speakText") { text: String ->
+    AsyncFunction("getAvailableVoices") { promise: expo.modules.kotlin.Promise ->
+      ensureTts {
+        val voices = (tts?.voices ?: emptySet())
+          .filter { !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language }
+          .sortedBy { it.name }
+          .take(30)
+          .map { v ->
+            mapOf(
+              "id" to v.name,
+              "name" to "${v.locale.displayCountry.ifBlank { v.locale.language }} · ${v.name}",
+              "language" to v.locale.toLanguageTag(),
+            )
+          }
+        promise.resolve(voices)
+      }
+    }
+
+    AsyncFunction("speakText") { text: String, voiceId: String? ->
       val trimmed = text.trim()
       if (trimmed.isEmpty()) return@AsyncFunction false
       pendingSpeakText = trimmed
+      pendingSpeakVoiceId = voiceId
       ensureTts {
         val queued = pendingSpeakText
+        val queuedVoice = pendingSpeakVoiceId
         pendingSpeakText = null
+        pendingSpeakVoiceId = null
         if (!queued.isNullOrBlank()) {
+          applyVoice(queuedVoice)
           val id = UUID.randomUUID().toString()
           tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, id)
         }

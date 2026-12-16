@@ -92,10 +92,26 @@ public final class SpineSystemHooksModule: Module {
       return false
     }
 
-    AsyncFunction("speakText") { (text: String) -> Bool in
+    AsyncFunction("getAvailableVoices") { () -> [[String: String]] in
+      return AVSpeechSynthesisVoice.speechVoices()
+        .filter { $0.language.hasPrefix("en") }
+        .prefix(30)
+        .map { v in
+          [
+            "id": v.identifier,
+            "name": "\(v.name) (\(v.language))",
+            "language": v.language,
+          ]
+        }
+    }
+
+    AsyncFunction("speakText") { (text: String, voiceId: String?) -> Bool in
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !trimmed.isEmpty else { return false }
       let utterance = AVSpeechUtterance(string: trimmed)
+      if let voiceId = voiceId, !voiceId.isEmpty, let voice = AVSpeechSynthesisVoice(identifier: voiceId) {
+        utterance.voice = voice
+      }
       self.synthesizer.stopSpeaking(at: .immediate)
       self.synthesizer.speak(utterance)
       return true

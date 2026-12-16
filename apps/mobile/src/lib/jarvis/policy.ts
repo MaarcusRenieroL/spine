@@ -59,6 +59,24 @@ export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
     amountInr: z.number().positive(),
     description: z.string().trim().min(1).max(200),
     category: z.string().trim().min(1).max(80).optional(),
+    accountName: z.string().trim().min(1).max(80).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_create_calendar_event"),
+    title: z.string().trim().min(1).max(200),
+    date: z.string().optional(),
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
+    notes: z.string().max(1000).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_create_note"),
+    title: z.string().trim().min(1).max(200),
+    body: z.string().max(5000).default(""),
+  }),
+  z.object({
+    tool: z.literal("spine_checkin_habit"),
+    habitName: z.string().trim().min(1).max(140),
   }),
   z.object({
     tool: z.literal("spine_log_water"),
@@ -282,6 +300,29 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
     };
   }
 
+  const calMatch =
+    /\b(?:create|add|schedule|book)\s+(?:a\s+)?(?:calendar\s+)?(?:event|meeting|appointment)(?:\s+(?:called|named|for|about|to))?\s+(.+)/i.exec(
+      input,
+    );
+  if (calMatch?.[1] && !/\bon\s+(?:my\s+)?mac\b/i.test(lower)) {
+    const title = calMatch[1].trim();
+    return {
+      reply: `Scheduling "${title}" in your Spine Calendar.`,
+      toolCall: { tool: "spine_create_calendar_event", title },
+    };
+  }
+
+  const habitMatch = /\b(?:check\s*in|complete|log)\s+(?:habit\s+)?(.+)/i.exec(input);
+  if (habitMatch?.[1] && /\bhabit\b/i.test(lower)) {
+    const habitName = habitMatch[1].replace(/\bhabit\b/gi, "").trim();
+    if (habitName) {
+      return {
+        reply: `Checking in your "${habitName}" habit.`,
+        toolCall: { tool: "spine_checkin_habit", habitName },
+      };
+    }
+  }
+
   const taskMatch = /\b(?:add|create)\s+(?:a\s+)?task(?:\s+to)?\s+(.+)/i.exec(input);
   if (taskMatch?.[1]) {
     const title = taskMatch[1].trim();
@@ -313,6 +354,16 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
     reply:
       'I can help offline with Spine ("today summary", "start focus 25m", "log 250ml water", "spent 240 on coffee", "add task ...") or control your Mac ("open Cursor on mac", "find notes on mac", "ask agent to ..."). Add an NVIDIA NIM API key or Ollama URL in Jarvis Settings for full natural-language reasoning.',
   };
+}
+
+export function shouldTriggerMorningBriefing(now: Date, lastBriefingDate: string | null): boolean {
+  const hour = now.getHours();
+  if (hour < 5 || hour >= 12) return false;
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  const today = `${year}-${month}-${day}`;
+  return lastBriefingDate !== today;
 }
 
 export function parseVoiceConfirmation(transcript: string): "approve" | "deny" | null {

@@ -50,7 +50,7 @@ function withSpineSystemHooks(config) {
       ["com.spine.systemhooks.SpineWaterTileService", "+250 ml Water"],
       ["com.spine.systemhooks.SpineCaptureTileService", "Spine Capture"],
       ["com.spine.systemhooks.SpineExpenseTileService", "Quick Expense"],
-      ["com.spine.systemhooks.SpineJarvisTileService", "Spine Jarvis"],
+      ["com.spine.systemhooks.SpineJarvisTileService", "Spine Cortex"],
     ];
 
     for (const [name, label] of tiles) {

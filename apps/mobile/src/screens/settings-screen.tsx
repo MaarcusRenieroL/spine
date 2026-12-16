@@ -107,7 +107,7 @@ export type SettingsSection =
 const SECTION_TITLES: Record<SettingsSection, string> = {
   appearance: "Appearance & Fonts",
   "remote-mac": "Remote Mac",
-  jarvis: "Jarvis & AI",
+  jarvis: "Cortex & AI",
   account: "Account & Sync",
   notifications: "Notifications",
   backup: "Backup & Recovery",
@@ -156,6 +156,9 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
   const clearDaemonConnection = useMacPilotStore((s) => s.clearDaemonConnection);
   const setPreferredAgent = useMacPilotStore((s) => s.setPreferredAgent);
   const jarvisConfig = useJarvisStore((s) => s.config);
+  const availableVoices = useJarvisStore((s) => s.availableVoices);
+  const loadAvailableVoices = useJarvisStore((s) => s.loadAvailableVoices);
+  const speakReply = useJarvisStore((s) => s.speakReply);
   const updateJarvisConfig = useJarvisStore((s) => s.updateConfig);
   const setJarvisOpen = useJarvisStore((s) => s.setOpen);
 
@@ -337,8 +340,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
               onPress={() => router.push("/settings/remote-mac")}
             />
             <ListRow
-              label="Jarvis & AI"
-              subtitle="NVIDIA NIM, Ollama & 3-tier approvals"
+              label="Cortex & AI"
+              subtitle="Voice, NVIDIA NIM, Ollama & 3-tier approvals"
               value={
                 jarvisConfig.provider === "nvidia"
                   ? "NVIDIA"
@@ -462,7 +465,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
 
       {section === "jarvis" ? (
         <>
-          <SectionLabel label="Jarvis AI Provider" />
+          <SectionLabel label="Cortex AI Provider" />
           <Card>
             <Select
               label="Active Provider"
@@ -577,7 +580,33 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
             ) : null}
           </Card>
 
-          <SectionLabel label="Approvals & Launch" />
+          <SectionLabel label="Voice & Approvals" />
+          <Card>
+            <Select
+              label="Cortex Voice"
+              value={jarvisConfig.voiceId}
+              options={[
+                { value: "", label: "System Default" },
+                ...availableVoices.map((v) => ({ value: v.id, label: v.name })),
+              ]}
+              onChange={(voiceId) => void updateJarvisConfig({ voiceId })}
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                label="Load Voices"
+                variant="outline"
+                size="sm"
+                onPress={() => void loadAvailableVoices()}
+              />
+              <Button
+                label="Preview Voice"
+                variant="outline"
+                size="sm"
+                onPress={() => void speakReply("Hi, I'm Cortex. Ready whenever you are.")}
+              />
+            </View>
+          </Card>
+
           <ListGroup>
             <SwitchRow
               label="Auto-approve Tier 2 actions"
@@ -586,8 +615,8 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
               onValueChange={(autoApproveTier2) => void updateJarvisConfig({ autoApproveTier2 })}
             />
             <ListRow
-              label="Open Jarvis Chat"
-              subtitle="Launch the assistant sheet now"
+              label="Open Cortex Voice"
+              subtitle="Launch the voice assistant orb now"
               left={<Ionicons name="sparkles-outline" size={18} color={palette.fgMuted} />}
               chevron
               isLast

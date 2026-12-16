@@ -1,5 +1,11 @@
 import "../src/lib/crypto-polyfill";
 
+import { Inter_400Regular } from "@expo-google-fonts/inter";
+import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
+import { Lora_400Regular } from "@expo-google-fonts/lora";
+import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans";
+import { SpaceGrotesk_400Regular } from "@expo-google-fonts/space-grotesk";
+import { useFonts } from "expo-font";
 import * as Linking from "expo-linking";
 import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -48,6 +54,13 @@ export default function RootLayout() {
   const pathname = usePathname();
   const rootNavigationState = useRootNavigationState();
   const navReady = Boolean(rootNavigationState?.key);
+  useFonts({
+    Inter_400Regular,
+    PlusJakartaSans_400Regular,
+    SpaceGrotesk_400Regular,
+    Lora_400Regular,
+    JetBrainsMono_400Regular,
+  });
 
   const hydrating = useAuthStore((s) => s.hydrating);
   const user = useAuthStore((s) => s.user);
@@ -63,6 +76,8 @@ export default function RootLayout() {
   const recordVaultActivity = useVaultKeyStore((s) => s.recordActivity);
   const hydrateDock = useDockStore((s) => s.hydrateDock);
   const hydrateJarvis = useJarvisStore((s) => s.hydrateJarvis);
+  const jarvisHydrated = useJarvisStore((s) => s.hydrated);
+  const triggerMorningBriefingIfDue = useJarvisStore((s) => s.triggerMorningBriefingIfDue);
   const hydrateMacPilot = useMacPilotStore((s) => s.hydrate);
   const hydrateOnboarding = useOnboardingStore((s) => s.hydrateOnboarding);
   const hydrateTheme = useThemeStore((s) => s.hydrateTheme);
@@ -148,6 +163,11 @@ export default function RootLayout() {
   const activeFocusSession = useFocusStore((s) => s.activeSession);
 
   useEffect(() => {
+    if (!hasSession || locked || onboardingStep !== null || !jarvisHydrated) return;
+    void triggerMorningBriefingIfDue();
+  }, [hasSession, locked, onboardingStep, jarvisHydrated, triggerMorningBriefingIfDue]);
+
+  useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;
     void useLiveSurfaceStore.getState().syncFromStores(activeHardBlock, activeFocusSession);
     void syncBlockerToNative();
@@ -214,6 +234,11 @@ export default function RootLayout() {
       );
     }
   }, [hydrating, hasSession, locked, onboardingStep, router]);
+
+  useEffect(() => {
+    if (!hasSession || locked || onboardingStep !== null || !jarvisHydrated) return;
+    void triggerMorningBriefingIfDue();
+  }, [hasSession, locked, onboardingStep, jarvisHydrated, triggerMorningBriefingIfDue]);
 
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;

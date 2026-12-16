@@ -22,6 +22,12 @@ export interface NativePendingShare {
   imageUri?: string | null;
 }
 
+export interface NativeVoiceOption {
+  id: string;
+  name: string;
+  language: string;
+}
+
 interface SpineSystemHooksNative {
   isSupported(): boolean;
   isAutofillServiceEnabled(): boolean;
@@ -35,7 +41,8 @@ interface SpineSystemHooksNative {
   isVoiceRecognitionAvailable?: () => boolean;
   startVoiceListening?: () => Promise<boolean>;
   stopVoiceListening?: () => Promise<boolean>;
-  speakText?: (text: string) => Promise<boolean>;
+  getAvailableVoices?: () => Promise<NativeVoiceOption[]>;
+  speakText?: (text: string, voiceId?: string | null) => Promise<boolean>;
   stopSpeaking?: () => Promise<boolean>;
   addListener?: (
     eventName: string,
@@ -184,11 +191,21 @@ export async function stopVoiceListening(): Promise<boolean> {
   }
 }
 
-export async function speakText(text: string): Promise<boolean> {
+export async function getAvailableVoices(): Promise<NativeVoiceOption[]> {
+  const mod = getNativeModule();
+  if (!mod?.getAvailableVoices) return [];
+  try {
+    return await mod.getAvailableVoices();
+  } catch {
+    return [];
+  }
+}
+
+export async function speakText(text: string, voiceId?: string | null): Promise<boolean> {
   const mod = getNativeModule();
   if (!mod?.speakText) return false;
   try {
-    return await mod.speakText(text);
+    return await mod.speakText(text, voiceId ?? null);
   } catch {
     return false;
   }

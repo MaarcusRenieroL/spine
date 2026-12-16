@@ -1,8 +1,11 @@
 import { toDateString } from "@spine/core";
 import { Audio } from "expo-av";
 import * as SecureStore from "expo-secure-store";
+import * as Speech from "expo-speech";
 import { create } from "zustand";
 import {
+  type NativeVoiceOption,
+  getAvailableVoices,
   isVoiceRecognitionAvailable,
   speakText,
   startVoiceListening,
@@ -20,22 +23,28 @@ import {
   type JarvisToolCall,
   classifyJarvisToolTier,
   parseVoiceConfirmation,
+  shouldTriggerMorningBriefing,
 } from "../lib/jarvis/policy";
 import { macPilotApi } from "../lib/mac-pilot/api";
 import type { FileEntry, Task as MacTask } from "../lib/mac-pilot/types";
 import { useAlertStore } from "./alert-store";
 import { useAuthStore } from "./auth-store";
+import { useCalendarStore } from "./calendar-store";
 import { useFinanceStore } from "./finance-store";
 import { useFocusStore } from "./focus-store";
+import { useHabitsStore } from "./habits-store";
 import { useHealthStore } from "./health-store";
 import { useInboxStore } from "./inbox-store";
+import { useKnowledgeStore } from "./knowledge-store";
 import { useMacPilotStore } from "./mac-pilot-store";
 import { useTasksStore } from "./tasks-store";
 
 const JARVIS_CONFIG_KEY = "spine_jarvis_config_v1";
+const MORNING_BRIEFING_KEY = "spine_cortex_briefing_date_v1";
 
 export interface JarvisConfig extends JarvisLlmConfig {
   autoApproveTier2: boolean;
+  voiceId: string;
 }
 
 export type JarvisToolStatus = "pending" | "running" | "done" | "denied" | "error";
@@ -67,9 +76,13 @@ interface JarvisState {
   liveTranscript: string;
   voiceRms: number;
   lastError: string | null;
+  availableVoices: NativeVoiceOption[];
+  lastMorningBriefingDate: string | null;
   config: JarvisConfig;
   messages: JarvisMessage[];
   hydrateJarvis: () => Promise<void>;
+  loadAvailableVoices: () => Promise<void>;
+  triggerMorningBriefingIfDue: () => Promise<void>;
   setOpen: (open: boolean) => void;
   toggleMute: () => void;
   updateConfig: (patch: Partial<JarvisConfig>) => Promise<void>;
@@ -97,6 +110,7 @@ const DEFAULT_CONFIG: JarvisConfig = {
   ollamaUrl: "http://127.0.0.1:11434",
   ollamaModel: "llama3.2",
   autoApproveTier2: false,
+  voiceId: "",
 };
 
 function makeId(): string {
@@ -111,19 +125,34 @@ async function persistConfig(config: JarvisConfig): Promise<void> {
   }
 }
 
+async function stopAllTts(): Promise<void> {
+  await stopSpeaking();
+  try {
+    await Speech.stop();
+  } catch {
+    // Ignore when unavailable
+  }
+}
+
 async function executeToolCall(
   toolCall: JarvisToolCall,
 ): Promise<{ output: string; files?: FileEntry[]; agentTaskId?: string }> {
   switch (toolCall.tool) {
     case "spine_today_summary": {
+      const today = toDateString();
       const tasks = useTasksStore.getState().allTasks;
       const openTasks = tasks.filter(
         (t) => !t.deleted_at_ms && (t.payload as { status?: string }).status !== "DONE",
       );
+      const events = useCalendarStore
+        .getState()
+        .allEvents.filter(
+          (e) => !e.deleted_at_ms && (e.payload as { start_date?: string }).start_date === today,
+        );
       const activeFocus = useFocusStore.getState().activeSession;
       const pendingAlerts = useAlertStore.getState().alerts.length;
       return {
-        output: `You have ${openTasks.length} open tasks, focus is ${activeFocus ? "active" : "idle"}, and ${pendingAlerts} alerts pending.`,
+        output: `You have ${openTasks.length} open tasks, ${events.length} calendar events today, focus is ${activeFocus ? "active" : "idle"}, and ${pendingAlerts} alerts pending.`,
       };
     }
 
@@ -142,25 +171,85 @@ async function executeToolCall(
       return { output: `Created task: ${toolCall.title}.` };
     }
 
+    case "spine_create_calendar_event": {
+      const date = toolCall.date ?? toDateString();
+      await useCalendarStore.getState().createEvent({
+        title: toolCall.title,
+        start_date: date,
+        end_date: date,
+        start_time_hhmm: toolCall.startTime ?? null,
+        end_time_hhmm: toolCall.endTime ?? null,
+        is_all_day: !toolCall.startTime,
+        description_md: toolCall.notes ?? null,
+      });
+      if (!toolCall.startTime) {
+        return {
+          output: `Added "${toolCall.title}" to your Spine Calendar for ${date}. What time should I set for it?`,
+        };
+      }
+      return {
+        output: `Scheduled "${toolCall.title}" in your Spine Calendar on ${date} at ${toolCall.startTime}.`,
+      };
+    }
+
+    case "spine_create_note": {
+      useKnowledgeStore.getState().createNote({
+        title: toolCall.title,
+        bodyMd: toolCall.body || `# ${toolCall.title}\n`,
+      });
+      return { output: `Saved note "${toolCall.title}" in Knowledge.` };
+    }
+
+    case "spine_checkin_habit": {
+      const habits = useHabitsStore.getState().allHabits;
+      const needle = toolCall.habitName.toLowerCase();
+      const match = habits.find((h) => {
+        const title = (h.payload.title ?? "").toLowerCase();
+        return title.includes(needle) || needle.includes(title);
+      });
+      if (!match) {
+        throw new Error(`Could not find a habit named "${toolCall.habitName}".`);
+      }
+      await useHabitsStore.getState().toggleHabit(match.record.id, toDateString());
+      const title = match.payload.title ?? toolCall.habitName;
+      return { output: `Checked in "${title}" for today.` };
+    }
+
     case "spine_log_expense": {
       const finance = useFinanceStore.getState();
       if (finance.accounts.length === 0) {
         await finance.loadData();
       }
-      const accountId = useFinanceStore.getState().accounts[0]?.id;
-      if (!accountId) {
+      const accounts = useFinanceStore.getState().accounts;
+      if (accounts.length === 0) {
+        throw new Error("Create at least one Finance account first.");
+      }
+      const requestedAcc = toolCall.accountName?.toLowerCase();
+      const matchedAcc = requestedAcc
+        ? accounts.find((a) => (a.payload.name ?? "").toLowerCase().includes(requestedAcc))
+        : undefined;
+      const chosenAcc = matchedAcc ?? accounts[0];
+      if (!chosenAcc) {
         throw new Error("Create at least one Finance account first.");
       }
       const amountPaise = Math.round(toolCall.amountInr * 100);
       const ok = await useFinanceStore.getState().recordSimpleTransaction({
         kind: "EXPENSE",
-        accountId,
+        accountId: chosenAcc.id,
         amountPaise,
         merchant: toolCall.description,
         category: toolCall.category ?? "General",
       });
       if (!ok) throw new Error("Failed to record expense.");
-      return { output: `Recorded ${toolCall.amountInr} rupees for ${toolCall.description}.` };
+      const accLabel = chosenAcc.payload.name || "your default account";
+      if (!toolCall.accountName && accounts.length > 1) {
+        return {
+          output: `Logged ₹${toolCall.amountInr} for ${toolCall.description} under ${accLabel}. Which account did you pay from, or anything to add?`,
+        };
+      }
+      return {
+        output: `Logged ₹${toolCall.amountInr} for ${toolCall.description} under ${accLabel}.`,
+      };
     }
 
     case "spine_log_water": {
@@ -171,7 +260,7 @@ async function executeToolCall(
     case "spine_start_focus": {
       await useFocusStore.getState().startSession({
         mode: "POMODORO",
-        label: toolCall.label || "Jarvis Focus",
+        label: toolCall.label || "Cortex Focus",
         planned_duration_sec: toolCall.durationMinutes * 60,
       });
       return { output: `Started a ${toolCall.durationMinutes} minute focus session.` };
@@ -257,12 +346,17 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
   liveTranscript: "",
   voiceRms: 0,
   lastError: null,
+  availableVoices: [],
+  lastMorningBriefingDate: null,
   config: DEFAULT_CONFIG,
   messages: [],
 
   hydrateJarvis: async () => {
     try {
-      const raw = await SecureStore.getItemAsync(JARVIS_CONFIG_KEY);
+      const [raw, briefingDate] = await Promise.all([
+        SecureStore.getItemAsync(JARVIS_CONFIG_KEY),
+        SecureStore.getItemAsync(MORNING_BRIEFING_KEY),
+      ]);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<JarvisConfig>;
         const provider: JarvisProvider =
@@ -270,6 +364,7 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
             ? parsed.provider
             : "offline";
         set({
+          lastMorningBriefingDate: briefingDate ?? null,
           config: {
             provider,
             nvidiaApiKey: typeof parsed.nvidiaApiKey === "string" ? parsed.nvidiaApiKey : "",
@@ -286,31 +381,102 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
                 ? parsed.ollamaModel
                 : DEFAULT_CONFIG.ollamaModel,
             autoApproveTier2: Boolean(parsed.autoApproveTier2),
+            voiceId: typeof parsed.voiceId === "string" ? parsed.voiceId : "",
           },
           hydrated: true,
         });
         return;
       }
+      set({ lastMorningBriefingDate: briefingDate ?? null, hydrated: true });
+      return;
     } catch {
       // Fallback to defaults
     }
     set({ hydrated: true });
   },
 
+  loadAvailableVoices: async () => {
+    try {
+      const nativeVoices = await getAvailableVoices();
+      if (nativeVoices.length > 0) {
+        set({ availableVoices: nativeVoices });
+        return;
+      }
+      const expoVoices = await Speech.getAvailableVoicesAsync();
+      const filtered = expoVoices
+        .filter((v) => v.language.toLowerCase().startsWith("en"))
+        .slice(0, 30)
+        .map((v) => ({
+          id: v.identifier,
+          name: `${v.name} (${v.language})`,
+          language: v.language,
+        }));
+      set({ availableVoices: filtered });
+    } catch {
+      // Non-fatal voice list error
+    }
+  },
+
+  triggerMorningBriefingIfDue: async () => {
+    const state = get();
+    if (!state.hydrated) return;
+    const now = new Date();
+    if (!shouldTriggerMorningBriefing(now, state.lastMorningBriefingDate)) return;
+
+    const today = toDateString(now);
+    set({ lastMorningBriefingDate: today });
+    try {
+      await SecureStore.setItemAsync(MORNING_BRIEFING_KEY, today);
+    } catch {
+      // Non-fatal persistence error
+    }
+
+    const openTasks = useTasksStore
+      .getState()
+      .allTasks.filter(
+        (t) => !t.deleted_at_ms && (t.payload as { status?: string }).status !== "DONE",
+      ).length;
+    const todayEvents = useCalendarStore
+      .getState()
+      .allEvents.filter(
+        (e) => !e.deleted_at_ms && (e.payload as { start_date?: string }).start_date === today,
+      ).length;
+    const activeHabits = useHabitsStore
+      .getState()
+      .allHabits.filter((h) => !h.payload.is_archived).length;
+
+    const briefingText = `Good morning! You have ${openTasks} open tasks, ${todayEvents} calendar events today, and ${activeHabits} habits to track. Anything you want to update or schedule first?`;
+
+    set((s) => ({
+      open: true,
+      messages: [
+        ...s.messages,
+        {
+          id: makeId(),
+          role: "assistant",
+          content: briefingText,
+          createdAtMs: Date.now(),
+        },
+      ],
+    }));
+    await get().speakReply(briefingText);
+  },
+
   setOpen: (open) => {
     if (!open) {
       void stopVoiceListening();
-      void stopSpeaking();
+      void stopAllTts();
       set({ open: false, voicePhase: "idle", liveTranscript: "", voiceRms: 0 });
       return;
     }
     set({ open: true, lastError: null });
+    void get().loadAvailableVoices();
   },
 
   toggleMute: () => {
     const nextMuted = !get().muted;
     if (nextMuted) {
-      void stopSpeaking();
+      void stopAllTts();
     }
     set({
       muted: nextMuted,
@@ -327,7 +493,7 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
   clearMessages: () => set({ messages: [], liveTranscript: "", lastError: null }),
 
   startListening: async () => {
-    await stopSpeaking();
+    await stopAllTts();
     set({ lastError: null, liveTranscript: "", voiceRms: 0 });
 
     let granted = false;
@@ -351,7 +517,8 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
     if (!isVoiceRecognitionAvailable()) {
       set({
         voicePhase: "idle",
-        lastError: "On-device speech recognition is unavailable on this device.",
+        lastError:
+          "Live voice recognition requires the Spine Android APK (use keyboard icon in Expo Go).",
       });
       return;
     }
@@ -440,8 +607,18 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
       return;
     }
     set({ voicePhase: "speaking" });
-    const ok = await speakText(trimmed);
-    if (!ok) {
+    const voiceId = get().config.voiceId || undefined;
+    const ok = await speakText(trimmed, voiceId);
+    if (ok) return;
+
+    // Fallback to expo-speech (works in Expo Go too)
+    try {
+      Speech.speak(trimmed, {
+        voice: voiceId,
+        onDone: () => get().handleTtsDone(),
+        onError: () => get().handleTtsDone(),
+      });
+    } catch {
       const hasPending = get().messages.some((m) => m.toolStatus === "pending");
       set({ voicePhase: hasPending ? "awaiting_approval" : "idle" });
     }
@@ -520,7 +697,7 @@ export const useJarvisStore = create<JarvisState>((set, get) => ({
       }
     } catch (error) {
       const errText =
-        error instanceof Error ? error.message : "Jarvis hit an error processing that.";
+        error instanceof Error ? error.message : "Cortex hit an error processing that.";
       set((s) => ({
         busy: false,
         lastError: errText,

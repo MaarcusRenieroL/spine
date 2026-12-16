@@ -44,12 +44,14 @@ export function JarvisSheet() {
   const liveTranscript = useJarvisStore((s) => s.liveTranscript);
   const voiceRms = useJarvisStore((s) => s.voiceRms);
   const lastError = useJarvisStore((s) => s.lastError);
+  const availableVoices = useJarvisStore((s) => s.availableVoices);
   const config = useJarvisStore((s) => s.config);
   const messages = useJarvisStore((s) => s.messages);
 
   const setOpen = useJarvisStore((s) => s.setOpen);
   const toggleMute = useJarvisStore((s) => s.toggleMute);
   const updateConfig = useJarvisStore((s) => s.updateConfig);
+  const speakReply = useJarvisStore((s) => s.speakReply);
   const startListening = useJarvisStore((s) => s.startListening);
   const stopListening = useJarvisStore((s) => s.stopListening);
   const cancelThinking = useJarvisStore((s) => s.cancelThinking);
@@ -202,14 +204,14 @@ export function JarvisSheet() {
           <View style={styles.container}>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
-                <Text style={styles.headerTitle}>Jarvis</Text>
+                <Text style={styles.headerTitle}>Cortex</Text>
                 <Badge label={providerLabel} />
               </View>
               <View style={styles.headerActions}>
                 <Pressable
                   onPress={toggleMute}
                   hitSlop={10}
-                  accessibilityLabel={muted ? "Unmute Jarvis" : "Mute Jarvis"}
+                  accessibilityLabel={muted ? "Unmute Cortex" : "Mute Cortex"}
                 >
                   <Ionicons
                     name={muted ? "volume-mute-outline" : "volume-high-outline"}
@@ -220,7 +222,7 @@ export function JarvisSheet() {
                 <Pressable
                   onPress={() => setSettingsOpen((v) => !v)}
                   hitSlop={10}
-                  accessibilityLabel="Jarvis provider settings"
+                  accessibilityLabel="Cortex provider settings"
                 >
                   <Ionicons
                     name={settingsOpen ? "mic-outline" : "options-outline"}
@@ -321,6 +323,22 @@ export function JarvisSheet() {
                   />
                 </View>
 
+                <Select
+                  label="Cortex Voice"
+                  value={config.voiceId}
+                  options={[
+                    { value: "", label: "System Default" },
+                    ...availableVoices.map((v) => ({ value: v.id, label: v.name })),
+                  ]}
+                  onChange={(voiceId) => void updateConfig({ voiceId })}
+                />
+                <Button
+                  label="Preview Voice"
+                  size="sm"
+                  variant="outline"
+                  onPress={() => void speakReply("Hi, I'm Cortex. Ready whenever you are.")}
+                />
+
                 <Button label="Back to Voice" onPress={() => setSettingsOpen(false)} />
               </ScrollView>
             ) : (
@@ -339,7 +357,7 @@ export function JarvisSheet() {
                     />
                     <Pressable
                       onPress={handleOrbPress}
-                      accessibilityLabel="Jarvis voice button"
+                      accessibilityLabel="Cortex voice button"
                       style={({ pressed }) => [
                         styles.orbCore,
                         {
@@ -441,7 +459,7 @@ export function JarvisSheet() {
                       <Input
                         value={draft}
                         onChangeText={setDraft}
-                        placeholder="Type silently to Jarvis..."
+                        placeholder="Type silently to Cortex..."
                         returnKeyType="send"
                         autoFocus
                         onSubmitEditing={submitDraft}
