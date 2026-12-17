@@ -98,4 +98,35 @@ describe("jarvis llm-client", () => {
       ),
     ).toEqual(["llama3.2:latest"]);
   });
+
+  it("includes live non-Vault spineContext in the system prompt when provided", async () => {
+    let capturedBody = "";
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      capturedBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({ message: { content: '{"reply":"You have Ship Build 17 today."}' } }),
+        { status: 200 },
+      );
+    });
+
+    await callJarvisLlm(
+      {
+        provider: "ollama",
+        nvidiaApiKey: "",
+        nvidiaModel: "",
+        ollamaUrl: "http://127.0.0.1:11434",
+        ollamaModel: "qwen2.5:0.5b",
+        spineContext: "Today: 2026-12-18\nOpen tasks (1): Ship Build 17 (due 2026-12-18)",
+      },
+      [],
+      "what tasks do I have today?",
+      fetchMock as unknown as typeof fetch,
+    );
+
+    const parsed = JSON.parse(capturedBody) as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(parsed.messages[0]?.role).toBe("system");
+    expect(parsed.messages[0]?.content).toContain("Ship Build 17 (due 2026-12-18)");
+  });
 });

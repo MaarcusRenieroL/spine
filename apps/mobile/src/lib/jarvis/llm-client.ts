@@ -14,6 +14,7 @@ export interface JarvisLlmConfig {
   ollamaUrl: string;
   ollamaModel: string;
   macDaemonUrl?: string;
+  spineContext?: string;
 }
 
 export interface JarvisChatTurn {
@@ -33,12 +34,16 @@ NEVER ask for or access Vault passwords/secrets.
 IMPORTANT RULES:
 1. ALWAYS use in-app Spine tools (spine_*) for calendar events, tasks, expenses, habits, water, focus, notes, inbox, and automations.
 2. NEVER open Mac apps (like Calendar, Notes, Reminders) unless the user explicitly says "on my Mac".
-3. When the user logs an expense or creates an event without key details (like which account they paid from, or what time the event is), still perform the action AND ask one brief follow-up question in "reply" about what they missed.
-4. Keep "reply" short, natural, and conversational (1-2 spoken sentences, no markdown bullets or code blocks).
+3. When the user asks what tasks, events, habits, or summary they have today, ALWAYS read out the actual task titles, event titles/times, or habit names (never respond with only a bare count when items exist). Use the live Spine context below or call spine_list_tasks / spine_list_events / spine_list_habits.
+4. When the user logs an expense or creates an event without key details (like which account they paid from, or what time the event is), still perform the action AND ask one brief follow-up question in "reply" about what they missed.
+5. Keep "reply" short, natural, and conversational (1-2 spoken sentences, no markdown bullets or code blocks).
 When the user wants an action, respond ONLY with valid JSON matching:
 {"reply": "<concise spoken message>", "toolCall": <optional tool object>}
 Supported toolCall objects:
 - {"tool":"spine_today_summary"}
+- {"tool":"spine_list_tasks","filter":"today|overdue|all"}
+- {"tool":"spine_list_events","date":"YYYY-MM-DD"}
+- {"tool":"spine_list_habits"}
 - {"tool":"spine_create_task","title":"...","dueDate":"YYYY-MM-DD","priority":"MEDIUM"}
 - {"tool":"spine_create_calendar_event","title":"...","date":"YYYY-MM-DD","startTime":"14:00","endTime":"15:00","notes":"..."}
 - {"tool":"spine_create_note","title":"...","body":"..."}
@@ -213,8 +218,11 @@ export async function callJarvisLlm(
     role: m.role,
     content: m.content,
   }));
+  const systemContent = config.spineContext?.trim()
+    ? `${JARVIS_SYSTEM_PROMPT}\n\nLIVE SPINE CONTEXT (non-Vault):\n${config.spineContext.trim()}`
+    : JARVIS_SYSTEM_PROMPT;
   const messages = [
-    { role: "system" as const, content: JARVIS_SYSTEM_PROMPT },
+    { role: "system" as const, content: systemContent },
     ...recent,
     { role: "user" as const, content: userMessage },
   ];

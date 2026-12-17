@@ -49,6 +49,15 @@ export type MacDesktopAction = z.infer<typeof MacDesktopActionSchema>;
 export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
   z.object({ tool: z.literal("spine_today_summary") }),
   z.object({
+    tool: z.literal("spine_list_tasks"),
+    filter: z.enum(["today", "overdue", "all"]).optional(),
+  }),
+  z.object({
+    tool: z.literal("spine_list_events"),
+    date: z.string().optional(),
+  }),
+  z.object({ tool: z.literal("spine_list_habits") }),
+  z.object({
     tool: z.literal("spine_create_task"),
     title: z.string().trim().min(1).max(200),
     dueDate: z.string().optional(),
@@ -132,10 +141,13 @@ export interface JarvisTierClassification {
 export function classifyJarvisToolTier(toolCall: JarvisToolCall): JarvisTierClassification {
   switch (toolCall.tool) {
     case "spine_today_summary":
+    case "spine_list_tasks":
+    case "spine_list_events":
+    case "spine_list_habits":
       return {
         tier: 1,
         label: "Tier 1 · Read-Only",
-        reason: "Reads today's tasks, habits, and focus summary.",
+        reason: "Reads your local Spine tasks, events, or habits.",
       };
 
     case "mac_search_files":
@@ -202,9 +214,153 @@ export interface JarvisParsedIntent {
   toolCall?: JarvisToolCall;
 }
 
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function normalizeIsoDate(raw?: string | null, now = new Date()): string {
+  const trimmed = raw?.trim() ?? "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase();
+  if (!lower || lower === "today") return formatLocalDate(now);
+  if (lower === "tomorrow") {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    return formatLocalDate(d);
+  }
+  const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  const targetDay = weekdays.indexOf(lower);
+  if (targetDay !== -1) {
+    const diff = (targetDay - now.getDay() + 7) % 7 || 7;
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+    return formatLocalDate(d);
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    return formatLocalDate(new Date(parsed));
+  }
+  return formatLocalDate(now);
+}
+
+export function normalizeHhmmTime(raw?: string | null): string | null {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return null;
+
+  const match12 = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(trimmed);
+  if (match12?.[1] && match12[3]) {
+    let hour = Number(match12[1]);
+    const minute = match12[2] ? Number(match12[2]) : 0;
+    const meridiem = match12[3].toLowerCase();
+    if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+    if (meridiem === "am") {
+      if (hour === 12) hour = 0;
+    } else if (hour !== 12) {
+      hour += 12;
+    }
+    return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  }
+
+  const match24 = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
+  if (match24?.[1] && match24[2]) {
+    const hour = Number(match24[1]);
+    const minute = Number(match24[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  }
+
+  return null;
+}
+
+export function computeDefaultEndTime(startHhmm: string): string {
+  const normalized = normalizeHhmmTime(startHhmm);
+  if (!normalized) return "10:00";
+  const [hStr, mStr] = normalized.split(":");
+  const totalMins = Math.min(23 * 60 + 59, Number(hStr) * 60 + Number(mStr) + 60);
+  const endHour = Math.floor(totalMins / 60);
+  const endMin = totalMins % 60;
+  return `${String(endHour).padStart(2, "0")}:${String(endMin).padStart(2, "0")}`;
+}
+
+function extractOfflineCalendarDetails(rawText: string): {
+  title: string;
+  date?: string;
+  startTime?: string;
+} {
+  let working = rawText.trim();
+  let date: string | undefined;
+  let startTime: string | undefined;
+
+  const timeMatch = /\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})\b/i.exec(working);
+  if (timeMatch?.[1]) {
+    const normalized = normalizeHhmmTime(timeMatch[1]);
+    if (normalized) {
+      startTime = normalized;
+      working = working.replace(timeMatch[0], " ");
+    }
+  }
+
+  if (/\btomorrow\b/i.test(working)) {
+    date = normalizeIsoDate("tomorrow");
+    working = working.replace(/\btomorrow\b/gi, " ");
+  } else if (/\btoday\b/i.test(working)) {
+    date = normalizeIsoDate("today");
+    working = working.replace(/\btoday\b/gi, " ");
+  }
+
+  const title = working.replace(/\s+/g, " ").replace(/^[-:,\s]+|[-:,\s]+$/g, "");
+  return {
+    title: title || rawText.trim(),
+    ...(date ? { date } : {}),
+    ...(startTime ? { startTime } : {}),
+  };
+}
+
 export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
   const input = rawInput.trim();
   const lower = input.toLowerCase();
+
+  if (
+    /\b(tasks?|to-?dos?)\b/i.test(lower) &&
+    /\b(what|which|list|show|do i have|my|pending|open|overdue|today)\b/i.test(lower) &&
+    !/\b(add|create|new|make|remind)\b/i.test(lower) &&
+    !/\bmac\b/i.test(lower)
+  ) {
+    const filter = /\boverdue\b/i.test(lower)
+      ? "overdue"
+      : /\btoday\b/i.test(lower)
+        ? "today"
+        : "all";
+    return {
+      reply: "Checking your Spine tasks.",
+      toolCall: { tool: "spine_list_tasks", filter },
+    };
+  }
+
+  if (
+    /\b(calendar|events?|meetings?|appointments?|schedule)\b/i.test(lower) &&
+    /\b(what|which|list|show|do i have|my|today|agenda)\b/i.test(lower) &&
+    !/\b(add|create|schedule a|book)\b/i.test(lower) &&
+    !/\bmac\b/i.test(lower)
+  ) {
+    return {
+      reply: "Checking your Spine Calendar.",
+      toolCall: { tool: "spine_list_events" },
+    };
+  }
+
+  if (
+    /\bhabits?\b/i.test(lower) &&
+    /\b(what|which|list|show|do i have|my|pending|today|remaining)\b/i.test(lower) &&
+    !/\b(check\s*in|done|complete|log|add|create)\b/i.test(lower) &&
+    !/\bmac\b/i.test(lower)
+  ) {
+    return {
+      reply: "Checking your Spine habits.",
+      toolCall: { tool: "spine_list_habits" },
+    };
+  }
 
   if (
     /\b(today|summary|briefing|status|what do i have)\b/i.test(lower) &&
@@ -304,11 +460,22 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
     /\b(?:create|add|schedule|book)\s+(?:a\s+)?(?:calendar\s+)?(?:event|meeting|appointment)(?:\s+(?:called|named|for|about|to))?\s+(.+)/i.exec(
       input,
     );
-  if (calMatch?.[1] && !/\bon\s+(?:my\s+)?mac\b/i.test(lower)) {
-    const title = calMatch[1].trim();
+  const calToMatch =
+    /\b(?:add|put|schedule)\s+(.+?)\s+(?:on|to|in)\s+(?:my\s+)?calendar(?:\s+(.*))?$/i.exec(input);
+  const calRaw =
+    calMatch?.[1] ?? (calToMatch?.[1] ? `${calToMatch[1]} ${calToMatch[2] ?? ""}` : "");
+  if (calRaw && !/\bon\s+(?:my\s+)?mac\b/i.test(lower)) {
+    const details = extractOfflineCalendarDetails(calRaw);
     return {
-      reply: `Scheduling "${title}" in your Spine Calendar.`,
-      toolCall: { tool: "spine_create_calendar_event", title },
+      reply: details.startTime
+        ? `Scheduling "${details.title}" in your Spine Calendar at ${details.startTime}.`
+        : `Scheduling "${details.title}" in your Spine Calendar.`,
+      toolCall: {
+        tool: "spine_create_calendar_event",
+        title: details.title,
+        ...(details.date ? { date: details.date } : {}),
+        ...(details.startTime ? { startTime: details.startTime } : {}),
+      },
     };
   }
 
