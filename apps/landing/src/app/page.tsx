@@ -752,14 +752,14 @@ export default function LandingPage() {
                 </h2>
                 <p className="t-lead">
                   Boot Postgres and the Hono sync server in one command, then install the 78 MB
-                  v1.8.0 APK on Android and pair over Tailscale.
+                  v1.0.0 APK on Android and pair over Tailscale.
                 </p>
               </div>
               <ul className="rows">
                 <li>
                   <span className="rows__name">
                     Android APK
-                    <small>v1.8.0 (build 18) standalone</small>
+                    <small>v1.0.0 (build 18) standalone</small>
                   </span>
                   <span className="rows__value">78 MB</span>
                 </li>

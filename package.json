@@ -1,6 +1,6 @@
 {
   "name": "spine",
-  "version": "1.8.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Spine — Self-hosted, offline-first extensible Personal Operating System",
   "packageManager": "pnpm@12.21.0",

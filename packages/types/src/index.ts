@@ -1,4 +1,4 @@
-export const SPINE_VERSION = "1.8.0";
+export const SPINE_VERSION = "1.0.0";
 
 export const SPINE_MODULES = [
   "auth",
