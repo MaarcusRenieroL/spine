@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type TaskViewItem,
+  formatRecurrenceLabel,
   getProjectPayload,
   getTaskPayload,
   parseTaskQuickAdd,
@@ -412,7 +413,7 @@ export function TasksScreen() {
                   <Badge key={t} label={`#${t}`} />
                 ))}
                 {parsedPreview.recurrence_rule !== "NONE" ? (
-                  <Badge label={parsedPreview.recurrence_rule} />
+                  <Badge label={formatRecurrenceLabel(parsedPreview.recurrence_rule)} />
                 ) : null}
               </View>
             ) : null}

@@ -29,6 +29,7 @@ import {
   DatePicker,
   Input,
   MarkdownEditor,
+  RecurrencePicker,
   Select,
   type SelectOption,
   Text,
@@ -70,14 +71,6 @@ const PRIORITY_OPTIONS: readonly SelectOption<TaskFormValues["priority"]>[] = [
   { value: "P4", label: "P4 — Low" },
 ];
 
-const RECURRENCE_OPTIONS: readonly SelectOption<TaskFormValues["recurrence_rule"]>[] = [
-  { value: "NONE", label: "Once (no repeat)" },
-  { value: "DAILY", label: "Daily" },
-  { value: "WEEKDAYS", label: "Weekdays (Mon–Fri)" },
-  { value: "WEEKLY", label: "Weekly" },
-  { value: "MONTHLY", label: "Monthly" },
-];
-
 export function TaskFormModal({
   visible,
   editingTask,
@@ -108,6 +101,8 @@ export function TaskFormModal({
     control,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting, isValid },
   } = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema),
@@ -158,6 +153,8 @@ export function TaskFormModal({
       });
     }
   }, [visible, editingTask, defaultProjectId, reset]);
+
+  const recurrenceRule = watch("recurrence_rule");
 
   const onSubmit = handleSubmit(async (vals) => {
     setSubmitError(null);
@@ -248,10 +245,9 @@ export function TaskFormModal({
                   control={control}
                   name="recurrence_rule"
                   render={({ field: { value, onChange } }) => (
-                    <Select
-                      label="Recurrence"
+                    <RecurrencePicker
+                      label="Repeat"
                       value={value}
-                      options={RECURRENCE_OPTIONS}
                       onChange={onChange}
                       error={errors.recurrence_rule?.message}
                     />
@@ -271,6 +267,10 @@ export function TaskFormModal({
                       value={value}
                       onChange={onChange}
                       error={errors.due_date?.message}
+                      recurrence={recurrenceRule}
+                      onRecurrenceChange={(r) =>
+                        setValue("recurrence_rule", r, { shouldDirty: true })
+                      }
                     />
                   )}
                 />

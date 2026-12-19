@@ -18,6 +18,7 @@ export {
   type PasswordStrengthResult,
 } from "./password-strength-input";
 export { QrCode } from "./qr-code";
+export { RecurrenceEditorContent, RecurrencePicker } from "./recurrence-picker";
 export { MultiSelect, Select, type SelectOption } from "./select";
 export { EmptyState, ErrorBanner, LoadingState, SyncStatusPill } from "./system-states";
 export { HeroBanner, type HeroMetric } from "./hero-banner";

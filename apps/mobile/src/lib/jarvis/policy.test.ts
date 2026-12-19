@@ -80,6 +80,13 @@ describe("jarvis policy & offline intents", () => {
       title: "Dentist",
       startTime: "17:30",
     });
+    expect(
+      parseOfflineJarvisIntent("add period tracker to my calendar every 28 days").toolCall,
+    ).toEqual({
+      tool: "spine_create_calendar_event",
+      title: "period tracker",
+      recurrenceRule: "EVERY:28:DAYS",
+    });
     expect(parseOfflineJarvisIntent("find notes on my mac").toolCall).toEqual({
       tool: "mac_search_files",
       query: "notes",

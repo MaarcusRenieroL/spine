@@ -1,6 +1,7 @@
 import type { TaskPayload, TaskPriority, TaskRecurrence, TaskStatus } from "@spine/types";
 import { AutomationEngine } from "../automations/index.js";
-import { addDays, getDayOfWeek, parseDateString, toDateString } from "../habits/date-utils.js";
+import { addDays, toDateString } from "../habits/date-utils.js";
+import { nextRecurringDate } from "../recurrence/index.js";
 import type { LocalDatabase } from "../sqlite/local-store.js";
 import type { LocalEntityRecord } from "../sqlite/registry.js";
 import { parseTaskQuickAdd } from "./nlp-parser.js";
@@ -54,30 +55,6 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 
 export function getTaskPayload(record: LocalEntityRecord): TaskPayload {
   return record.payload as unknown as TaskPayload;
-}
-
-function nextRecurringDate(currentDue: string | null, rule: TaskRecurrence): string {
-  const base = currentDue ?? toDateString();
-  switch (rule) {
-    case "DAILY":
-      return addDays(base, 1);
-    case "WEEKDAYS": {
-      let next = addDays(base, 1);
-      while (getDayOfWeek(next) === 0 || getDayOfWeek(next) === 6) {
-        next = addDays(next, 1);
-      }
-      return next;
-    }
-    case "WEEKLY":
-      return addDays(base, 7);
-    case "MONTHLY": {
-      const d = parseDateString(base);
-      d.setMonth(d.getMonth() + 1);
-      return toDateString(d);
-    }
-    default:
-      return base;
-  }
 }
 
 export class TaskService {

@@ -12,6 +12,7 @@ export * from "./health/index.js";
 export * from "./inbox/index.js";
 export * from "./knowledge/index.js";
 export * from "./links/index.js";
+export * from "./recurrence/index.js";
 export * from "./sqlite/index.js";
 export * from "./sync/index.js";
 export * from "./tasks/index.js";

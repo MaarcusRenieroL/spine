@@ -1,5 +1,6 @@
 import type { CalendarEventKind, CalendarEventPayload, CalendarRecurrenceRule } from "@spine/types";
-import { addDays, getDayOfWeek, parseDateString, toDateString } from "../habits/date-utils.js";
+import { addDays, parseDateString, toDateString } from "../habits/date-utils.js";
+import { matchesRecurrenceOnDate } from "../recurrence/index.js";
 import type { LocalDatabase } from "../sqlite/local-store.js";
 import type { LocalEntityRecord } from "../sqlite/registry.js";
 import { DAY_ROUTINE_TEMPLATES } from "./templates.js";
@@ -38,33 +39,6 @@ export interface CalendarOccurrence {
 
 export function getCalendarEventPayload(record: LocalEntityRecord): CalendarEventPayload {
   return record.payload as unknown as CalendarEventPayload;
-}
-
-function matchesRecurrenceOnDate(
-  startDate: string,
-  rule: CalendarRecurrenceRule,
-  targetDate: string,
-): boolean {
-  if (targetDate < startDate) return false;
-  if (targetDate === startDate) return true;
-  if (rule === "NONE") return false;
-
-  switch (rule) {
-    case "DAILY":
-      return true;
-    case "WEEKDAYS": {
-      const dow = getDayOfWeek(targetDate);
-      return dow >= 1 && dow <= 5;
-    }
-    case "WEEKLY":
-      return getDayOfWeek(targetDate) === getDayOfWeek(startDate);
-    case "MONTHLY":
-      return targetDate.slice(8, 10) === startDate.slice(8, 10);
-    case "YEARLY":
-      return targetDate.slice(5, 10) === startDate.slice(5, 10);
-    default:
-      return false;
-  }
 }
 
 export function expandOccurrencesForRange(

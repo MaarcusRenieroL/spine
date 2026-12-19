@@ -1,4 +1,5 @@
 import type { CalendarEventPayload, CalendarRecurrenceRule } from "@spine/types";
+import { recurrenceRuleToRrule, rruleToRecurrenceRule } from "../recurrence/index.js";
 import type { LocalEntityRecord } from "../sqlite/registry.js";
 
 function escapeIcsText(value: string): string {
@@ -30,33 +31,6 @@ function addOneDay(dateStr: string): string {
   const dt = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1));
   dt.setUTCDate(dt.getUTCDate() + 1);
   return dt.toISOString().slice(0, 10);
-}
-
-function toRrule(rule: CalendarRecurrenceRule): string | null {
-  switch (rule) {
-    case "DAILY":
-      return "FREQ=DAILY";
-    case "WEEKDAYS":
-      return "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
-    case "WEEKLY":
-      return "FREQ=WEEKLY";
-    case "MONTHLY":
-      return "FREQ=MONTHLY";
-    case "YEARLY":
-      return "FREQ=YEARLY";
-    default:
-      return null;
-  }
-}
-
-function fromRrule(raw: string): CalendarRecurrenceRule {
-  const upper = raw.toUpperCase();
-  if (upper.includes("BYDAY=MO,TU,WE,TH,FR")) return "WEEKDAYS";
-  if (upper.includes("FREQ=DAILY")) return "DAILY";
-  if (upper.includes("FREQ=WEEKLY")) return "WEEKLY";
-  if (upper.includes("FREQ=MONTHLY")) return "MONTHLY";
-  if (upper.includes("FREQ=YEARLY")) return "YEARLY";
-  return "NONE";
 }
 
 function parseIcsDateValue(raw: string): { date: string; hhmm: string | null } | null {
@@ -104,7 +78,7 @@ export function exportEventsToIcs(records: readonly LocalEntityRecord[]): string
       const endHhmm = p.end_time_hhmm ?? p.start_time_hhmm;
       lines.push(`DTEND:${formatIcsDateTime(p.end_date, endHhmm)}`);
     }
-    const rrule = toRrule(p.recurrence_rule);
+    const rrule = recurrenceRuleToRrule(p.recurrence_rule);
     if (rrule) {
       lines.push(`RRULE:${rrule}`);
     }
@@ -212,7 +186,7 @@ export function parseIcsEvents(icsText: string): ParsedIcsEvent[] {
         current.rawDtEnd = valPart.trim();
         break;
       case "RRULE":
-        current.recurrence_rule = fromRrule(valPart);
+        current.recurrence_rule = rruleToRecurrenceRule(valPart);
         break;
     }
   }

@@ -7,6 +7,7 @@ import {
   addDays,
   buildCalendarOverlays,
   expandOccurrencesForRange,
+  formatRecurrenceLabel,
   getCalendarEventPayload,
   getMonthRange,
   parseDateString,
@@ -528,7 +529,7 @@ export function CalendarScreen() {
                                   <Badge label="Time Block" inverted />
                                 ) : null}
                                 {p.recurrence_rule !== "NONE" ? (
-                                  <Badge label={p.recurrence_rule} />
+                                  <Badge label={formatRecurrenceLabel(p.recurrence_rule)} />
                                 ) : null}
                                 {p.is_blocking_reminder ? (
                                   <Badge label="Blocking" inverted />

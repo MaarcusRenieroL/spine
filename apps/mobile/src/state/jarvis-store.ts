@@ -1,4 +1,4 @@
-import { toDateString } from "@spine/core";
+import { formatRecurrenceLabel, toDateString } from "@spine/core";
 import { Audio } from "expo-av";
 import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
@@ -25,6 +25,7 @@ import {
   computeDefaultEndTime,
   normalizeHhmmTime,
   normalizeIsoDate,
+  normalizeRecurrenceInput,
   parseVoiceConfirmation,
   shouldTriggerMorningBriefing,
 } from "../lib/jarvis/policy";
@@ -419,15 +420,19 @@ async function executeToolCall(
         LOW: "P4",
       } as const;
       const dueDate = toolCall.dueDate ? normalizeIsoDate(toolCall.dueDate) : toDateString();
+      const recurrenceRule = normalizeRecurrenceInput(toolCall.recurrenceRule);
       const created = await useTasksStore.getState().createTask({
         title: toolCall.title,
         due_date: dueDate,
         priority: toolCall.priority ? priorityMap[toolCall.priority] : "P3",
+        recurrence_rule: recurrenceRule,
       });
       if (!created) {
         throw new Error(useTasksStore.getState().error ?? "Failed to create task.");
       }
-      return { output: `Created task: ${toolCall.title}.` };
+      const repeatSuffix =
+        recurrenceRule !== "NONE" ? ` (${formatRecurrenceLabel(recurrenceRule)})` : "";
+      return { output: `Created task: ${toolCall.title}${repeatSuffix}.` };
     }
 
     case "spine_create_calendar_event": {
@@ -436,6 +441,7 @@ async function executeToolCall(
       const endTime =
         normalizeHhmmTime(toolCall.endTime) ??
         (startTime ? computeDefaultEndTime(startTime) : null);
+      const recurrenceRule = normalizeRecurrenceInput(toolCall.recurrenceRule);
       const created = await useCalendarStore.getState().createEvent({
         title: toolCall.title,
         start_date: date,
@@ -443,18 +449,21 @@ async function executeToolCall(
         start_time_hhmm: startTime,
         end_time_hhmm: endTime,
         is_all_day: !startTime,
+        recurrence_rule: recurrenceRule,
         description_md: toolCall.notes ?? null,
       });
       if (!created) {
         throw new Error(useCalendarStore.getState().error ?? "Failed to create calendar event.");
       }
+      const repeatSuffix =
+        recurrenceRule !== "NONE" ? ` repeating ${formatRecurrenceLabel(recurrenceRule)}` : "";
       if (!startTime) {
         return {
-          output: `Added "${toolCall.title}" to your Spine Calendar for ${date}. What time should I set for it?`,
+          output: `Added "${toolCall.title}" to your Spine Calendar for ${date}${repeatSuffix}. What time should I set for it?`,
         };
       }
       return {
-        output: `Scheduled "${toolCall.title}" in your Spine Calendar on ${date} at ${startTime}.`,
+        output: `Scheduled "${toolCall.title}" in your Spine Calendar on ${date} at ${startTime}${repeatSuffix}.`,
       };
     }
 

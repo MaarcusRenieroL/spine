@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { getProjectPayload, getTaskPayload } from "@spine/core";
+import { formatRecurrenceLabel, getProjectPayload, getTaskPayload } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -151,7 +151,9 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
             {p.due_date ? (
               <Badge label={p.due_time_hhmm ? `${p.due_date} ${p.due_time_hhmm}` : p.due_date} />
             ) : null}
-            {p.recurrence_rule !== "NONE" ? <Badge label={p.recurrence_rule} /> : null}
+            {p.recurrence_rule !== "NONE" ? (
+              <Badge label={formatRecurrenceLabel(p.recurrence_rule)} />
+            ) : null}
             {p.is_blocking_task ? <Badge label="BLOCKING" inverted /> : null}
             {p.tags.map((tag) => (
               <Badge key={tag} label={`#${tag}`} />

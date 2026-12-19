@@ -1,4 +1,4 @@
-export const SPINE_VERSION = "1.0.0";
+export const SPINE_VERSION = "1.8.0";
 
 export const SPINE_MODULES = [
   "auth",
@@ -44,6 +44,7 @@ export * from "./vault-keys.js";
 export * from "./finance.js";
 export * from "./focus.js";
 export * from "./habits.js";
+export * from "./recurrence.js";
 export * from "./tasks.js";
 export * from "./calendar.js";
 export * from "./career-crm.js";

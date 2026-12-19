@@ -1,14 +1,8 @@
 import { z } from "zod";
+import { type RecurrenceRule, RecurrenceRuleSchema } from "./recurrence.js";
 
-export const CalendarRecurrenceRuleSchema = z.enum([
-  "NONE",
-  "DAILY",
-  "WEEKDAYS",
-  "WEEKLY",
-  "MONTHLY",
-  "YEARLY",
-]);
-export type CalendarRecurrenceRule = z.infer<typeof CalendarRecurrenceRuleSchema>;
+export const CalendarRecurrenceRuleSchema = RecurrenceRuleSchema;
+export type CalendarRecurrenceRule = RecurrenceRule;
 
 export const CalendarEventKindSchema = z.enum(["EVENT", "TIME_BLOCK", "REMINDER"]);
 export type CalendarEventKind = z.infer<typeof CalendarEventKindSchema>;

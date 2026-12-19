@@ -1,5 +1,6 @@
-import type { TaskPriority, TaskRecurrence } from "@spine/types";
+import type { RecurrenceUnit, TaskPriority, TaskRecurrence } from "@spine/types";
 import { addDays, getDayOfWeek, toDateString } from "../habits/date-utils.js";
+import { serializeRecurrenceRule } from "../recurrence/index.js";
 
 export interface ParsedTaskQuickAdd {
   title: string;
@@ -64,17 +65,29 @@ export function parseTaskQuickAdd(
   let is_blocking_task = false;
 
   // 1. Recurrence phrases (capture rule, defer default due_date until after explicit dates)
-  const recRules: Array<{ regex: RegExp; rule: TaskRecurrence }> = [
-    { regex: /\s+(?:every\s+day|daily)\s+/i, rule: "DAILY" },
-    { regex: /\s+(?:every\s+weekday|weekdays)\s+/i, rule: "WEEKDAYS" },
-    { regex: /\s+(?:every\s+week|weekly)\s+/i, rule: "WEEKLY" },
-    { regex: /\s+(?:every\s+month|monthly)\s+/i, rule: "MONTHLY" },
-  ];
-  for (const r of recRules) {
-    if (r.regex.test(working)) {
-      recurrence_rule = r.rule;
-      working = working.replace(r.regex, " ");
-      break;
+  const customEveryMatch = /\s+every\s+([1-9]\d{0,2})\s+(days?|weeks?|months?|years?)\s+/i.exec(
+    working,
+  );
+  if (customEveryMatch?.[1] && customEveryMatch[2]) {
+    const interval = Math.min(365, Math.max(1, Number(customEveryMatch[1])));
+    const unitRaw = customEveryMatch[2].toUpperCase();
+    const unit = (unitRaw.endsWith("S") ? unitRaw : `${unitRaw}S`) as RecurrenceUnit;
+    recurrence_rule = serializeRecurrenceRule({ interval, unit });
+    working = working.replace(customEveryMatch[0], " ");
+  } else {
+    const recRules: Array<{ regex: RegExp; rule: TaskRecurrence }> = [
+      { regex: /\s+(?:every\s+day|daily)\s+/i, rule: "DAILY" },
+      { regex: /\s+(?:every\s+weekday|weekdays)\s+/i, rule: "WEEKDAYS" },
+      { regex: /\s+(?:every\s+week|weekly)\s+/i, rule: "WEEKLY" },
+      { regex: /\s+(?:every\s+month|monthly)\s+/i, rule: "MONTHLY" },
+      { regex: /\s+(?:every\s+year|yearly)\s+/i, rule: "YEARLY" },
+    ];
+    for (const r of recRules) {
+      if (r.regex.test(working)) {
+        recurrence_rule = r.rule;
+        working = working.replace(r.regex, " ");
+        break;
+      }
     }
   }
 

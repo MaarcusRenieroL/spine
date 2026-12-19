@@ -44,8 +44,8 @@ Supported toolCall objects:
 - {"tool":"spine_list_tasks","filter":"today|overdue|all"}
 - {"tool":"spine_list_events","date":"YYYY-MM-DD"}
 - {"tool":"spine_list_habits"}
-- {"tool":"spine_create_task","title":"...","dueDate":"YYYY-MM-DD","priority":"MEDIUM"}
-- {"tool":"spine_create_calendar_event","title":"...","date":"YYYY-MM-DD","startTime":"14:00","endTime":"15:00","notes":"..."}
+- {"tool":"spine_create_task","title":"...","dueDate":"YYYY-MM-DD","priority":"MEDIUM","recurrenceRule":"NONE|DAILY|WEEKLY|MONTHLY|EVERY:28:DAYS"}
+- {"tool":"spine_create_calendar_event","title":"...","date":"YYYY-MM-DD","startTime":"14:00","endTime":"15:00","notes":"...","recurrenceRule":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY|EVERY:28:DAYS|EVERY:1:MONTHS:DAY:15"}
 - {"tool":"spine_create_note","title":"...","body":"..."}
 - {"tool":"spine_checkin_habit","habitName":"..."}
 - {"tool":"spine_log_expense","amountInr":250,"description":"Coffee","category":"Food","accountName":"HDFC"}

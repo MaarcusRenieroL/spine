@@ -1,6 +1,7 @@
 # Spine — Release Milestones & Granular Versioning Roadmap
 
-## Versioning Convention (`SPINE-MAJOR.MINOR.PATCH`)
+## Versioning Convention (`SPINE-MAJOR.MINOR.PATCH` / Lockstep SemVer `vMAJOR.MINOR.PATCH`)
+- All workspace packages (`package.json`), `SPINE_VERSION`, mobile manifests (`app.json`, `build.gradle`, `Info.plist`), native modules, and landing copy are bumped in lockstep via `./scripts/bump-version.sh <major.minor.patch> [buildNumber]` and tagged on GitHub as `v<major.minor.patch>`.
 - **`0.x.y`** — Pre-v1 vertical build-out (`0.1.0`–`0.9.2`, one minor series per module cluster, one patch per independently shippable & verifiable slice)
 - **`1.0.x`–`1.3.x`** — Self-hosted v1 mobile release, Autofill/Share hooks, Widgets/Live Timers & Deep OS Blocking Enforcement
 - **`2.0.x`–`2.2.x`** — Web App, Tauri Desktop Suite + Desktop Blocker, Browser Extensions & Standalone Hardened Browser

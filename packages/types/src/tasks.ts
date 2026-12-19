@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type RecurrenceRule, RecurrenceRuleSchema } from "./recurrence.js";
 
 export const ProjectStatusSchema = z.enum(["ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"]);
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
@@ -9,8 +10,8 @@ export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 export const TaskPrioritySchema = z.enum(["P1", "P2", "P3", "P4"]);
 export type TaskPriority = z.infer<typeof TaskPrioritySchema>;
 
-export const TaskRecurrenceSchema = z.enum(["NONE", "DAILY", "WEEKDAYS", "WEEKLY", "MONTHLY"]);
-export type TaskRecurrence = z.infer<typeof TaskRecurrenceSchema>;
+export const TaskRecurrenceSchema = RecurrenceRuleSchema;
+export type TaskRecurrence = RecurrenceRule;
 
 const DATE_STR_SCHEMA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const HHMM_SCHEMA = z.string().regex(/^\d{2}:\d{2}$/);

@@ -752,14 +752,14 @@ export default function LandingPage() {
                 </h2>
                 <p className="t-lead">
                   Boot Postgres and the Hono sync server in one command, then install the 78 MB
-                  v1.0.0 APK on Android and pair over Tailscale.
+                  v1.8.0 APK on Android and pair over Tailscale.
                 </p>
               </div>
               <ul className="rows">
                 <li>
                   <span className="rows__name">
                     Android APK
-                    <small>v1.0.0 build 1 standalone</small>
+                    <small>v1.8.0 (build 18) standalone</small>
                   </span>
                   <span className="rows__value">78 MB</span>
                 </li>
@@ -774,7 +774,7 @@ export default function LandingPage() {
               <div className="btn-row">
                 <a
                   className="btn btn--primary"
-                  href="https://github.com/MaarcusRenieroL/spine/raw/v1.0.0/releases/spine-v1.0.0-build1.apk"
+                  href="https://github.com/MaarcusRenieroL/spine/releases/latest"
                 >
                   Download Android APK
                   <ArrowIcon />
@@ -915,7 +915,7 @@ export default function LandingPage() {
           <div className="closing__cta close--type">
             <div className="section-head">
               <h2 id="close-h">Download Android APK</h2>
-              <p>Spine v1.0.0 build 1 (78 MB), MIT-style self-hosted personal OS.</p>
+              <p>Spine v1.8.0 (build 18), MIT-style self-hosted personal OS.</p>
             </div>
             <a className="btn btn--primary btn--xl btn--wide" href="#install">
               Download Android APK

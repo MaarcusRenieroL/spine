@@ -5,7 +5,7 @@ import {
   getCalendarEventPayload,
   toDateString,
 } from "@spine/core";
-import type { CalendarEventKind, CalendarRecurrenceRule } from "@spine/types";
+import { type CalendarEventKind, CalendarRecurrenceRuleSchema } from "@spine/types";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
@@ -18,6 +18,7 @@ import {
   DatePicker,
   Input,
   MarkdownEditor,
+  RecurrencePicker,
   Select,
   type SelectOption,
   TimePicker,
@@ -33,7 +34,7 @@ const EventFormSchema = z.object({
   start_time_hhmm: z.string().nullable(),
   end_time_hhmm: z.string().nullable(),
   kind: z.enum(["EVENT", "TIME_BLOCK", "REMINDER"]),
-  recurrence_rule: z.enum(["NONE", "DAILY", "WEEKDAYS", "WEEKLY", "MONTHLY", "YEARLY"]),
+  recurrence_rule: CalendarRecurrenceRuleSchema,
   reminder_mins_before: z.string(),
   is_blocking_reminder: z.boolean(),
 });
@@ -44,15 +45,6 @@ const KIND_OPTIONS: readonly SelectOption<CalendarEventKind>[] = [
   { value: "EVENT", label: "Event" },
   { value: "TIME_BLOCK", label: "Time Block" },
   { value: "REMINDER", label: "Reminder" },
-];
-
-const RECURRENCE_OPTIONS: readonly SelectOption<CalendarRecurrenceRule>[] = [
-  { value: "NONE", label: "Does not repeat" },
-  { value: "DAILY", label: "Daily" },
-  { value: "WEEKDAYS", label: "Weekdays (Mon–Fri)" },
-  { value: "WEEKLY", label: "Weekly" },
-  { value: "MONTHLY", label: "Monthly" },
-  { value: "YEARLY", label: "Yearly" },
 ];
 
 const REMINDER_OPTIONS: readonly SelectOption<string>[] = [
@@ -91,6 +83,7 @@ export function EventFormModal({
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<EventFormValues>({
     resolver: zodResolver(EventFormSchema),
@@ -147,6 +140,7 @@ export function EventFormModal({
   }, [visible, editingEvent, today, initStart, initEnd, reset]);
 
   const isAllDay = watch("is_all_day");
+  const recurrenceRule = watch("recurrence_rule");
 
   const onSubmit = handleSubmit(async (values) => {
     await onSave({
@@ -211,11 +205,11 @@ export function EventFormModal({
                   control={control}
                   name="recurrence_rule"
                   render={({ field: { value, onChange } }) => (
-                    <Select
+                    <RecurrencePicker
                       label="Repeat"
                       value={value}
                       onChange={onChange}
-                      options={RECURRENCE_OPTIONS}
+                      error={errors.recurrence_rule?.message}
                     />
                   )}
                 />
@@ -233,6 +227,10 @@ export function EventFormModal({
                       value={value}
                       onChange={(d) => onChange(d ?? today)}
                       error={errors.start_date?.message}
+                      recurrence={recurrenceRule}
+                      onRecurrenceChange={(r) =>
+                        setValue("recurrence_rule", r, { shouldDirty: true })
+                      }
                     />
                   )}
                 />

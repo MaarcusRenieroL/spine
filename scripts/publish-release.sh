@@ -14,12 +14,17 @@ APP_JSON="$ROOT_DIR/apps/mobile/app.json"
 VERSION="$(node -e 'console.log(require(process.argv[1]).expo.version)' "$APP_JSON")"
 VERSION_CODE="$(node -e 'console.log(require(process.argv[1]).expo.android?.versionCode ?? 1)' "$APP_JSON")"
 
-TAG="v${VERSION}-build${VERSION_CODE}"
+TAG="v${VERSION}"
 APK_NAME="spine-v${VERSION}-build${VERSION_CODE}.apk"
 APK="$ROOT_DIR/releases/$APK_NAME"
 
 if [[ ! -f "$APK" ]]; then
   echo "No APK at $APK — run ./scripts/build-android-apk.sh first." >&2
+  exit 1
+fi
+
+if [[ ! -f "${APK}.sha256" ]]; then
+  echo "No checksum at ${APK}.sha256 — run ./scripts/build-android-apk.sh first." >&2
   exit 1
 fi
 
@@ -38,8 +43,17 @@ EOF
 fi
 
 NOTES_FILE="$ROOT_DIR/releases/${APK_NAME%.apk}.notes.md"
+TEMP_NOTES=""
+cleanup() {
+  if [[ -n "$TEMP_NOTES" && -f "$TEMP_NOTES" ]]; then
+    rm -f "$TEMP_NOTES"
+  fi
+}
+trap cleanup EXIT
+
 if [[ ! -f "$NOTES_FILE" ]]; then
-  NOTES_FILE="$(mktemp)"
+  TEMP_NOTES="$(mktemp)"
+  NOTES_FILE="$TEMP_NOTES"
   {
     echo "Built from $(git -C "$ROOT_DIR" rev-parse --short HEAD) on $(date -u +%Y-%m-%dT%H:%MZ)."
     echo

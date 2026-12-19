@@ -1,3 +1,5 @@
+import { serializeRecurrenceRule } from "@spine/core";
+import { type RecurrenceRule, type RecurrenceUnit, isValidRecurrenceRule } from "@spine/types";
 import { z } from "zod";
 
 export const MacDesktopActionSchema = z.discriminatedUnion("kind", [
@@ -62,6 +64,7 @@ export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
     title: z.string().trim().min(1).max(200),
     dueDate: z.string().optional(),
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+    recurrenceRule: z.string().optional(),
   }),
   z.object({
     tool: z.literal("spine_log_expense"),
@@ -77,6 +80,7 @@ export const JarvisToolCallSchema = z.discriminatedUnion("tool", [
     startTime: z.string().optional(),
     endTime: z.string().optional(),
     notes: z.string().max(1000).optional(),
+    recurrenceRule: z.string().optional(),
   }),
   z.object({
     tool: z.literal("spine_create_note"),
@@ -283,14 +287,71 @@ export function computeDefaultEndTime(startHhmm: string): string {
   return `${String(endHour).padStart(2, "0")}:${String(endMin).padStart(2, "0")}`;
 }
 
+export function normalizeRecurrenceInput(raw?: string | null): RecurrenceRule {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "NONE";
+  const upper = trimmed.toUpperCase();
+  if (isValidRecurrenceRule(upper)) return upper;
+
+  const lower = trimmed.toLowerCase();
+  if (lower === "daily" || lower === "every day") return "DAILY";
+  if (lower === "weekdays" || lower === "every weekday") return "WEEKDAYS";
+  if (lower === "weekly" || lower === "every week") return "WEEKLY";
+  if (lower === "monthly" || lower === "every month") return "MONTHLY";
+  if (lower === "yearly" || lower === "every year" || lower === "annually") return "YEARLY";
+
+  const everyMatch = /\bevery\s+([1-9]\d{0,2})\s+(days?|weeks?|months?|years?)\b/i.exec(lower);
+  if (everyMatch?.[1] && everyMatch[2]) {
+    const interval = Math.max(1, Math.min(365, Number(everyMatch[1])));
+    const unitRaw = everyMatch[2].toUpperCase();
+    const unit = (unitRaw.endsWith("S") ? unitRaw : `${unitRaw}S`) as RecurrenceUnit;
+    return serializeRecurrenceRule({ interval, unit });
+  }
+
+  const monthDayMatch =
+    /\b(?:monthly|every\s+month)\s+(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i.exec(lower) ??
+    /\bevery\s+(\d{1,2})(?:st|nd|rd|th)\s+of\s+(?:the\s+|every\s+)?month\b/i.exec(lower);
+  if (monthDayMatch?.[1]) {
+    const day = Number(monthDayMatch[1]);
+    if (day >= 1 && day <= 31) {
+      return serializeRecurrenceRule({ interval: 1, unit: "MONTHS", monthDay: day });
+    }
+  }
+
+  return "NONE";
+}
+
 function extractOfflineCalendarDetails(rawText: string): {
   title: string;
   date?: string;
   startTime?: string;
+  recurrenceRule?: RecurrenceRule;
 } {
   let working = rawText.trim();
   let date: string | undefined;
   let startTime: string | undefined;
+  let recurrenceRule: RecurrenceRule | undefined;
+
+  const everyMatch = /\bevery\s+([1-9]\d{0,2})\s+(days?|weeks?|months?|years?)\b/i.exec(working);
+  if (everyMatch?.[0]) {
+    const parsed = normalizeRecurrenceInput(everyMatch[0]);
+    if (parsed !== "NONE") {
+      recurrenceRule = parsed;
+      working = working.replace(everyMatch[0], " ");
+    }
+  } else {
+    const presetMatch =
+      /\b(daily|every day|weekdays|weekly|every week|monthly|every month|yearly|every year)\b/i.exec(
+        working,
+      );
+    if (presetMatch?.[0]) {
+      const parsed = normalizeRecurrenceInput(presetMatch[0]);
+      if (parsed !== "NONE") {
+        recurrenceRule = parsed;
+        working = working.replace(presetMatch[0], " ");
+      }
+    }
+  }
 
   const timeMatch = /\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})\b/i.exec(working);
   if (timeMatch?.[1]) {
@@ -314,6 +375,7 @@ function extractOfflineCalendarDetails(rawText: string): {
     title: title || rawText.trim(),
     ...(date ? { date } : {}),
     ...(startTime ? { startTime } : {}),
+    ...(recurrenceRule ? { recurrenceRule } : {}),
   };
 }
 
@@ -475,6 +537,7 @@ export function parseOfflineJarvisIntent(rawInput: string): JarvisParsedIntent {
         title: details.title,
         ...(details.date ? { date: details.date } : {}),
         ...(details.startTime ? { startTime: details.startTime } : {}),
+        ...(details.recurrenceRule ? { recurrenceRule: details.recurrenceRule } : {}),
       },
     };
   }
