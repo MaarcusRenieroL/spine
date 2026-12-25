@@ -1,6 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { EMERGENCY_OVERRIDE_PHRASE, HabitService, toDateString } from "@spine/core";
+import {
+  EMERGENCY_OVERRIDE_PHRASE,
+  HYDRATION_ACTION_TYPE,
+  HabitService,
+  toDateString,
+} from "@spine/core";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -19,6 +24,7 @@ import { getLocalDb } from "../lib/local-db";
 import { isBlockingAlertForAccount, useAlertStore } from "../state/alert-store";
 import { useAuthStore } from "../state/auth-store";
 import { useHabitsStore } from "../state/habits-store";
+import { useHealthStore } from "../state/health-store";
 import { useTasksStore } from "../state/tasks-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
@@ -96,28 +102,37 @@ export function BlockingAlertGate() {
   }
 
   const snoozesRemaining = Math.max(0, activeHardBlock.max_snoozes - activeHardBlock.snooze_count);
+  const isHydrationGate = activeHardBlock.required_action_type === HYDRATION_ACTION_TYPE;
   const canInlineFinish =
-    Boolean(activeHardBlock.required_entity_id) &&
-    (activeHardBlock.required_entity_type === "task" ||
-      activeHardBlock.required_entity_type === "habit" ||
-      activeHardBlock.required_entity_type === "habit_checkin");
+    isHydrationGate ||
+    (Boolean(activeHardBlock.required_entity_id) &&
+      (activeHardBlock.required_entity_type === "task" ||
+        activeHardBlock.required_entity_type === "habit" ||
+        activeHardBlock.required_entity_type === "habit_checkin"));
 
   const primaryLabel =
     activeAction === "complete"
       ? "Completing..."
-      : activeHardBlock.required_entity_type === "task"
-        ? "Mark Task Done & Unlock"
-        : activeHardBlock.required_entity_type === "habit" ||
-            activeHardBlock.required_entity_type === "habit_checkin"
-          ? "Check Off Habit & Unlock"
-          : "Complete Action";
+      : isHydrationGate
+        ? "Log +250 ml & Unlock"
+        : activeHardBlock.required_entity_type === "task"
+          ? "Mark Task Done & Unlock"
+          : activeHardBlock.required_entity_type === "habit" ||
+              activeHardBlock.required_entity_type === "habit_checkin"
+            ? "Check Off Habit & Unlock"
+            : "Complete Action";
 
   async function handleComplete() {
     if (!activeHardBlock) return;
     clearError();
     setActiveAction("complete");
     try {
-      if (activeHardBlock.required_entity_type === "task" && activeHardBlock.required_entity_id) {
+      if (isHydrationGate) {
+        await useHealthStore.getState().logHydration(toDateString(), 250);
+      } else if (
+        activeHardBlock.required_entity_type === "task" &&
+        activeHardBlock.required_entity_id
+      ) {
         await useTasksStore.getState().setTaskStatus(activeHardBlock.required_entity_id, "DONE");
       } else if (
         (activeHardBlock.required_entity_type === "habit" ||

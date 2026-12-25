@@ -1,6 +1,10 @@
 package com.spine.blocker
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,9 +13,18 @@ data class NativeAppLimit(
   val dailyCapMins: Int,
 )
 
+data class NativeScheduledHardBlock(
+  val id: String,
+  val title: String,
+  val triggerAtMs: Long,
+  val deepLink: String,
+)
+
 data class NativeBlockerPolicy(
   val hardBlockActive: Boolean = false,
   val hardBlockTitle: String? = null,
+  val hardBlockDeepLink: String? = null,
+  val scheduledHardBlocks: List<NativeScheduledHardBlock> = emptyList(),
   val strictFocusActive: Boolean = false,
   val allowlistEnabled: Boolean = false,
   val allowedPackages: List<String> = emptyList(),
@@ -28,12 +41,14 @@ data class NativeBlockerPolicy(
 data class BlockDecision(
   val blocked: Boolean,
   val reason: String? = null,
+  val deepLink: String? = null,
 )
 
 object BlockerPolicyStore {
   private const val PREFS_NAME = "spine_blocker_policy"
   private const val KEY_POLICY_JSON = "policy_json"
   private const val KEY_REELS_COUNT = "reels_blocked_count"
+  private const val ALARM_REQUEST_CODE = 41099
 
   /**
    * Untouchable Safety Whitelist: Dialer, UPI/Banking, Maps, Camera, Emergency SOS,
@@ -61,6 +76,9 @@ object BlockerPolicyStore {
     "com.google.android.apps.nexuslauncher",
     "net.oneplus.launcher",
     "com.oppo.launcher",
+    "com.oplus.launcher",
+    "com.sec.android.app.launcher",
+    "com.miui.home",
     "com.android.packageinstaller",
     "com.google.android.packageinstaller",
     "com.android.vpndialogs",
@@ -103,6 +121,7 @@ object BlockerPolicyStore {
       .edit()
       .putString(KEY_POLICY_JSON, json.toString())
       .apply()
+    scheduleNextHardBlockAlarm(context, loadPolicy(context))
   }
 
   fun loadPolicy(context: Context): NativeBlockerPolicy {
@@ -142,10 +161,26 @@ object BlockerPolicyStore {
       } else {
         null
       }
+      val scheduledHardBlocks = mutableListOf<NativeScheduledHardBlock>()
+      obj.optJSONArray("scheduledHardBlocks")?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val item = arr.optJSONObject(i) ?: continue
+          val id = item.optString("id").trim()
+          val title = item.optString("title").trim()
+          val triggerAtMs = item.optLong("triggerAtMs", 0L)
+          val deepLink = item.optString("deepLink", "spine://automations").trim()
+            .ifEmpty { "spine://automations" }
+          if (id.isNotEmpty() && title.isNotEmpty() && triggerAtMs > 0L) {
+            scheduledHardBlocks.add(NativeScheduledHardBlock(id, title, triggerAtMs, deepLink))
+          }
+        }
+      }
 
       NativeBlockerPolicy(
         hardBlockActive = obj.optBoolean("hardBlockActive", false),
         hardBlockTitle = obj.optString("hardBlockTitle", "").takeIf { it.isNotBlank() },
+        hardBlockDeepLink = obj.optString("hardBlockDeepLink", "").takeIf { it.isNotBlank() },
+        scheduledHardBlocks = scheduledHardBlocks,
         strictFocusActive = obj.optBoolean("strictFocusActive", false),
         allowlistEnabled = obj.optBoolean("allowlistEnabled", false),
         allowedPackages = allowed,
@@ -167,6 +202,7 @@ object BlockerPolicyStore {
     policy: NativeBlockerPolicy,
     packageName: String,
     usedTodayMins: Int,
+    nowMs: Long = System.currentTimeMillis(),
   ): BlockDecision {
     if (isSafetyWhitelisted(packageName)) {
       return BlockDecision(blocked = false)
@@ -175,20 +211,47 @@ object BlockerPolicyStore {
 
     if (policy.hardBlockActive) {
       val label = policy.hardBlockTitle ?: "Blocking Action Gate"
-      return BlockDecision(blocked = true, reason = "Action Gate Active: $label")
+      return BlockDecision(
+        blocked = true,
+        reason = "Action Gate Active: $label",
+        deepLink = policy.hardBlockDeepLink ?: "spine://automations",
+      )
+    }
+
+    val dueScheduled = policy.scheduledHardBlocks
+      .filter { nowMs >= it.triggerAtMs }
+      .minByOrNull { it.triggerAtMs }
+    if (dueScheduled != null) {
+      return BlockDecision(
+        blocked = true,
+        reason = "Action Gate Active: ${dueScheduled.title}",
+        deepLink = dueScheduled.deepLink,
+      )
     }
 
     val isExplicitlyAllowed = policy.allowedPackages.contains(pkg)
     if (policy.strictFocusActive && !isExplicitlyAllowed) {
-      return BlockDecision(blocked = true, reason = "Strict Focus Mode Active")
+      return BlockDecision(
+        blocked = true,
+        reason = "Strict Focus Mode Active",
+        deepLink = "spine://modules/focus",
+      )
     }
 
     if (policy.allowlistEnabled && !isExplicitlyAllowed) {
       if (policy.earnToUnlockBlocked) {
-        return BlockDecision(blocked = true, reason = "Complete daily habits to unlock apps")
+        return BlockDecision(
+          blocked = true,
+          reason = "Complete daily habits to unlock apps",
+          deepLink = "spine://modules/habits",
+        )
       }
       if (policy.graceExhausted) {
-        return BlockDecision(blocked = true, reason = "Weekly Grace Allowance exhausted")
+        return BlockDecision(
+          blocked = true,
+          reason = "Weekly Grace Allowance exhausted",
+          deepLink = "spine://modules/focus",
+        )
       }
     }
 
@@ -197,10 +260,51 @@ object BlockerPolicyStore {
       return BlockDecision(
         blocked = true,
         reason = "Daily limit (${limit.dailyCapMins}m) reached",
+        deepLink = "spine://modules/focus",
       )
     }
 
     return BlockDecision(blocked = false)
+  }
+
+  fun scheduleNextHardBlockAlarm(
+    context: Context,
+    policy: NativeBlockerPolicy,
+    nowMs: Long = System.currentTimeMillis(),
+  ) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    val intent = Intent(context, SpineHardBlockAlarmReceiver::class.java).apply {
+      action = SpineHardBlockAlarmReceiver.ACTION_EVALUATE_HARD_BLOCK
+    }
+    val pending = PendingIntent.getBroadcast(
+      context,
+      ALARM_REQUEST_CODE,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    alarmManager.cancel(pending)
+
+    val nextTriggerMs = policy.scheduledHardBlocks
+      .map { it.triggerAtMs }
+      .filter { it > nowMs }
+      .minOrNull() ?: return
+
+    try {
+      val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+      if (canExact) {
+        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMs, pending)
+      } else {
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMs, pending)
+      }
+    } catch (_: SecurityException) {
+      try {
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMs, pending)
+      } catch (_: Throwable) {
+        // Ignore if OEM rejects background alarm scheduling
+      }
+    } catch (_: Throwable) {
+      // Non-fatal
+    }
   }
 
   fun matchesNsfwKeyword(policy: NativeBlockerPolicy, text: String?): Boolean {

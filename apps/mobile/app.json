@@ -2,18 +2,18 @@
   "expo": {
     "name": "Spine",
     "slug": "spine",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "spine",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.spine.app",
       "supportsTablet": true,
-      "buildNumber": "18"
+      "buildNumber": "19"
     },
     "android": {
       "package": "com.spine.app",
-      "versionCode": 18,
+      "versionCode": 19,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0a0d14"

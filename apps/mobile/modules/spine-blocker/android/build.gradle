@@ -1,7 +1,7 @@
 apply plugin: 'com.android.library'
 
 group = 'com.spine.blocker'
-version = '1.0.0'
+version = '1.0.1'
 
 def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
 apply from: expoModulesCorePlugin
@@ -26,8 +26,8 @@ project.android {
 android {
   namespace "com.spine.blocker"
   defaultConfig {
-    versionCode 18
-    versionName "1.0.0"
+    versionCode 19
+    versionName "1.0.1"
   }
   lintOptions {
     abortOnError false

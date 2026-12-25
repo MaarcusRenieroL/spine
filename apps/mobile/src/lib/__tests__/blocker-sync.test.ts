@@ -128,5 +128,133 @@ describe("blocker-sync", () => {
       expect(policy.allowedPackages).toContain(safePkg);
     }
     expect(policy.allowedPackages).toContain("com.slack");
+    expect(policy.hardBlockDeepLink).toBe("spine://automations");
+  });
+
+  it("projects scheduledHardBlocks for hydration, snoozed alerts, habits, tasks, and events", () => {
+    const now = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();
+    const policy = buildNativeBlockerPolicy({
+      nowMs: now,
+      blocker: null,
+      activeHardBlock: null,
+      activeFocusSession: null,
+      alerts: [
+        {
+          id: "snoozed-1",
+          created_at_ms: now - 60_000,
+          updated_at_ms: now - 60_000,
+          deleted_at_ms: null,
+          version: 1,
+          server_seq: null,
+          title: "Pay ₹500 rent",
+          message: "Due",
+          severity: "HARD_BLOCK",
+          required_action_type: "complete_task",
+          required_entity_type: "task",
+          required_entity_id: "t-old",
+          snooze_count: 1,
+          max_snoozes: 2,
+          status: "SNOOZED",
+          triggered_at_ms: now - 60_000,
+          snoozed_until_ms: now + 600_000,
+          resolved_at_ms: null,
+          override_reason: null,
+        },
+      ],
+      hydration: {
+        enabled: true,
+        enabledAtMs: now - 30 * 60_000,
+        latestLogMs: null,
+      },
+      habits: [
+        {
+          id: "h1",
+          title: "Morning Run",
+          cutoff_time_hhmm: "11:00",
+          blocking_alert_enabled: true,
+          is_archived: false,
+          isCompletedToday: false,
+        },
+        {
+          id: "h2",
+          title: "Done Habit",
+          cutoff_time_hhmm: "11:00",
+          blocking_alert_enabled: true,
+          is_archived: false,
+          isCompletedToday: true,
+        },
+      ],
+      tasks: [
+        {
+          id: "t1",
+          title: "Submit Report",
+          due_date: "2026-12-25",
+          due_time_hhmm: "12:00",
+          status: "OPEN",
+          is_blocking_task: true,
+        },
+      ],
+      events: [
+        {
+          eventId: "e1",
+          title: "Standup",
+          start_date: "2026-12-25",
+          start_time_hhmm: "13:00",
+          is_all_day: false,
+          is_cancelled: false,
+          is_blocking_reminder: true,
+          reminder_mins_before: 15,
+        },
+      ],
+    });
+
+    const ids = (policy.scheduledHardBlocks ?? []).map((b) => b.id);
+    expect(ids).toEqual([
+      "alert:snoozed-1",
+      "habit:h1",
+      "task:t1",
+      "hydration-3h",
+      "event:e1:2026-12-25",
+    ]);
+    expect(policy.scheduledHardBlocks?.[0]?.title).toBe("Pay [redacted] rent");
+    expect(policy.scheduledHardBlocks?.[0]?.deepLink).toBe("spine://modules/tasks");
+    expect(policy.scheduledHardBlocks?.[3]?.deepLink).toBe("spine://modules/health");
+
+    // When an open hydration alert already exists, hydration-3h should not be duplicated
+    const withOpenHydration = buildNativeBlockerPolicy({
+      nowMs: now,
+      blocker: null,
+      activeHardBlock: {
+        id: "hyd-active",
+        created_at_ms: now,
+        updated_at_ms: now,
+        deleted_at_ms: null,
+        version: 1,
+        server_seq: null,
+        title: "Hydration Check",
+        message: "Drink water",
+        severity: "HARD_BLOCK",
+        required_action_type: "log_hydration",
+        required_entity_type: "hydration_log",
+        required_entity_id: null,
+        snooze_count: 0,
+        max_snoozes: 1,
+        status: "ACTIVE",
+        triggered_at_ms: now,
+        snoozed_until_ms: null,
+        resolved_at_ms: null,
+        override_reason: null,
+      },
+      activeFocusSession: null,
+      hydration: {
+        enabled: true,
+        enabledAtMs: now - 30 * 60_000,
+        latestLogMs: null,
+      },
+    });
+    expect(withOpenHydration.hardBlockDeepLink).toBe("spine://modules/health");
+    expect((withOpenHydration.scheduledHardBlocks ?? []).some((b) => b.id === "hydration-3h")).toBe(
+      false,
+    );
   });
 });

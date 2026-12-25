@@ -4,8 +4,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/spine_widget_bg"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingLeft="16dp"
+    android:paddingTop="14dp"
+    android:paddingRight="16dp"
+    android:paddingBottom="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,103 +17,161 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <ImageView
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_spine_widget_drop" />
+
         <TextView
             android:id="@+id/widget_kicker"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:letterSpacing="0.09"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.08"
             android:maxLines="1"
-            android:text="HEALTH • BUDGET"
+            android:text="HYDRATION"
             android:textAllCaps="true"
-            android:textColor="#FFA1A1AA"
-            android:textSize="10sp"
+            android:textColor="#FF8E8E98"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/spine_widget_badge"
+            android:background="@drawable/spine_widget_badge_emerald"
+            android:maxLines="1"
             android:paddingLeft="8dp"
-            android:paddingTop="2dp"
+            android:paddingTop="3dp"
             android:paddingRight="8dp"
-            android:paddingBottom="2dp"
+            android:paddingBottom="3dp"
             android:text="On Budget"
-            android:textColor="#FFE4E4E7"
-            android:textSize="10sp"
+            android:textColor="#FF86EFAC"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_title"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="0 / 2500 ml"
-        android:textColor="#FFFAFAFA"
-        android:textSize="17sp"
-        android:textStyle="bold" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="bottom"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_hero_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#FFFAFAFA"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_hero_denom"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="2dp"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="/ 3,000 ml"
+                android:textColor="#FF71717A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_stat_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#FFE4E4E7"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_stat_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="monospace"
+                android:fontFeatureSettings="tnum"
+                android:letterSpacing="0.05"
+                android:maxLines="1"
+                android:text="OF 2,200 KCAL"
+                android:textColor="#FF71717A"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/widget_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="5dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="10dp"
         android:max="100"
         android:progress="0"
-        android:progressDrawable="@drawable/spine_widget_progress" />
-
-    <TextView
-        android:id="@+id/widget_subtitle"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="0 / 2200 kcal"
-        android:textColor="#FFD4D4D8"
-        android:textSize="12sp" />
+        android:progressDrawable="@drawable/spine_widget_progress_water" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_height="34dp"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/widget_action_primary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="@drawable/spine_widget_pill_btn"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="12dp"
-            android:paddingTop="6dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="6dp"
             android:text="+250 ml"
-            android:textColor="#FF0A0A0A"
-            android:textSize="11.5sp"
+            android:textColor="#FF09090B"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_action_secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
             android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:background="@drawable/spine_widget_pill_outline"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="12dp"
-            android:paddingTop="6dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="6dp"
             android:text="+500 ml"
             android:textColor="#FFFAFAFA"
-            android:textSize="11.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 

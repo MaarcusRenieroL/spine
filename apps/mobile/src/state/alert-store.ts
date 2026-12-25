@@ -6,6 +6,7 @@ import type {
   SyncEntityType,
 } from "@spine/types";
 import { create } from "zustand";
+import { syncBlockerToNative } from "../lib/blocker-sync";
 import { getLocalDb, getLocalDbScopeId } from "../lib/local-db";
 import { toggleFacetValue } from "../lib/table-filter";
 import { registerPostSyncHook, useSyncStore } from "./sync-store";
@@ -151,6 +152,7 @@ export const useAlertStore = create<AlertState>((set, get) => {
           return;
         }
         set({ alerts, activeHardBlock, loading: false });
+        void syncBlockerToNative().catch(() => {});
       } catch (err) {
         if (!isScopeOperationCurrent(operation)) {
           discardStaleScope(operation);
@@ -212,6 +214,7 @@ export const useAlertStore = create<AlertState>((set, get) => {
           return null;
         }
         set({ saving: false });
+        void syncBlockerToNative().catch(() => {});
         triggerBackgroundSync(operation.scopeId);
         return created;
       } catch (err) {
@@ -245,6 +248,7 @@ export const useAlertStore = create<AlertState>((set, get) => {
           return false;
         }
         set({ saving: false });
+        void syncBlockerToNative().catch(() => {});
         triggerBackgroundSync(operation.scopeId);
         return true;
       } catch (err) {
@@ -278,6 +282,7 @@ export const useAlertStore = create<AlertState>((set, get) => {
           return false;
         }
         set({ saving: false });
+        void syncBlockerToNative().catch(() => {});
         triggerBackgroundSync(operation.scopeId);
         return true;
       } catch (err) {
@@ -311,6 +316,7 @@ export const useAlertStore = create<AlertState>((set, get) => {
           return false;
         }
         set({ saving: false });
+        void syncBlockerToNative().catch(() => {});
         triggerBackgroundSync(operation.scopeId);
         return true;
       } catch (err) {

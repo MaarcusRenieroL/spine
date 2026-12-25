@@ -1,8 +1,9 @@
+import { getBlockerPermissionsStatus } from "../../modules/spine-blocker";
+import { syncBlockerToNative } from "./blocker-sync";
+
 /**
- * Contract for OS-level enforcement (Android overlay/Accessibility, iOS Screen
- * Time). No native module exists yet, so the shipped implementation is the
- * in-app gate. Keeping the seam here means the gate UI and future modules can
- * code against one interface instead of branching on `Platform.OS`.
+ * Contract for OS-level enforcement (Android Accessibility + Overlay, iOS Screen
+ * Time). Keeps the gate UI decoupled from `Platform.OS` and native module checks.
  */
 export type EnforcementMode = "in_app" | "os";
 
@@ -16,14 +17,23 @@ export interface EnforcementStatus {
 
 export interface EnforcementBridge {
   status(): Promise<EnforcementStatus>;
-  /** Ask the OS layer to protect an alert. Returns false when unavailable. */
+  /** Ask the OS layer to protect an alert. Returns true when OS enforcement is active. */
   apply(alertId: string): Promise<boolean>;
   /** Release OS protection for an alert. Safe to call when unavailable. */
   clear(alertId: string): Promise<void>;
 }
 
-const inAppOnly: EnforcementBridge = {
+const nativeOrInAppBridge: EnforcementBridge = {
   async status() {
+    const perms = getBlockerPermissionsStatus();
+    if (perms.supported && perms.accessibilityEnabled) {
+      return {
+        mode: "os",
+        osAvailable: true,
+        notice:
+          "System-wide OS Enforcement is active across your phone (Safety Whitelist preserved).",
+      };
+    }
     return {
       mode: "in_app",
       osAvailable: false,
@@ -32,13 +42,15 @@ const inAppOnly: EnforcementBridge = {
     };
   },
   async apply() {
-    return false;
+    const perms = getBlockerPermissionsStatus();
+    await syncBlockerToNative().catch(() => {});
+    return perms.supported && perms.accessibilityEnabled;
   },
   async clear() {
-    // Nothing to release.
+    await syncBlockerToNative().catch(() => {});
   },
 };
 
 export function getEnforcementBridge(): EnforcementBridge {
-  return inAppOnly;
+  return nativeOrInAppBridge;
 }

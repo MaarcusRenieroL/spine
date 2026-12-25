@@ -26,6 +26,8 @@ function withSpineBlocker(config) {
       manifest["uses-permission"],
       "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
     );
+    ensurePermission(manifest["uses-permission"], "android.permission.RECEIVE_BOOT_COMPLETED");
+    ensurePermission(manifest["uses-permission"], "android.permission.SCHEDULE_EXACT_ALARM");
 
     const app = manifest.application?.[0];
     if (!app) return cfg;
@@ -89,6 +91,18 @@ function withSpineBlocker(config) {
             "android:name": "android.app.device_admin",
             "android:resource": "@xml/spine_device_admin",
           },
+        },
+      ],
+    });
+
+    upsertByName(app.receiver, "com.spine.blocker.SpineHardBlockAlarmReceiver", {
+      $: {
+        "android:name": "com.spine.blocker.SpineHardBlockAlarmReceiver",
+        "android:exported": "false",
+      },
+      "intent-filter": [
+        {
+          action: [{ $: { "android:name": "android.intent.action.BOOT_COMPLETED" } }],
         },
       ],
     });

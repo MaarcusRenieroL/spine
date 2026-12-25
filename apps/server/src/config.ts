@@ -45,6 +45,18 @@ export interface ServerConfig {
   gcalClientSecret: string;
   /** OAuth2 redirect URI for Google Calendar callback. */
   gcalRedirectUri: string;
+  /** IANA timezone for Google Calendar conversion (default: Asia/Kolkata). */
+  gcalTimeZone: string;
+  /** Extra read-only Google Calendar IDs to pull alongside primary. */
+  gcalExtraCalendarIds: string[];
+}
+
+function firstNonEmptyEnv(...values: Array<string | undefined>): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
 }
 
 function deriveMasterKeyBytes(raw: string): Uint8Array {
@@ -122,34 +134,42 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     requestLog:
       overrides.requestLog ??
       (process.env.SPINE_REQUEST_LOG !== "0" && process.env.NODE_ENV !== "test"),
-    gmailClientId: overrides.gmailClientId ?? process.env.GMAIL_CLIENT_ID ?? "",
-    gmailClientSecret: overrides.gmailClientSecret ?? process.env.GMAIL_CLIENT_SECRET ?? "",
+    gmailClientId: overrides.gmailClientId ?? firstNonEmptyEnv(process.env.GMAIL_CLIENT_ID) ?? "",
+    gmailClientSecret:
+      overrides.gmailClientSecret ?? firstNonEmptyEnv(process.env.GMAIL_CLIENT_SECRET) ?? "",
     gmailRedirectUri:
       overrides.gmailRedirectUri ??
-      process.env.GMAIL_REDIRECT_URI ??
-      process.env.GMAIL_CALLBACK_URL ??
+      firstNonEmptyEnv(process.env.GMAIL_REDIRECT_URI, process.env.GMAIL_CALLBACK_URL) ??
       `http://localhost:${port}/api/v1/finance/gmail/callback`,
     gmailPollIntervalMs:
       overrides.gmailPollIntervalMs ?? Number(process.env.GMAIL_POLL_INTERVAL_MS ?? 180_000),
     gmailDefaultQuery:
       overrides.gmailDefaultQuery ??
-      process.env.GMAIL_FINANCE_QUERY ??
+      firstNonEmptyEnv(process.env.GMAIL_FINANCE_QUERY) ??
       "(debited OR credited OR spent OR UPI OR HDFC OR Canara OR SBI OR ICICI) newer_than:7d",
     gcalClientId:
       overrides.gcalClientId ??
-      process.env.SPINE_GCAL_CLIENT_ID ??
+      firstNonEmptyEnv(process.env.SPINE_GCAL_CLIENT_ID) ??
       overrides.gmailClientId ??
-      process.env.GMAIL_CLIENT_ID ??
+      firstNonEmptyEnv(process.env.GMAIL_CLIENT_ID) ??
       "",
     gcalClientSecret:
       overrides.gcalClientSecret ??
-      process.env.SPINE_GCAL_CLIENT_SECRET ??
+      firstNonEmptyEnv(process.env.SPINE_GCAL_CLIENT_SECRET) ??
       overrides.gmailClientSecret ??
-      process.env.GMAIL_CLIENT_SECRET ??
+      firstNonEmptyEnv(process.env.GMAIL_CLIENT_SECRET) ??
       "",
     gcalRedirectUri:
       overrides.gcalRedirectUri ??
-      process.env.SPINE_GCAL_REDIRECT_URI ??
+      firstNonEmptyEnv(process.env.SPINE_GCAL_REDIRECT_URI) ??
       `http://localhost:${port}/api/v1/calendar/gcal/callback`,
+    gcalTimeZone:
+      overrides.gcalTimeZone ?? firstNonEmptyEnv(process.env.SPINE_GCAL_TIMEZONE) ?? "Asia/Kolkata",
+    gcalExtraCalendarIds:
+      overrides.gcalExtraCalendarIds ??
+      (process.env.SPINE_GCAL_EXTRA_CALENDAR_IDS ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
   };
 }

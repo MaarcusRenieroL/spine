@@ -10,6 +10,24 @@ import java.util.Calendar
 
 class SpineBlockerAccessibilityService : AccessibilityService() {
   private var lastReelsBlockMs = 0L
+  private var lastContentPolicyCheckMs = 0L
+  private var lastOverlayLaunchMs = 0L
+  private var lastForegroundPackage: String? = null
+
+  override fun onServiceConnected() {
+    super.onServiceConnected()
+    instance = this
+  }
+
+  override fun onUnbind(intent: Intent?): Boolean {
+    if (instance === this) instance = null
+    return super.onUnbind(intent)
+  }
+
+  override fun onDestroy() {
+    if (instance === this) instance = null
+    super.onDestroy()
+  }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
@@ -22,6 +40,12 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
       }
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
         handleReelsDetection(pkg, policy)
+        val now = System.currentTimeMillis()
+        if (now - lastContentPolicyCheckMs >= 2_000L) {
+          lastContentPolicyCheckMs = now
+          val activePkg = rootInActiveWindow?.packageName?.toString() ?: pkg
+          enforcePackageIfBlocked(activePkg, policy)
+        }
       }
       AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
         if (pkg == packageName || BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
@@ -57,11 +81,27 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     }
 
     if (BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
+    lastForegroundPackage = pkg
+    enforcePackageIfBlocked(pkg, policy)
+  }
+
+  fun enforceCurrentForegroundIfBlocked() {
+    val activePkg = rootInActiveWindow?.packageName?.toString() ?: lastForegroundPackage ?: return
+    val policy = BlockerPolicyStore.loadPolicy(this)
+    enforcePackageIfBlocked(activePkg, policy)
+  }
+
+  private fun enforcePackageIfBlocked(pkg: String, policy: NativeBlockerPolicy) {
+    // Never block while Spine itself is the active window (e.g., IME/keyboard events during Emergency Override)
+    val rootPkg = rootInActiveWindow?.packageName?.toString()
+    if (rootPkg != null && rootPkg.equals(packageName, ignoreCase = true)) return
+    if (BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
+
     val usedMins = queryTodayUsageMins(this, pkg)
     val decision = BlockerPolicyStore.evaluatePackage(policy, pkg, usedMins)
     if (decision.blocked) {
-      val link = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus"
-      launchBlockOverlay(decision.reason ?: "Blocked by Spine", link)
+      val fallbackLink = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus"
+      launchBlockOverlay(decision.reason ?: "Blocked by Spine", decision.deepLink ?: fallbackLink)
     }
   }
 
@@ -99,6 +139,9 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
   }
 
   private fun launchBlockOverlay(reason: String, deepLink: String) {
+    val now = System.currentTimeMillis()
+    if (now - lastOverlayLaunchMs < 1_200L) return
+    lastOverlayLaunchMs = now
     val intent = Intent(this, SpineBlockingOverlayActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
       putExtra(SpineBlockingOverlayActivity.EXTRA_REASON, reason)
@@ -108,6 +151,9 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
   }
 
   companion object {
+    @Volatile
+    var instance: SpineBlockerAccessibilityService? = null
+      private set
     fun queryTodayUsageMins(context: Context, targetPkg: String): Int {
       return try {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager

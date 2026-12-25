@@ -1,6 +1,7 @@
 import {
   HealthService,
   type LocalEntityRecord,
+  evaluateHydrationAlert,
   getBodyMetricPayload,
   getExercisePayload,
   getFoodPayload,
@@ -11,6 +12,7 @@ import {
   getSupplementMedPayload,
   getWorkoutPayload,
   getWorkoutSetPayload,
+  resolveActiveHydrationAlerts,
   uuidv7,
 } from "@spine/core";
 import type {
@@ -30,8 +32,10 @@ import type {
 } from "@spine/types";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import { syncBlockerToNative } from "../lib/blocker-sync";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
+import { useAlertStore } from "./alert-store";
 import { registerPostSyncHook } from "./sync-store";
 
 export interface HealthTargets {
@@ -43,6 +47,7 @@ export interface HealthTargets {
   sleepTargetMins: number;
   targetBedtimeHhmm: string;
   hydrationAlertEnabled: boolean;
+  hydrationAlertEnabledAtMs: number | null;
   bedtimeAlertEnabled: boolean;
 }
 
@@ -55,6 +60,7 @@ const DEFAULT_TARGETS: HealthTargets = {
   sleepTargetMins: 480,
   targetBedtimeHhmm: "23:00",
   hydrationAlertEnabled: false,
+  hydrationAlertEnabledAtMs: null,
   bedtimeAlertEnabled: false,
 };
 
@@ -286,6 +292,15 @@ export const useHealthStore = create<HealthState>((set, get) => {
           bodyMetrics: bm.map((r) => wrap(r, getBodyMetricPayload)),
           supplements: sp.map((r) => wrap(r, getSupplementMedPayload)),
         });
+
+        const evalRes = await evaluateHydrationAlert(db, {
+          enabled: targets.hydrationAlertEnabled,
+          enabledAtMs: targets.hydrationAlertEnabledAtMs,
+        }).catch(() => ({ createdAlertId: null, deadlineMs: null }));
+        if (evalRes.createdAlertId && guard.isCurrent(op)) {
+          await useAlertStore.getState().loadAlerts();
+        }
+        void syncBlockerToNative().catch(() => {});
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);
@@ -299,7 +314,13 @@ export const useHealthStore = create<HealthState>((set, get) => {
     },
 
     updateTargets: async (patch) => {
-      const next = { ...get().targets, ...patch };
+      const prev = get().targets;
+      const next: HealthTargets = { ...prev, ...patch };
+      if (patch.hydrationAlertEnabled === true && !prev.hydrationAlertEnabled) {
+        next.hydrationAlertEnabledAtMs = Date.now();
+      } else if (patch.hydrationAlertEnabled === false) {
+        next.hydrationAlertEnabledAtMs = null;
+      }
       set({ targets: next });
       const op = guard.capture();
       try {
@@ -307,6 +328,7 @@ export const useHealthStore = create<HealthState>((set, get) => {
       } catch {
         // non-fatal
       }
+      void syncBlockerToNative().catch(() => {});
     },
 
     createCustomExercise: async (input) => {
@@ -433,7 +455,13 @@ export const useHealthStore = create<HealthState>((set, get) => {
     logHydration: async (logDate, amountMl) => {
       await mutate("Failed to log water", undefined, async (service) => {
         await service.logHydration(logDate, amountMl);
+        const db = await getLocalDb(guard.capture().scopeId);
+        const resolved = await resolveActiveHydrationAlerts(db);
+        if (resolved > 0) {
+          void useAlertStore.getState().loadAlerts();
+        }
       });
+      void syncBlockerToNative().catch(() => {});
     },
 
     deleteHydrationLog: async (id) => {

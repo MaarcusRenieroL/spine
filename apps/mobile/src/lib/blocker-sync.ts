@@ -1,13 +1,23 @@
 import {
   type BlockerSummary,
+  HYDRATION_ACTION_TYPE,
   type LocalEntityRecord,
   SAFETY_WHITELIST_PACKAGES,
+  computeHydrationDeadlineMs,
+  expandOccurrencesForRange,
   getBlockerRulePayload,
   getFocusSessionPayload,
+  getHabitPayload,
+  getTaskPayload,
   isSafetyWhitelisted,
+  toDateString,
 } from "@spine/core";
 import type { BlockingAlertRecord } from "@spine/types";
-import { type NativeBlockerPolicy, syncBlockerPolicy } from "../../modules/spine-blocker";
+import {
+  type NativeBlockerPolicy,
+  type NativeScheduledHardBlock,
+  syncBlockerPolicy,
+} from "../../modules/spine-blocker";
 
 const INR_PATTERN = /(₹|rs\.?|inr)\s*[\d,]+(\.\d+)?/gi;
 
@@ -26,16 +36,93 @@ const DEFAULT_ADULT_DOMAINS = [
   "youporn.com",
 ];
 
+function parseLocalDateTimeMs(dateStr: string, hhmm: string | null): number | null {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!dateMatch) return null;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  let hour = 23;
+  let minute = 59;
+  if (hhmm) {
+    const timeMatch = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+    if (!timeMatch) return null;
+    hour = Number(timeMatch[1]);
+    minute = Number(timeMatch[2]);
+    if (hour > 23 || minute > 59) return null;
+  }
+  const d = new Date(year, month - 1, day, hour, minute, 0, 0);
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
+}
+
+export function deepLinkForAlert(alert: BlockingAlertRecord): string {
+  if (alert.required_action_type === HYDRATION_ACTION_TYPE) {
+    return "spine://modules/health";
+  }
+  switch (alert.required_entity_type) {
+    case "habit":
+    case "habit_checkin":
+      return "spine://modules/habits";
+    case "task":
+      return "spine://modules/tasks";
+    case "calendar_event":
+      return "spine://modules/calendar";
+    case "hydration_log":
+      return "spine://modules/health";
+    default:
+      return "spine://automations";
+  }
+}
+
+export interface BlockerSyncHabitInput {
+  id: string;
+  title: string;
+  cutoff_time_hhmm: string | null;
+  blocking_alert_enabled: boolean;
+  is_archived: boolean;
+  isCompletedToday: boolean;
+}
+
+export interface BlockerSyncTaskInput {
+  id: string;
+  title: string;
+  due_date: string | null;
+  due_time_hhmm: string | null;
+  status: string;
+  is_blocking_task: boolean;
+}
+
+export interface BlockerSyncEventInput {
+  eventId: string;
+  title: string;
+  start_date: string;
+  start_time_hhmm: string | null;
+  is_all_day: boolean;
+  is_cancelled: boolean;
+  is_blocking_reminder: boolean;
+  reminder_mins_before: number | null;
+}
+
 export interface BlockerSyncInput {
   blocker: BlockerSummary | null;
   activeHardBlock: BlockingAlertRecord | null;
   activeFocusSession: LocalEntityRecord | null;
+  alerts?: BlockingAlertRecord[];
+  hydration?: {
+    enabled: boolean;
+    enabledAtMs: number | null;
+    latestLogMs: number | null;
+  };
+  habits?: BlockerSyncHabitInput[];
+  tasks?: BlockerSyncTaskInput[];
+  events?: BlockerSyncEventInput[];
   nowMs?: number;
 }
 
 /**
- * Projects Spine's Blocking Alert, Focus Session, and App Blocker rules into
- * the native OS enforcement policy. Always preserves the Safety Whitelist.
+ * Projects Spine's Blocking Alert, Focus Session, App Blocker rules, and
+ * upcoming time-based Action Gate deadlines into the native OS enforcement policy.
+ * Always preserves the Safety Whitelist.
  */
 export function buildNativeBlockerPolicy(input: BlockerSyncInput): NativeBlockerPolicy {
   const nowMs = input.nowMs ?? Date.now();
@@ -78,11 +165,116 @@ export function buildNativeBlockerPolicy(input: BlockerSyncInput): NativeBlocker
     ? (nsfwRule?.nsfw_keywords ?? []).map((k) => k.trim().toLowerCase()).filter(Boolean)
     : [];
 
+  const scheduledMap = new Map<string, NativeScheduledHardBlock>();
+  const addScheduled = (entry: NativeScheduledHardBlock) => {
+    if (!entry.id || !Number.isFinite(entry.triggerAtMs) || entry.triggerAtMs <= 0) return;
+    if (!scheduledMap.has(entry.id)) {
+      scheduledMap.set(entry.id, entry);
+    }
+  };
+
+  const alerts = input.alerts ?? [];
+  for (const alert of alerts) {
+    if (
+      alert.severity === "HARD_BLOCK" &&
+      alert.status === "SNOOZED" &&
+      typeof alert.snoozed_until_ms === "number"
+    ) {
+      addScheduled({
+        id: `alert:${alert.id}`,
+        title: sanitizeTitle(alert.title, "Action Gate"),
+        triggerAtMs: alert.snoozed_until_ms,
+        deepLink: deepLinkForAlert(alert),
+      });
+    }
+  }
+
+  const hasOpenHydrationAlert =
+    (input.activeHardBlock?.required_action_type === HYDRATION_ACTION_TYPE &&
+      input.activeHardBlock.status === "ACTIVE") ||
+    alerts.some(
+      (a) =>
+        a.required_action_type === HYDRATION_ACTION_TYPE &&
+        (a.status === "ACTIVE" || a.status === "SNOOZED"),
+    );
+
+  if (input.hydration?.enabled && !hasOpenHydrationAlert) {
+    const deadlineMs = computeHydrationDeadlineMs({
+      enabled: true,
+      enabledAtMs: input.hydration.enabledAtMs,
+      latestLogMs: input.hydration.latestLogMs,
+      nowMs,
+    });
+    if (deadlineMs !== null) {
+      addScheduled({
+        id: "hydration-3h",
+        title: "Hydration Check — Log Water",
+        triggerAtMs: deadlineMs,
+        deepLink: "spine://modules/health",
+      });
+    }
+  }
+
+  const todayStr = toDateString(nowMs);
+  const horizon24hMs = nowMs + 24 * 60 * 60 * 1000;
+  const horizon48hMs = nowMs + 48 * 60 * 60 * 1000;
+
+  for (const habit of input.habits ?? []) {
+    if (!habit.blocking_alert_enabled || habit.is_archived || habit.isCompletedToday) continue;
+    if (!habit.cutoff_time_hhmm) continue;
+    const triggerAtMs = parseLocalDateTimeMs(todayStr, habit.cutoff_time_hhmm);
+    if (triggerAtMs === null || triggerAtMs > horizon24hMs) continue;
+    addScheduled({
+      id: `habit:${habit.id}`,
+      title: sanitizeTitle(`Habit Cutoff: ${habit.title}`, "Habit Cutoff"),
+      triggerAtMs,
+      deepLink: "spine://modules/habits",
+    });
+  }
+
+  for (const task of input.tasks ?? []) {
+    if (!task.is_blocking_task || task.status === "DONE" || task.status === "CANCELLED") continue;
+    if (!task.due_date) continue;
+    const triggerAtMs = parseLocalDateTimeMs(task.due_date, task.due_time_hhmm);
+    if (triggerAtMs === null || triggerAtMs > horizon48hMs) continue;
+    addScheduled({
+      id: `task:${task.id}`,
+      title: sanitizeTitle(`Blocking Task: ${task.title}`, "Blocking Task"),
+      triggerAtMs,
+      deepLink: "spine://modules/tasks",
+    });
+  }
+
+  for (const ev of input.events ?? []) {
+    if (!ev.is_blocking_reminder || ev.is_all_day || ev.is_cancelled || !ev.start_time_hhmm) {
+      continue;
+    }
+    const startMs = parseLocalDateTimeMs(ev.start_date, ev.start_time_hhmm);
+    if (startMs === null) continue;
+    const reminderMins = ev.reminder_mins_before ?? 15;
+    const triggerAtMs = startMs - reminderMins * 60_000;
+    if (triggerAtMs > horizon24hMs || nowMs > startMs + 30 * 60_000) continue;
+    addScheduled({
+      id: `event:${ev.eventId}:${ev.start_date}`,
+      title: sanitizeTitle(`Calendar Reminder: ${ev.title}`, "Calendar Reminder"),
+      triggerAtMs,
+      deepLink: "spine://modules/calendar",
+    });
+  }
+
+  const scheduledHardBlocks = Array.from(scheduledMap.values())
+    .sort((a, b) => a.triggerAtMs - b.triggerAtMs)
+    .slice(0, 32);
+
   return {
     hardBlockActive,
-    hardBlockTitle: hardBlockActive
-      ? sanitizeTitle(input.activeHardBlock?.title ?? "Action Gate", "Action Gate")
-      : null,
+    hardBlockTitle:
+      hardBlockActive && input.activeHardBlock
+        ? sanitizeTitle(input.activeHardBlock.title, "Action Gate")
+        : null,
+    hardBlockDeepLink:
+      hardBlockActive && input.activeHardBlock ? deepLinkForAlert(input.activeHardBlock) : null,
+    scheduledHardBlocks,
     strictFocusActive,
     allowlistEnabled: allowRule?.is_enabled ?? false,
     allowedPackages,
@@ -99,15 +291,90 @@ export function buildNativeBlockerPolicy(input: BlockerSyncInput): NativeBlocker
 }
 
 export async function syncBlockerToNative(): Promise<void> {
-  const [{ useFocusStore }, { useAlertStore }] = await Promise.all([
+  const [
+    { useFocusStore },
+    { useAlertStore },
+    { useHealthStore },
+    { useHabitsStore },
+    { useTasksStore },
+    { useCalendarStore },
+  ] = await Promise.all([
     import("../state/focus-store"),
     import("../state/alert-store"),
+    import("../state/health-store"),
+    import("../state/habits-store"),
+    import("../state/tasks-store"),
+    import("../state/calendar-store"),
   ]);
 
+  const nowMs = Date.now();
+  const todayStr = toDateString(nowMs);
+  const focusState = useFocusStore.getState();
+  const alertState = useAlertStore.getState();
+  const healthState = useHealthStore.getState();
+  const habitsState = useHabitsStore.getState();
+  const tasksState = useTasksStore.getState();
+  const calendarState = useCalendarStore.getState();
+
+  const latestLogMs = healthState.hydrationLogs[0]?.payload.logged_at_ms ?? null;
+
+  const habits: BlockerSyncHabitInput[] = habitsState.routineView.groups
+    .flatMap((g) => g.items)
+    .filter((item) => item.isScheduledToday)
+    .map((item) => {
+      const p = getHabitPayload(item.record);
+      const status = item.stats.todayCheckin?.payload.status;
+      return {
+        id: item.record.id,
+        title: p.title,
+        cutoff_time_hhmm: p.cutoff_time_hhmm,
+        blocking_alert_enabled: p.blocking_alert_enabled,
+        is_archived: p.is_archived,
+        isCompletedToday: status === "COMPLETED" || status === "SKIPPED",
+      };
+    });
+
+  const tasks: BlockerSyncTaskInput[] = tasksState.allTasks.map((rec) => {
+    const p = getTaskPayload(rec);
+    return {
+      id: rec.id,
+      title: p.title,
+      due_date: p.due_date,
+      due_time_hhmm: p.due_time_hhmm,
+      status: p.status,
+      is_blocking_task: p.is_blocking_task,
+    };
+  });
+
+  const events: BlockerSyncEventInput[] = expandOccurrencesForRange(
+    calendarState.allEvents,
+    todayStr,
+    todayStr,
+  ).map((occ) => ({
+    eventId: occ.eventId,
+    title: occ.payload.title,
+    start_date: occ.occurrenceDate,
+    start_time_hhmm: occ.payload.start_time_hhmm,
+    is_all_day: occ.payload.is_all_day,
+    is_cancelled: occ.payload.is_cancelled,
+    is_blocking_reminder: occ.payload.is_blocking_reminder,
+    reminder_mins_before: occ.payload.reminder_mins_before,
+  }));
+
   const policy = buildNativeBlockerPolicy({
-    blocker: useFocusStore.getState().blocker,
-    activeHardBlock: useAlertStore.getState().activeHardBlock,
-    activeFocusSession: useFocusStore.getState().activeSession,
+    blocker: focusState.blocker,
+    activeHardBlock: alertState.activeHardBlock,
+    activeFocusSession: focusState.activeSession,
+    alerts: alertState.alerts,
+    hydration: {
+      enabled: healthState.targets.hydrationAlertEnabled,
+      enabledAtMs: healthState.targets.hydrationAlertEnabledAtMs,
+      latestLogMs,
+    },
+    habits,
+    tasks,
+    events,
+    nowMs,
   });
 
   await syncBlockerPolicy(policy);

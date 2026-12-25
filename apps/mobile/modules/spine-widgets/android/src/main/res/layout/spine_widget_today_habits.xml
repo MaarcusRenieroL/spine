@@ -4,8 +4,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/spine_widget_bg"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingLeft="16dp"
+    android:paddingTop="14dp"
+    android:paddingRight="16dp"
+    android:paddingBottom="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,16 +18,28 @@
         android:orientation="horizontal">
 
         <TextView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:background="@drawable/spine_widget_monogram"
+            android:gravity="center"
+            android:text="S"
+            android:textColor="#FF09090B"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/widget_kicker"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:letterSpacing="0.09"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.08"
             android:maxLines="1"
             android:text="TODAY • HABITS"
             android:textAllCaps="true"
-            android:textColor="#FFA1A1AA"
-            android:textSize="10sp"
+            android:textColor="#FF8E8E98"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -31,84 +47,138 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/spine_widget_badge"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
             android:paddingLeft="8dp"
-            android:paddingTop="2dp"
+            android:paddingTop="3dp"
             android:paddingRight="8dp"
-            android:paddingBottom="2dp"
-            android:text="0% done"
+            android:paddingBottom="3dp"
+            android:text="0% DONE"
             android:textColor="#FFE4E4E7"
-            android:textSize="10sp"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_title"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="0/0 Habits"
-        android:textColor="#FFFAFAFA"
-        android:textSize="17sp"
-        android:textStyle="bold" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="bottom"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_hero_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#FFFAFAFA"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_hero_denom"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="2dp"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="/0"
+                android:textColor="#FF71717A"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_stat_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="0"
+                android:textColor="#FFE4E4E7"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_stat_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.06"
+                android:maxLines="1"
+                android:text="OPEN TASKS"
+                android:textColor="#FF71717A"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/widget_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="5dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="10dp"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/spine_widget_progress" />
 
-    <TextView
-        android:id="@+id/widget_subtitle"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="0 open tasks today"
-        android:textColor="#FFD4D4D8"
-        android:textSize="12sp" />
-
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_height="34dp"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/widget_action_primary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.35"
             android:background="@drawable/spine_widget_pill_btn"
             android:ellipsize="end"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="12dp"
-            android:paddingTop="6dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="6dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
             android:text="Check Habit"
-            android:textColor="#FF0A0A0A"
+            android:textColor="#FF09090B"
             android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_action_secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
             android:layout_marginStart="8dp"
+            android:layout_weight="0.65"
             android:background="@drawable/spine_widget_pill_outline"
+            android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="12dp"
-            android:paddingTop="6dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="6dp"
-            android:text="Tasks"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="Tasks (0)"
             android:textColor="#FFFAFAFA"
             android:textSize="11.5sp"
             android:textStyle="bold" />

@@ -3,9 +3,18 @@ export interface NativeAppLimit {
   dailyCapMins: number;
 }
 
+export interface NativeScheduledHardBlock {
+  id: string;
+  title: string;
+  triggerAtMs: number;
+  deepLink: string;
+}
+
 export interface NativeBlockerPolicy {
   hardBlockActive: boolean;
   hardBlockTitle: string | null;
+  hardBlockDeepLink?: string | null;
+  scheduledHardBlocks?: NativeScheduledHardBlock[];
   strictFocusActive: boolean;
   allowlistEnabled: boolean;
   allowedPackages: string[];

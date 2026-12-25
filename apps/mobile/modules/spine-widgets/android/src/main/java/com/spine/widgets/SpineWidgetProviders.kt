@@ -5,8 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.widget.RemoteViews
+import java.text.NumberFormat
+import java.util.Locale
 
 abstract class BaseSpineWidgetProvider : AppWidgetProvider() {
   abstract fun render(context: Context, snapshot: WidgetSnapshotData): RemoteViews
@@ -34,6 +37,19 @@ abstract class BaseSpineWidgetProvider : AppWidgetProvider() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
   }
+
+  protected fun formatInt(value: Int): String {
+    return NumberFormat.getIntegerInstance(Locale.US).format(value.coerceAtLeast(0))
+  }
+
+  protected fun applyBadgeStyle(
+    views: RemoteViews,
+    badgeResId: Int,
+    textColorHex: String,
+  ) {
+    views.setInt(R.id.widget_badge, "setBackgroundResource", badgeResId)
+    views.setTextColor(R.id.widget_badge, Color.parseColor(textColorHex))
+  }
 }
 
 class TodayHabitsWidgetProvider : BaseSpineWidgetProvider() {
@@ -42,15 +58,24 @@ class TodayHabitsWidgetProvider : BaseSpineWidgetProvider() {
     val total = snapshot.habitsTotal.coerceAtLeast(0)
     val done = snapshot.habitsDone.coerceAtLeast(0)
     val pct = if (total > 0) ((done * 100) / total).coerceIn(0, 100) else 0
+    val openTasks = snapshot.openTasksCount.coerceAtLeast(0)
 
     views.setTextViewText(R.id.widget_kicker, "TODAY • HABITS")
-    views.setTextViewText(R.id.widget_badge, "$pct% done")
-    views.setTextViewText(R.id.widget_title, "$done/$total Habits")
-    views.setProgressBar(R.id.widget_progress, 100, pct, false)
+    views.setTextViewText(R.id.widget_badge, "$pct% DONE")
+    if (total > 0 && done >= total) {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge_emerald, "#FF86EFAC")
+    } else {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge, "#FFE4E4E7")
+    }
+
+    views.setTextViewText(R.id.widget_hero_value, done.toString())
+    views.setTextViewText(R.id.widget_hero_denom, "/$total")
+    views.setTextViewText(R.id.widget_stat_value, openTasks.toString())
     views.setTextViewText(
-      R.id.widget_subtitle,
-      "${snapshot.openTasksCount} open ${if (snapshot.openTasksCount == 1) "task" else "tasks"} today",
+      R.id.widget_stat_label,
+      if (openTasks == 1) "OPEN TASK" else "OPEN TASKS",
     )
+    views.setProgressBar(R.id.widget_progress, 100, pct, false)
 
     val nextId = snapshot.nextHabitId
     val primaryLink = if (nextId != null) {
@@ -64,7 +89,7 @@ class TodayHabitsWidgetProvider : BaseSpineWidgetProvider() {
       "All Done"
     }
     views.setTextViewText(R.id.widget_action_primary, primaryLabel)
-    views.setTextViewText(R.id.widget_action_secondary, "Tasks (${snapshot.openTasksCount})")
+    views.setTextViewText(R.id.widget_action_secondary, "Tasks ($openTasks)")
 
     views.setOnClickPendingIntent(
       R.id.widget_root,
@@ -88,15 +113,22 @@ class HydrationFinanceWidgetProvider : BaseSpineWidgetProvider() {
     val target = snapshot.hydrationTargetMl.coerceAtLeast(1)
     val ml = snapshot.hydrationMl.coerceAtLeast(0)
     val pct = ((ml * 100) / target).coerceIn(0, 100)
+    val cals = snapshot.caloriesConsumed.coerceAtLeast(0)
+    val calTarget = snapshot.caloriesTarget.coerceAtLeast(1)
 
-    views.setTextViewText(R.id.widget_kicker, "HEALTH • BUDGET")
+    views.setTextViewText(R.id.widget_kicker, "HYDRATION")
     views.setTextViewText(R.id.widget_badge, snapshot.financeStatusLabel)
-    views.setTextViewText(R.id.widget_title, "$ml / $target ml")
+    if (snapshot.financeStatusLabel.equals("On Budget", ignoreCase = true)) {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge_emerald, "#FF86EFAC")
+    } else {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge_warn, "#FFFCA5A5")
+    }
+
+    views.setTextViewText(R.id.widget_hero_value, formatInt(ml))
+    views.setTextViewText(R.id.widget_hero_denom, "/ ${formatInt(target)} ml")
+    views.setTextViewText(R.id.widget_stat_value, formatInt(cals))
+    views.setTextViewText(R.id.widget_stat_label, "OF ${formatInt(calTarget)} KCAL")
     views.setProgressBar(R.id.widget_progress, 100, pct, false)
-    views.setTextViewText(
-      R.id.widget_subtitle,
-      "${snapshot.caloriesConsumed} / ${snapshot.caloriesTarget} kcal",
-    )
 
     views.setOnClickPendingIntent(
       R.id.widget_root,
@@ -118,14 +150,26 @@ class FocusGraceWidgetProvider : BaseSpineWidgetProvider() {
   override fun render(context: Context, snapshot: WidgetSnapshotData): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.spine_widget_focus_grace)
     val active = snapshot.activeFocusLabel != null
+    val graceMins = snapshot.weeklyGraceRemainingMins.coerceAtLeast(0)
 
     views.setTextViewText(R.id.widget_kicker, "FOCUS • BLOCKER")
-    views.setTextViewText(R.id.widget_badge, if (active) "Active" else "Ready")
+    views.setImageViewResource(
+      R.id.widget_status_dot,
+      if (active) R.drawable.ic_spine_widget_dot_active else R.drawable.ic_spine_widget_dot_idle,
+    )
+    views.setTextViewText(R.id.widget_badge, if (active) "LIVE" else "READY")
+    if (active) {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge_emerald, "#FF86EFAC")
+    } else {
+      applyBadgeStyle(views, R.drawable.spine_widget_badge, "#FFE4E4E7")
+    }
+
     views.setTextViewText(R.id.widget_title, snapshot.activeFocusLabel ?: "Deep Focus")
     views.setTextViewText(
       R.id.widget_subtitle,
-      "${snapshot.weeklyGraceRemainingMins}m weekly grace left",
+      if (active) "Session in progress" else "Tap to launch 25m sprint",
     )
+    views.setTextViewText(R.id.widget_grace_value, "${graceMins}m")
     views.setTextViewText(R.id.widget_action_primary, if (active) "Open Timer" else "Start 25m")
 
     views.setOnClickPendingIntent(
@@ -151,11 +195,11 @@ class FocusGraceWidgetProvider : BaseSpineWidgetProvider() {
 class QuickCaptureWidgetProvider : BaseSpineWidgetProvider() {
   override fun render(context: Context, snapshot: WidgetSnapshotData): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.spine_widget_quick_capture)
+    val openTasks = snapshot.openTasksCount.coerceAtLeast(0)
 
-    views.setTextViewText(R.id.widget_kicker, "UNIVERSAL INBOX")
-    views.setTextViewText(R.id.widget_badge, "${snapshot.openTasksCount} open")
-    views.setTextViewText(R.id.widget_title, "Quick Capture")
-    views.setTextViewText(R.id.widget_subtitle, "Capture a thought, task, or water")
+    views.setTextViewText(R.id.widget_kicker, "QUICK CAPTURE")
+    views.setTextViewText(R.id.widget_badge, "$openTasks open")
+    views.setTextViewText(R.id.widget_subtitle, "Universal Inbox • Tasks • Hydration")
 
     views.setOnClickPendingIntent(
       R.id.widget_root,

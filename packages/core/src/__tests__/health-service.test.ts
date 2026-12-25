@@ -1,13 +1,19 @@
 import {
+  BlockingAlertService,
+  HYDRATION_ACTION_TYPE,
+  HYDRATION_ESCALATION_MS,
   HealthService,
   LocalDatabase,
+  computeHydrationDeadlineMs,
   computeSleepQualityScore,
   computeWeightMovingAverage,
+  evaluateHydrationAlert,
   getSleepLogPayload,
   getSupplementMedPayload,
   getWorkoutSetPayload,
   initLocalDatabase,
   isHydrationEscalationDue,
+  resolveActiveHydrationAlerts,
 } from "@spine/core";
 import { NodeSqliteExecutor } from "@spine/core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -109,5 +115,81 @@ describe("HealthService & health math", () => {
     expect(getSupplementMedPayload(afterOn!).taken_dates).toEqual(["2026-12-07"]);
     const afterOff = await health.toggleSupplementTaken(supp.id, "2026-12-07");
     expect(getSupplementMedPayload(afterOff!).taken_dates).toEqual([]);
+  });
+
+  it("computes hydration deadline and creates/dedupes/resolves HARD_BLOCK alerts", async () => {
+    const baseMs = 1_700_000_000_000;
+    expect(
+      computeHydrationDeadlineMs({
+        enabled: false,
+        enabledAtMs: baseMs,
+        latestLogMs: null,
+        nowMs: baseMs,
+      }),
+    ).toBeNull();
+
+    expect(
+      computeHydrationDeadlineMs({
+        enabled: true,
+        enabledAtMs: baseMs,
+        latestLogMs: null,
+        nowMs: baseMs + 1000,
+      }),
+    ).toBe(baseMs + HYDRATION_ESCALATION_MS);
+
+    expect(
+      computeHydrationDeadlineMs({
+        enabled: true,
+        enabledAtMs: baseMs,
+        latestLogMs: baseMs + 60_000,
+        nowMs: baseMs + 120_000,
+      }),
+    ).toBe(baseMs + 60_000 + HYDRATION_ESCALATION_MS);
+
+    // Before 3h passes: no alert created
+    const early = await evaluateHydrationAlert(db, {
+      enabled: true,
+      enabledAtMs: baseMs,
+      nowMs: baseMs + HYDRATION_ESCALATION_MS - 1_000,
+    });
+    expect(early.createdAlertId).toBeNull();
+    expect(early.deadlineMs).toBe(baseMs + HYDRATION_ESCALATION_MS);
+
+    // At 3h+: creates HARD_BLOCK alert
+    const dueNow = baseMs + HYDRATION_ESCALATION_MS;
+    const created = await evaluateHydrationAlert(db, {
+      enabled: true,
+      enabledAtMs: baseMs,
+      nowMs: dueNow,
+    });
+    expect(created.createdAlertId).toBeTruthy();
+
+    const alertService = new BlockingAlertService(db);
+    const active = await alertService.getActiveBlockingAlert(dueNow);
+    expect(active?.id).toBe(created.createdAlertId);
+    expect(active?.required_action_type).toBe(HYDRATION_ACTION_TYPE);
+    expect(active?.severity).toBe("HARD_BLOCK");
+
+    // Deduplicates while active or snoozed
+    const dup = await evaluateHydrationAlert(db, {
+      enabled: true,
+      enabledAtMs: baseMs,
+      nowMs: dueNow + 60_000,
+    });
+    expect(dup.createdAlertId).toBeNull();
+
+    await alertService.snooze(created.createdAlertId!, 10, dueNow + 60_000);
+    const dupSnoozed = await evaluateHydrationAlert(db, {
+      enabled: true,
+      enabledAtMs: baseMs,
+      nowMs: dueNow + 120_000,
+    });
+    expect(dupSnoozed.createdAlertId).toBeNull();
+
+    // Resolves when water is logged
+    const resolvedCount = await resolveActiveHydrationAlerts(db, dueNow + 180_000);
+    expect(resolvedCount).toBe(1);
+    const afterResolve = await alertService.getActiveBlockingAlert(dueNow + 180_000);
+    expect(afterResolve).toBeNull();
   });
 });

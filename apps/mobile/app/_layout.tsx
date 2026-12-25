@@ -41,6 +41,7 @@ import { useAlertStore } from "../src/state/alert-store";
 import { useAuthStore } from "../src/state/auth-store";
 import { useDockStore } from "../src/state/dock-store";
 import { useFocusStore } from "../src/state/focus-store";
+import { useHealthStore } from "../src/state/health-store";
 import { useJarvisStore } from "../src/state/jarvis-store";
 import { useMacPilotStore } from "../src/state/mac-pilot-store";
 import { useOnboardingStore } from "../src/state/onboarding-store";
@@ -243,6 +244,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hasSession || locked || onboardingStep !== null) return;
     void useAlertStore.getState().loadAlerts();
+    void useHealthStore.getState().loadHealth();
     void syncWidgetsFromStores();
     let cancelled = false;
     let stopScheduleSync: (() => void) | undefined;
@@ -294,6 +296,7 @@ export default function RootLayout() {
         if (Date.now() >= useAuthStore.getState().autoLockSuppressedUntilMs) {
           useVaultKeyStore.getState().lockVault();
         }
+        void syncBlockerToNative().catch(() => {});
         void syncWidgetsFromStores();
       } else if (nextState === "active") {
         const backgroundedAt = backgroundedAtRef.current;
@@ -310,6 +313,7 @@ export default function RootLayout() {
         const auth = useAuthStore.getState();
         if (auth.user && auth.tokens && !auth.locked && auth.onboardingStep === null) {
           void useAlertStore.getState().loadAlerts();
+          void useHealthStore.getState().loadHealth();
           void useFocusStore.getState().loadFocus();
           void syncWidgetsFromStores();
           void useSyncStore
