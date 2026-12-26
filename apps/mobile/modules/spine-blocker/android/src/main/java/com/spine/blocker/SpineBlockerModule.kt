@@ -154,6 +154,7 @@ class SpineBlockerModule : Module() {
     AsyncFunction("syncPolicy") { policy: Map<String, Any?> ->
       val context = appContext.reactContext ?: return@AsyncFunction false
       BlockerPolicyStore.savePolicy(context, policy)
+      SpineBlockerAccessibilityService.instance?.onPolicyUpdated()
       true
     }
 
@@ -169,12 +170,16 @@ class SpineBlockerModule : Module() {
   }
 
   private fun isAccessibilityEnabled(context: Context): Boolean {
-    val expected = "${context.packageName}/${SpineBlockerAccessibilityService::class.java.name}"
+    if (SpineBlockerAccessibilityService.instance != null) return true
+    val target = ComponentName(context, SpineBlockerAccessibilityService::class.java)
     val enabled = Settings.Secure.getString(
       context.contentResolver,
       Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
     ) ?: return false
-    return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    return enabled.split(':').any { entry ->
+      val parsed = ComponentName.unflattenFromString(entry.trim())
+      parsed == target || entry.equals("${context.packageName}/${SpineBlockerAccessibilityService::class.java.name}", ignoreCase = true)
+    }
   }
 
   private fun isUsageStatsEnabled(context: Context): Boolean {
