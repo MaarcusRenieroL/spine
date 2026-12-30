@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeServerUrl } from "../lib/normalize-server-url";
 
 export const displayNameSchema = z.object({
   displayName: z.string().trim().min(1, "Display name is required").max(80, "Max 80 characters"),
@@ -18,13 +19,14 @@ export const serverUrlSchema = z.object({
       (v) => {
         if (!v) return true;
         try {
-          const parsed = new URL(v);
+          const normalized = normalizeServerUrl(v);
+          const parsed = new URL(normalized);
           return parsed.protocol === "http:" || parsed.protocol === "https:";
         } catch {
           return false;
         }
       },
-      { message: "Enter a valid http:// or https:// server URL" },
+      { message: "Enter a valid server IP or http(s):// URL" },
     ),
 });
 export type ServerUrlValues = z.infer<typeof serverUrlSchema>;

@@ -14,7 +14,7 @@ import {
   saveServerUrl,
   saveTokens,
 } from "../lib/secure-storage";
-import { isLoopbackUrl, resolveDefaultServerUrl } from "../lib/server-url";
+import { isLoopbackUrl, normalizeServerUrl, resolveDefaultServerUrl } from "../lib/server-url";
 import { useSyncStore } from "./sync-store";
 import { useVaultKeyStore } from "./vault-key-store";
 
@@ -307,9 +307,10 @@ export const useAuthStore = create<AppState>((set, get) => ({
       });
       return;
     }
+    const normalized = normalizeServerUrl(serverUrl);
     authEpoch += 1;
-    set({ serverUrl, apiError: null });
-    void saveServerUrl(serverUrl);
+    set({ serverUrl: normalized, apiError: null });
+    void saveServerUrl(normalized);
   },
 
   hydrateSession: async () => {

@@ -35,3 +35,5 @@ export function resolveDefaultServerUrl(hostUri?: string | null): string {
 
   return `http://${host}:3000`;
 }
+
+export { normalizeServerUrl } from "./normalize-server-url";
