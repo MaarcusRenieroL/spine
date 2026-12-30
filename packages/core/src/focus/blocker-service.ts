@@ -57,6 +57,10 @@ export interface UpsertBlockerRuleInput {
   nsfw_keywords?: string[];
   anti_tamper_lock_until_ms?: number | null;
   allowed_apps?: string[];
+  full_phone_lockdown?: boolean;
+  lockdown_until_ms?: number | null;
+  lockdown_schedule_start_hhmm?: string | null;
+  lockdown_schedule_end_hhmm?: string | null;
 }
 
 export interface BlockerSummary {
@@ -72,6 +76,36 @@ export interface BlockerSummary {
   reelsBlockedToday: number;
   antiTamperLockUntilMs: number | null;
   isAntiTamperActive: boolean;
+  fullPhoneLockdown: boolean;
+  lockdownUntilMs: number | null;
+  lockdownScheduleStartHHMM: string | null;
+  lockdownScheduleEndHHMM: string | null;
+  isLockdownActiveNow: boolean;
+}
+
+function isNowInScheduleWindow(
+  startHHMM: string | null,
+  endHHMM: string | null,
+  nowMs: number,
+): boolean {
+  if (!startHHMM || !endHHMM) return false;
+  const parseMins = (hhmm: string): number | null => {
+    const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h > 23 || min > 59) return null;
+    return h * 60 + min;
+  };
+  const start = parseMins(startHHMM);
+  const end = parseMins(endHHMM);
+  if (start === null || end === null || start === end) return false;
+  const d = new Date(nowMs);
+  const cur = d.getHours() * 60 + d.getMinutes();
+  if (start < end) {
+    return cur >= start && cur < end;
+  }
+  return cur >= start || cur < end;
 }
 
 export class BlockerService {
@@ -128,6 +162,10 @@ export class BlockerService {
       nsfw_keywords: input.nsfw_keywords ?? [],
       anti_tamper_lock_until_ms: input.anti_tamper_lock_until_ms ?? null,
       allowed_apps: input.allowed_apps ?? [],
+      full_phone_lockdown: input.full_phone_lockdown ?? false,
+      lockdown_until_ms: input.lockdown_until_ms ?? null,
+      lockdown_schedule_start_hhmm: input.lockdown_schedule_start_hhmm ?? null,
+      lockdown_schedule_end_hhmm: input.lockdown_schedule_end_hhmm ?? null,
     };
     return this.db.upsertEntity("app_blocker_rule", payload, { id: input.id });
   }
@@ -313,6 +351,18 @@ export class BlockerService {
       : null;
     const isAntiTamperActive = Boolean(antiTamperLockUntilMs && nowMs < antiTamperLockUntilMs);
 
+    const fullPhoneLockdown = Boolean(allowP?.full_phone_lockdown);
+    const lockdownUntilMs = allowP?.lockdown_until_ms ?? null;
+    const lockdownScheduleStartHHMM = allowP?.lockdown_schedule_start_hhmm ?? null;
+    const lockdownScheduleEndHHMM = allowP?.lockdown_schedule_end_hhmm ?? null;
+    const isTimedLockdown = Boolean(lockdownUntilMs && nowMs < lockdownUntilMs);
+    const isScheduledLockdown = isNowInScheduleWindow(
+      lockdownScheduleStartHHMM,
+      lockdownScheduleEndHHMM,
+      nowMs,
+    );
+    const isLockdownActiveNow = fullPhoneLockdown || isTimedLockdown || isScheduledLockdown;
+
     return {
       allowlistRule,
       reelsRule,
@@ -326,6 +376,101 @@ export class BlockerService {
       reelsBlockedToday,
       antiTamperLockUntilMs,
       isAntiTamperActive,
+      fullPhoneLockdown,
+      lockdownUntilMs,
+      lockdownScheduleStartHHMM,
+      lockdownScheduleEndHHMM,
+      isLockdownActiveNow,
     };
+  }
+
+  async setFullPhoneLockdown(
+    options: {
+      enabled: boolean;
+      durationMins?: number | null;
+      scheduleStartHHMM?: string | null;
+      scheduleEndHHMM?: string | null;
+    },
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
+    const rules = await this.listRules({ ruleType: "ALLOWLIST_CONFIG" });
+    const existing = rules[0];
+    if (!existing) {
+      return this.upsertRule(
+        {
+          rule_type: "ALLOWLIST_CONFIG",
+          name: "Allowlist & Phone Lockdown",
+          is_enabled: true,
+          full_phone_lockdown: options.enabled,
+          lockdown_until_ms:
+            options.durationMins && options.durationMins > 0
+              ? nowMs + options.durationMins * 60_000
+              : null,
+          lockdown_schedule_start_hhmm: options.scheduleStartHHMM ?? null,
+          lockdown_schedule_end_hhmm: options.scheduleEndHHMM ?? null,
+        },
+        nowMs,
+      );
+    }
+
+    const p = getBlockerRulePayload(existing);
+    if (!options.enabled && p.anti_tamper_lock_until_ms && nowMs < p.anti_tamper_lock_until_ms) {
+      throw new Error("Anti-Tamper Lock is active; Phone Lockdown cannot be disabled");
+    }
+
+    const nextUntil =
+      options.durationMins === undefined
+        ? options.enabled
+          ? p.lockdown_until_ms
+          : null
+        : options.durationMins && options.durationMins > 0
+          ? nowMs + options.durationMins * 60_000
+          : null;
+
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      {
+        ...p,
+        full_phone_lockdown: options.enabled,
+        lockdown_until_ms: nextUntil,
+        lockdown_schedule_start_hhmm:
+          options.scheduleStartHHMM !== undefined
+            ? options.scheduleStartHHMM
+            : p.lockdown_schedule_start_hhmm,
+        lockdown_schedule_end_hhmm:
+          options.scheduleEndHHMM !== undefined
+            ? options.scheduleEndHHMM
+            : p.lockdown_schedule_end_hhmm,
+      },
+      { id: existing.id, nowMs },
+    );
+  }
+
+  async updateAllowedApps(
+    packages: readonly string[],
+    nowMs: number = Date.now(),
+  ): Promise<LocalEntityRecord> {
+    const cleaned = Array.from(
+      new Set(packages.map((p) => p.trim().toLowerCase()).filter(Boolean)),
+    );
+    const rules = await this.listRules({ ruleType: "ALLOWLIST_CONFIG" });
+    const existing = rules[0];
+    if (!existing) {
+      return this.upsertRule(
+        {
+          rule_type: "ALLOWLIST_CONFIG",
+          name: "Allowlist & Phone Lockdown",
+          is_enabled: true,
+          allowed_apps: cleaned,
+        },
+        nowMs,
+      );
+    }
+    const p = getBlockerRulePayload(existing);
+    return this.db.upsertEntity(
+      "app_blocker_rule",
+      { ...p, allowed_apps: cleaned },
+      { id: existing.id, nowMs },
+    );
   }
 }

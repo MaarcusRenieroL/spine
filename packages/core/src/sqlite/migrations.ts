@@ -192,6 +192,35 @@ async function applyLocalMigration(
   ]);
 }
 
+async function ensureAppBlockerLockdownColumns(executor: LocalSqliteExecutor): Promise<void> {
+  const existing = await executor.get<{ name: string }>(
+    "SELECT name FROM _local_migrations WHERE name = ?",
+    ["006_app_blocker_lockdown_columns"],
+  );
+  if (existing) return;
+
+  const cols = await executor.all<{ name: string }>("PRAGMA table_info(app_blocker_rules);");
+  const colNames = new Set(cols.map((c) => c.name));
+
+  const additions: Array<[string, string]> = [
+    ["full_phone_lockdown", "INTEGER NOT NULL DEFAULT 0"],
+    ["lockdown_until_ms", "INTEGER"],
+    ["lockdown_schedule_start_hhmm", "TEXT"],
+    ["lockdown_schedule_end_hhmm", "TEXT"],
+  ];
+
+  for (const [col, def] of additions) {
+    if (!colNames.has(col)) {
+      await executor.exec(`ALTER TABLE app_blocker_rules ADD COLUMN ${col} ${def};`);
+    }
+  }
+
+  await executor.run("INSERT INTO _local_migrations (name, applied_at_ms) VALUES (?, ?)", [
+    "006_app_blocker_lockdown_columns",
+    Date.now(),
+  ]);
+}
+
 export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<void> {
   await executor.exec("PRAGMA journal_mode = WAL;");
   await executor.exec("PRAGMA foreign_keys = ON;");
@@ -216,4 +245,5 @@ export async function initLocalDatabase(executor: LocalSqliteExecutor): Promise<
   // idempotent alongside the hand-written early migrations.
   await executor.exec(buildEntityTableDdl("sqlite", "local"));
   await applyLocalMigration(executor, "005_domain_query_indexes", LOCAL_MIGRATION_005);
+  await ensureAppBlockerLockdownColumns(executor);
 }

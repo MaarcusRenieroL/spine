@@ -45,5 +45,9 @@ export const AppBlockerRulePayloadSchema = z.object({
   nsfw_keywords: z.array(z.string()).default([]),
   anti_tamper_lock_until_ms: z.number().int().nullable().default(null),
   allowed_apps: z.array(z.string()).default([]),
+  full_phone_lockdown: z.boolean().default(false),
+  lockdown_until_ms: z.number().int().nullable().default(null),
+  lockdown_schedule_start_hhmm: z.string().nullable().default(null),
+  lockdown_schedule_end_hhmm: z.string().nullable().default(null),
 });
 export type AppBlockerRulePayload = z.infer<typeof AppBlockerRulePayloadSchema>;

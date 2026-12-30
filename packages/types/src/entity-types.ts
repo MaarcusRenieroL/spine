@@ -54,6 +54,8 @@ export const SYNC_ENTITY_TYPES = [
   "contact",
   "contact_interaction",
   "review_snapshot",
+  "xp_event",
+  "app_unlock_pass",
 ] as const;
 
 export const SyncEntityTypeSchema = z.enum(SYNC_ENTITY_TYPES);

@@ -18,3 +18,4 @@ export * from "./sync/index.js";
 export * from "./tasks/index.js";
 export * from "./utils/index.js";
 export * from "./vault/index.js";
+export * from "./xp/index.js";

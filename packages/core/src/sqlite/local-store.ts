@@ -81,6 +81,9 @@ export class LocalDatabase {
       "DELETE FROM local_search_fts WHERE entity_type = ? AND entity_id = ?",
       [spec.entityType, entityId],
     );
+    if (!doc.title && !doc.body) {
+      return;
+    }
     await this.executor.run(
       "INSERT INTO local_search_fts (entity_type, entity_id, title, body) VALUES (?, ?, ?, ?)",
       [spec.entityType, entityId, doc.title, doc.body],

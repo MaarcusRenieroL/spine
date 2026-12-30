@@ -48,6 +48,7 @@ import {
 import { UniversalInboxPayloadSchema } from "./sync.js";
 import { ProjectPayloadSchema, TaskPayloadSchema } from "./tasks.js";
 import { VaultItemHistoryPayloadSchema, VaultItemPayloadSchema } from "./vault.js";
+import { AppUnlockPassPayloadSchema, XpEventPayloadSchema } from "./xp.js";
 
 export type EntityColumnType = "text" | "integer" | "boolean" | "timestamp" | "json";
 
@@ -427,6 +428,10 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "nsfw_keywords", type: "json", notNull: true, defaultSql: "'[]'" },
       { name: "anti_tamper_lock_until_ms", type: "timestamp" },
       { name: "allowed_apps", type: "json", notNull: true, defaultSql: "'[]'" },
+      { name: "full_phone_lockdown", type: "boolean", notNull: true, defaultSql: "0" },
+      { name: "lockdown_until_ms", type: "timestamp" },
+      { name: "lockdown_schedule_start_hhmm", type: "text" },
+      { name: "lockdown_schedule_end_hhmm", type: "text" },
     ],
     search: { title: ["name"], body: ["rule_type", "package_or_domain"] },
   },
@@ -808,6 +813,34 @@ const ENTITY_SPECS: readonly EntitySpec[] = [
       { name: "saved_to_journal", type: "boolean", notNull: true, defaultSql: "0" },
     ],
     search: { title: ["period_label"], body: ["summary_md"] },
+  },
+  {
+    type: "xp_event",
+    tableName: "xp_events",
+    schema: XpEventPayloadSchema,
+    columns: [
+      { name: "source_type", type: "text", notNull: true },
+      { name: "source_id", type: "text" },
+      { name: "delta_xp", type: "integer", notNull: true },
+      { name: "label", type: "text", notNull: true },
+      { name: "date_str", type: "text", notNull: true },
+    ],
+    search: { title: ["label"], body: ["source_type", "date_str"] },
+  },
+  {
+    type: "app_unlock_pass",
+    tableName: "app_unlock_passes",
+    schema: AppUnlockPassPayloadSchema,
+    columns: [
+      { name: "package_name", type: "text", notNull: true },
+      { name: "app_label", type: "text", notNull: true },
+      { name: "xp_cost", type: "integer", notNull: true, defaultSql: "0" },
+      { name: "duration_mins", type: "integer", notNull: true },
+      { name: "started_at_ms", type: "timestamp", notNull: true },
+      { name: "expires_at_ms", type: "timestamp", notNull: true },
+      { name: "status", type: "text", notNull: true, defaultSql: "'ACTIVE'" },
+    ],
+    search: { title: ["app_label"], body: ["package_name", "status"] },
   },
 ];
 
