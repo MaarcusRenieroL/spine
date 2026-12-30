@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import {
   type FinancePaymentFormValues,
   type FinanceSettleIouValues,
@@ -18,10 +18,12 @@ import {
   type FinanceSubscription,
   useFinanceStore,
 } from "../../state/finance-store";
-import { useThemedStyles } from "../../theme/bw";
+import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, Row, SectionLabel } from "../primitives";
-import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../ui";
+import { BottomSheet, HudCard, ProgressBar, StatTile } from "../hud";
+import { Row, SectionLabel } from "../primitives";
+import { Badge, Button, Input, Select, type SelectOption, Text } from "../ui";
 import {
   EXPENSE_CATEGORIES,
   type GroupedTransaction,
@@ -51,7 +53,9 @@ export function FinanceDetailModal({
   onClose: () => void;
   onEdit: (target: FinanceDetailTarget) => void;
 }) {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const financeAccent = getModuleAccent("finance", palette.isDark);
   const accounts = useFinanceStore((s) => s.accounts);
   const budgetStatuses = useFinanceStore((s) => s.budgetStatuses);
   const cardStatuses = useFinanceStore((s) => s.cardStatuses);
@@ -143,19 +147,31 @@ export function FinanceDetailModal({
   ).map((a) => ({ value: a.id, label: a.payload.name }));
 
   let headerTitle = "Details";
-  if (target.kind === "account") headerTitle = target.item.payload.name;
-  else if (target.kind === "transaction") headerTitle = target.item.merchantOrNote;
-  else if (target.kind === "budget") headerTitle = target.item.payload.category;
-  else if (target.kind === "credit_card") {
+  let headerSubtitle: string | undefined;
+  if (target.kind === "account") {
+    headerTitle = target.item.payload.name;
+    headerSubtitle = `${target.item.payload.type} · ${target.item.payload.sub_type}`;
+  } else if (target.kind === "transaction") {
+    headerTitle = target.item.merchantOrNote;
+    headerSubtitle = `${target.item.entryType} · ${target.item.status}`;
+  } else if (target.kind === "budget") {
+    headerTitle = target.item.payload.category;
+    headerSubtitle = `${target.item.payload.period} Budget`;
+  } else if (target.kind === "credit_card") {
     headerTitle = accountMap.get(target.item.payload.account_id)?.payload.name ?? "Credit Card";
+    headerSubtitle = "Credit Card";
   } else if (target.kind === "loan") {
     headerTitle = accountMap.get(target.item.payload.account_id)?.payload.name ?? "Loan / EMI";
+    headerSubtitle = "Loan & EMI Schedule";
   } else if (target.kind === "subscription") {
     headerTitle = target.item.payload.name;
+    headerSubtitle = `${target.item.payload.frequency} Subscription`;
   } else if (target.kind === "rule") {
     headerTitle = target.item.payload.name;
+    headerSubtitle = "Auto-Categorization Rule";
   } else if (target.kind === "iou") {
     headerTitle = target.item.payload.person_name;
+    headerSubtitle = `${target.item.payload.direction} · ${target.item.payload.status}`;
   }
 
   const handleDeleteOrVoid = async (action: "delete" | "void") => {
@@ -193,540 +209,615 @@ export function FinanceDetailModal({
     else setActionError("Failed to record payment.");
   };
 
-  return (
-    <Modal
-      visible={Boolean(target)}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <ModalSafeArea style={styles.safe}>
-        <NavHeader
-          title={headerTitle}
-          right={<Button label="Done" variant="ghost" size="sm" onPress={onClose} />}
+  const renderFooter = () => {
+    if (target.kind === "transaction" && target.item.status === "PENDING") {
+      return (
+        <Button
+          label={saving ? "Posting..." : "Approve & Post"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => {
+            void approveTransaction(target.item.entryGroupId, {
+              category: approveCategory,
+            }).then((ok) => {
+              if (ok) onClose();
+            });
+          }}
         />
-        <ScrollView contentContainerStyle={styles.body}>
-          {target.kind === "account" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label={target.item.payload.type} inverted />
-                <Badge label={target.item.payload.sub_type} />
-                <Badge label={target.item.payload.currency} />
-              </View>
-              <Card>
-                <Row
-                  label="Current Balance"
-                  value={formatPaise(target.item.payload.balance_paise)}
-                  mono
-                />
-                {target.item.payload.credit_limit_paise !== null ? (
-                  <Row
-                    label="Credit Limit"
-                    value={formatPaise(target.item.payload.credit_limit_paise)}
-                    mono
-                  />
-                ) : null}
-                {target.item.payload.institution ? (
-                  <Row label="Institution" value={target.item.payload.institution} />
-                ) : null}
-                {target.item.payload.account_number_last4 ? (
-                  <Row
-                    label="Account Last 4"
-                    value={`•••• ${target.item.payload.account_number_last4}`}
-                    mono
-                  />
-                ) : null}
-                {target.item.payload.upi_id ? (
-                  <Row label="UPI ID" value={target.item.payload.upi_id} mono />
-                ) : null}
-              </Card>
-            </>
-          ) : null}
+      );
+    }
+    if (target.kind === "credit_card") {
+      return (
+        <View style={styles.footerRow}>
+          <View style={styles.flex}>
+            <Button label="Edit" variant="outline" onPress={() => onEdit(target)} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={saving ? "Recording..." : "Record Payment"}
+              variant="accent"
+              loading={saving}
+              disabled={saving || payAccountOptions.length === 0}
+              onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
+            />
+          </View>
+        </View>
+      );
+    }
+    if (target.kind === "loan") {
+      return (
+        <View style={styles.footerRow}>
+          <View style={styles.flex}>
+            <Button label="Edit" variant="outline" onPress={() => onEdit(target)} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={saving ? "Recording..." : "Record EMI"}
+              variant="accent"
+              loading={saving}
+              disabled={saving || payAccountOptions.length === 0}
+              onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
+            />
+          </View>
+        </View>
+      );
+    }
+    if (target.kind === "iou" && target.item.payload.status !== "SETTLED") {
+      return (
+        <View style={styles.footerRow}>
+          <View style={styles.flex}>
+            <Button label="Edit" variant="outline" onPress={() => onEdit(target)} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={saving ? "Recording..." : "Record Settlement"}
+              variant="accent"
+              loading={saving}
+              disabled={saving}
+              onPress={() =>
+                void settleForm.handleSubmit(async (values) => {
+                  setActionError(null);
+                  const amt = parseRupeesToPaise(values.settleAmount);
+                  if (!amt || amt <= 0) return;
+                  const ok = await settleIou(target.item.id, amt);
+                  if (ok) onClose();
+                  else setActionError("Failed to record settlement.");
+                })()
+              }
+            />
+          </View>
+        </View>
+      );
+    }
+    if (target.kind !== "transaction") {
+      return <Button label="Edit" variant="accent" onPress={() => onEdit(target)} />;
+    }
+    return <Button label="Done" variant="accent" onPress={onClose} />;
+  };
 
-          {target.kind === "transaction" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label={target.item.entryType} inverted />
-                <Badge label={target.item.status} />
-                <Badge label={target.item.category} />
-              </View>
-              <Card>
-                <Row
-                  label="Amount"
-                  value={formatPaise(target.item.displayAmountPaise, { showPlus: true })}
-                  mono
-                />
-                <Row label="Account" value={target.item.accountName} />
-                <Row label="Date" value={formatShortDate(target.item.occurredAtMs)} />
-                {target.item.primaryLeg.payload.note ? (
-                  <Row label="Note" value={target.item.primaryLeg.payload.note} />
-                ) : null}
-                <Row label="Source" value={target.item.primaryLeg.payload.source} />
-              </Card>
-
-              <SectionLabel label="Double-Entry Legs" />
-              <Card>
-                {target.item.legs.map((leg) => {
-                  const accName = accountMap.get(leg.payload.account_id)?.payload.name ?? "System";
-                  return (
-                    <Row
-                      key={leg.id}
-                      label={`Leg ${leg.payload.leg_number} · ${accName}${leg.payload.category ? ` (${leg.payload.category})` : ""}`}
-                      value={formatPaise(leg.payload.amount_paise, { showPlus: true })}
-                      mono
-                    />
-                  );
-                })}
-              </Card>
-
-              {target.item.status === "PENDING" ? (
-                <>
-                  <SectionLabel label="Triage & Approve" />
-                  <Card>
-                    <Select
-                      label="Category"
-                      value={approveCategory}
-                      options={
-                        target.item.entryType === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
-                      }
-                      onChange={setApproveCategory}
-                    />
-                    <Button
-                      label={saving ? "Posting..." : "Approve & Post"}
-                      loading={saving}
-                      disabled={saving}
-                      onPress={() => {
-                        void approveTransaction(target.item.entryGroupId, {
-                          category: approveCategory,
-                        }).then((ok) => {
-                          if (ok) onClose();
-                        });
-                      }}
-                    />
-                  </Card>
-                </>
-              ) : null}
-            </>
-          ) : null}
-
-          {target.kind === "budget" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label={target.item.payload.period} inverted />
-                {target.item.payload.rollover_enabled ? <Badge label="Rollover On" /> : null}
-              </View>
-              <Card>
-                <Row
-                  label="Budget Limit"
-                  value={formatPaise(target.item.payload.amount_paise)}
-                  mono
-                />
-                <Row
-                  label="Spent"
-                  value={formatPaise(budgetStatuses[target.item.id]?.spent_paise ?? 0)}
-                  mono
-                />
-                <Row
-                  label="Remaining"
-                  value={formatPaise(
-                    budgetStatuses[target.item.id]?.remaining_paise ??
-                      target.item.payload.amount_paise,
-                  )}
-                  mono
-                />
-                <Row
-                  label="Used"
-                  value={`${(budgetStatuses[target.item.id]?.percentage_used ?? 0).toFixed(0)}%`}
-                  mono
-                />
-                <Row
-                  label="Daily Safe-to-Spend"
-                  value={formatPaise(
-                    budgetStatuses[target.item.id]?.safe_to_spend_daily_paise ?? 0,
-                  )}
-                  mono
-                />
-              </Card>
-            </>
-          ) : null}
-
-          {target.kind === "credit_card" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label="Credit Card" inverted />
-                <Badge
-                  label={`${(cardStatuses[target.item.id]?.utilization_pct ?? 0).toFixed(0)}% Used`}
-                />
-              </View>
-              <Card>
-                <Row
-                  label="Billed Amount"
-                  value={formatPaise(target.item.payload.current_billed_paise)}
-                  mono
-                />
-                <Row
-                  label="Unbilled Amount"
-                  value={formatPaise(target.item.payload.current_unbilled_paise)}
-                  mono
-                />
-                <Row
-                  label="Statement Day"
-                  value={`Day ${target.item.payload.statement_day}`}
-                  mono
-                />
-                <Row
-                  label="Payment Due Day"
-                  value={`Day ${target.item.payload.payment_due_day}`}
-                  mono
-                />
-                {cardStatuses[target.item.id] ? (
-                  <Row
-                    label="Days Until Due"
-                    value={`${cardStatuses[target.item.id]!.days_until_due} days`}
-                    mono
-                  />
-                ) : null}
-                {target.item.payload.reward_program ? (
-                  <Row label="Rewards" value={target.item.payload.reward_program} />
-                ) : null}
-              </Card>
-
-              <SectionLabel label="Record Card Payment" />
-              <Card>
-                {payAccountOptions.length > 0 ? (
-                  <Controller
-                    control={paymentForm.control}
-                    name="fromAccountId"
-                    render={({ field }) => (
-                      <Select
-                        label="Pay From Account"
-                        value={field.value}
-                        options={payAccountOptions}
-                        onChange={field.onChange}
-                        error={paymentForm.formState.errors.fromAccountId?.message}
-                      />
-                    )}
-                  />
-                ) : null}
-                <Controller
-                  control={paymentForm.control}
-                  name="amount"
-                  render={({ field }) => (
-                    <Input
-                      label="Payment Amount (₹)"
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      keyboardType="numeric"
-                      mono
-                      placeholder="5000"
-                      error={paymentForm.formState.errors.amount?.message}
-                    />
-                  )}
-                />
-                <Button
-                  label={saving ? "Recording..." : "Record Payment"}
-                  loading={saving}
-                  disabled={saving || payAccountOptions.length === 0}
-                  onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
-                />
-              </Card>
-            </>
-          ) : null}
-
-          {target.kind === "loan" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label="Loan / EMI" inverted />
-                <Badge
-                  label={`${(loanStatuses[target.item.id]?.progress_pct ?? 0).toFixed(0)}% Paid`}
-                />
-              </View>
-              <Card>
-                <Row
-                  label="Remaining Principal"
-                  value={formatPaise(target.item.payload.remaining_principal_paise)}
-                  mono
-                />
-                <Row
-                  label="Original Principal"
-                  value={formatPaise(target.item.payload.original_principal_paise)}
-                  mono
-                />
-                <Row
-                  label="EMI Amount"
-                  value={formatPaise(target.item.payload.emi_amount_paise)}
-                  mono
-                />
-                <Row
-                  label="Interest Rate"
-                  value={`${(target.item.payload.interest_rate_annual_bps / 100).toFixed(2)}% p.a.`}
-                  mono
-                />
-                <Row
-                  label="Remaining Tenure"
-                  value={`${target.item.payload.remaining_tenure_months} months`}
-                  mono
-                />
-                <Row
-                  label="Next Due Date"
-                  value={formatShortDate(target.item.payload.next_due_at_ms)}
-                />
-              </Card>
-
-              <SectionLabel label="Record EMI Payment" />
-              <Card>
-                {payAccountOptions.length > 0 ? (
-                  <Controller
-                    control={paymentForm.control}
-                    name="fromAccountId"
-                    render={({ field }) => (
-                      <Select
-                        label="Pay From Account"
-                        value={field.value}
-                        options={payAccountOptions}
-                        onChange={field.onChange}
-                        error={paymentForm.formState.errors.fromAccountId?.message}
-                      />
-                    )}
-                  />
-                ) : null}
-                <Controller
-                  control={paymentForm.control}
-                  name="amount"
-                  render={({ field }) => (
-                    <Input
-                      label="Payment Amount (₹)"
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      keyboardType="numeric"
-                      mono
-                      placeholder="23000"
-                      error={paymentForm.formState.errors.amount?.message}
-                    />
-                  )}
-                />
-                <Button
-                  label={saving ? "Recording..." : "Record EMI Payment"}
-                  loading={saving}
-                  disabled={saving || payAccountOptions.length === 0}
-                  onPress={() => void paymentForm.handleSubmit(onPaymentSubmit)()}
-                />
-              </Card>
-            </>
-          ) : null}
-
-          {target.kind === "subscription" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label={target.item.payload.frequency} inverted />
-                <Badge label={target.item.payload.is_paused ? "Paused" : "Active"} />
-              </View>
-              <Card>
-                <Row label="Amount" value={formatPaise(target.item.payload.amount_paise)} mono />
-                {target.item.payload.merchant ? (
-                  <Row label="Merchant" value={target.item.payload.merchant} />
-                ) : null}
-                <Row label="Category" value={target.item.payload.category ?? "Uncategorized"} />
-                <Row label="Billing Day" value={`Day ${target.item.payload.billing_day}`} mono />
-                {subscriptionStatuses[target.item.id] ? (
-                  <Row
-                    label="Next Billing"
-                    value={formatShortDate(subscriptionStatuses[target.item.id]!.next_billing_ms)}
-                  />
-                ) : null}
-              </Card>
-              <Button
-                label={target.item.payload.is_paused ? "Resume Subscription" : "Pause Subscription"}
-                variant="outline"
-                disabled={saving}
-                onPress={() => {
-                  void toggleSubscriptionPause(target.item.id).then((ok) => {
-                    if (ok) onClose();
-                  });
-                }}
+  return (
+    <BottomSheet
+      visible={Boolean(target)}
+      title={headerTitle}
+      subtitle={headerSubtitle}
+      onClose={onClose}
+      tall
+      footer={renderFooter()}
+    >
+      {target.kind === "account" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge label={target.item.payload.type} inverted />
+            <Badge label={target.item.payload.sub_type} />
+            <Badge label={target.item.payload.currency} />
+          </View>
+          <View style={styles.statsRow}>
+            <StatTile
+              label="Balance"
+              value={formatPaise(target.item.payload.balance_paise)}
+              color={target.item.payload.type === "ASSET" ? financeAccent.fg : palette.warning}
+            />
+            {target.item.payload.credit_limit_paise !== null ? (
+              <StatTile
+                label="Credit Limit"
+                value={formatPaise(target.item.payload.credit_limit_paise)}
               />
-            </>
-          ) : null}
-
-          {target.kind === "rule" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge
-                  label={target.item.payload.is_enabled ? "Enabled" : "Disabled"}
-                  inverted={target.item.payload.is_enabled}
-                />
-                <Badge label={`Priority ${target.item.payload.priority}`} />
-              </View>
-              <Card>
-                {target.item.payload.match_merchant_contains ? (
-                  <Row
-                    label="Merchant Contains"
-                    value={target.item.payload.match_merchant_contains}
-                  />
-                ) : null}
-                {target.item.payload.match_note_contains ? (
-                  <Row label="Note Contains" value={target.item.payload.match_note_contains} />
-                ) : null}
-                <Row label="Set Category" value={target.item.payload.set_category ?? "None"} />
-                {target.item.payload.set_tags.length > 0 ? (
-                  <Row label="Set Tags" value={target.item.payload.set_tags.join(", ")} />
-                ) : null}
-              </Card>
-              <Button
-                label={target.item.payload.is_enabled ? "Disable Rule" : "Enable Rule"}
-                variant="outline"
-                disabled={saving}
-                onPress={() => {
-                  void toggleRule(target.item.id).then((ok) => {
-                    if (ok) onClose();
-                  });
-                }}
-              />
-            </>
-          ) : null}
-
-          {target.kind === "iou" ? (
-            <>
-              <View style={styles.badges}>
-                <Badge label={target.item.payload.direction} inverted />
-                <Badge label={target.item.payload.status} />
-              </View>
-              <Card>
-                <Row
-                  label="Total Amount"
-                  value={formatPaise(target.item.payload.total_amount_paise)}
-                  mono
-                />
-                <Row
-                  label="Settled"
-                  value={formatPaise(target.item.payload.settled_amount_paise)}
-                  mono
-                />
-                <Row
-                  label="Remaining"
-                  value={formatPaise(
-                    Math.max(
-                      0,
-                      target.item.payload.total_amount_paise -
-                        target.item.payload.settled_amount_paise,
-                    ),
-                  )}
-                  mono
-                />
-                {target.item.payload.due_at_ms ? (
-                  <Row label="Due Date" value={formatShortDate(target.item.payload.due_at_ms)} />
-                ) : null}
-                {target.item.payload.note ? (
-                  <Row label="Note" value={target.item.payload.note} />
-                ) : null}
-              </Card>
-              {target.item.payload.status !== "SETTLED" ? (
-                <>
-                  <SectionLabel label="Record Settlement" />
-                  <Card>
-                    <Controller
-                      control={settleForm.control}
-                      name="settleAmount"
-                      render={({ field }) => (
-                        <Input
-                          label="Settlement Amount (₹)"
-                          value={field.value}
-                          onChangeText={field.onChange}
-                          onBlur={field.onBlur}
-                          keyboardType="numeric"
-                          mono
-                          placeholder="500"
-                          error={settleForm.formState.errors.settleAmount?.message}
-                        />
-                      )}
-                    />
-                    <Button
-                      label={saving ? "Recording..." : "Record Settlement"}
-                      loading={saving}
-                      disabled={saving}
-                      onPress={() =>
-                        void settleForm.handleSubmit(async (values) => {
-                          setActionError(null);
-                          const amt = parseRupeesToPaise(values.settleAmount);
-                          if (!amt || amt <= 0) return;
-                          const ok = await settleIou(target.item.id, amt);
-                          if (ok) onClose();
-                          else setActionError("Failed to record settlement.");
-                        })()
-                      }
-                    />
-                  </Card>
-                </>
-              ) : null}
-            </>
-          ) : null}
-
-          {actionError ? (
-            <View style={styles.errorBanner}>
-              <RNText style={styles.errorText}>{actionError}</RNText>
-            </View>
-          ) : null}
-
-          <View style={styles.actions}>
-            {target.kind !== "transaction" ? (
-              <Button label="Edit" variant="outline" onPress={() => onEdit(target)} />
             ) : null}
-            {confirmAction ? (
-              <Card>
-                <Text variant="subtitle">
-                  {confirmAction === "void"
-                    ? "Void this transaction?"
-                    : target.kind === "transaction"
-                      ? "Delete this transaction?"
-                      : "Delete this item?"}
-                </Text>
-                <Text variant="muted">
-                  {confirmAction === "void"
-                    ? "Balances will be reversed and the entry marked VOIDED."
-                    : target.kind === "transaction"
-                      ? "Reverses account balances (if not voided) and permanently deletes the transaction."
-                      : "This removes the item locally and syncs the deletion."}
-                </Text>
-                <View style={styles.confirmRow}>
-                  <Button label="Cancel" variant="outline" onPress={() => setConfirmAction(null)} />
-                  <Button
-                    label={saving ? "Working..." : "Confirm"}
-                    loading={saving}
-                    onPress={() => void handleDeleteOrVoid(confirmAction)}
+          </View>
+          <HudCard
+            accent={target.item.payload.type === "ASSET" ? financeAccent.fg : palette.warning}
+          >
+            {target.item.payload.institution ? (
+              <Row label="Institution" value={target.item.payload.institution} />
+            ) : null}
+            {target.item.payload.account_number_last4 ? (
+              <Row
+                label="Account Last 4"
+                value={`•••• ${target.item.payload.account_number_last4}`}
+                mono
+              />
+            ) : null}
+            {target.item.payload.upi_id ? (
+              <Row label="UPI ID" value={target.item.payload.upi_id} mono />
+            ) : null}
+            {!target.item.payload.institution &&
+            !target.item.payload.account_number_last4 &&
+            !target.item.payload.upi_id ? (
+              <Text variant="muted">No additional institution details recorded.</Text>
+            ) : null}
+          </HudCard>
+        </>
+      ) : null}
+
+      {target.kind === "transaction" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge label={target.item.entryType} inverted />
+            <Badge label={target.item.status} />
+            <Badge label={target.item.category} />
+          </View>
+          <HudCard
+            accent={
+              target.item.status === "VOIDED"
+                ? palette.borderStrong
+                : target.item.displayAmountPaise >= 0
+                  ? financeAccent.fg
+                  : palette.fg
+            }
+          >
+            <Row
+              label="Amount"
+              value={formatPaise(target.item.displayAmountPaise, { showPlus: true })}
+              mono
+            />
+            <Row label="Account" value={target.item.accountName} />
+            <Row label="Date" value={formatShortDate(target.item.occurredAtMs)} />
+            {target.item.primaryLeg.payload.note ? (
+              <Row label="Note" value={target.item.primaryLeg.payload.note} />
+            ) : null}
+            <Row label="Source" value={target.item.primaryLeg.payload.source} />
+          </HudCard>
+
+          <SectionLabel label="Double-Entry Legs" />
+          <HudCard>
+            {target.item.legs.map((leg) => {
+              const accName = accountMap.get(leg.payload.account_id)?.payload.name ?? "System";
+              return (
+                <Row
+                  key={leg.id}
+                  label={`Leg ${leg.payload.leg_number} · ${accName}${leg.payload.category ? ` (${leg.payload.category})` : ""}`}
+                  value={formatPaise(leg.payload.amount_paise, { showPlus: true })}
+                  mono
+                />
+              );
+            })}
+          </HudCard>
+
+          {target.item.status === "PENDING" ? (
+            <>
+              <SectionLabel label="Triage & Approve" />
+              <HudCard accent={palette.warning}>
+                <Select
+                  label="Category"
+                  value={approveCategory}
+                  options={
+                    target.item.entryType === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+                  }
+                  onChange={setApproveCategory}
+                />
+              </HudCard>
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {target.kind === "budget" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge label={target.item.payload.period} inverted />
+            {target.item.payload.rollover_enabled ? <Badge label="Rollover On" /> : null}
+          </View>
+          {(() => {
+            const st = budgetStatuses[target.item.id];
+            const spent = st?.spent_paise ?? 0;
+            const remaining = st?.remaining_paise ?? target.item.payload.amount_paise;
+            const pct = st?.percentage_used ?? 0;
+            const barColor =
+              pct >= 100
+                ? palette.danger
+                : pct >= target.item.payload.alert_threshold_pct
+                  ? palette.warning
+                  : financeAccent.fg;
+            return (
+              <>
+                <View style={styles.statsRow}>
+                  <StatTile label="Spent" value={formatPaise(spent)} color={barColor} />
+                  <StatTile label="Limit" value={formatPaise(target.item.payload.amount_paise)} />
+                  <StatTile
+                    label="Daily Safe"
+                    value={formatPaise(st?.safe_to_spend_daily_paise ?? 0)}
                   />
                 </View>
-              </Card>
-            ) : target.kind === "transaction" ? (
-              <>
-                {target.item.status !== "VOIDED" ? (
-                  <Button
-                    label="Void Transaction"
-                    variant="outline"
-                    onPress={() => setConfirmAction("void")}
-                  />
-                ) : null}
-                <Button
-                  label="Delete Transaction"
-                  variant="ghost"
-                  onPress={() => setConfirmAction("delete")}
-                />
+                <HudCard accent={barColor}>
+                  <View style={styles.progressHeader}>
+                    <Text variant="subtitle">{pct.toFixed(0)}% Used</Text>
+                    <Text variant="muted">{formatPaise(remaining)} left</Text>
+                  </View>
+                  <ProgressBar pct={pct} color={barColor} height={10} />
+                </HudCard>
               </>
-            ) : (
-              <Button label="Delete" variant="ghost" onPress={() => setConfirmAction("delete")} />
-            )}
+            );
+          })()}
+        </>
+      ) : null}
+
+      {target.kind === "credit_card" ? (
+        <>
+          {(() => {
+            const utilPct = cardStatuses[target.item.id]?.utilization_pct ?? 0;
+            const barColor =
+              utilPct >= 75 ? palette.danger : utilPct >= 30 ? palette.warning : financeAccent.fg;
+            return (
+              <>
+                <View style={styles.badges}>
+                  <Badge label="Credit Card" inverted />
+                  <Badge label={`${utilPct.toFixed(0)}% Used`} />
+                </View>
+                <View style={styles.statsRow}>
+                  <StatTile
+                    label="Billed"
+                    value={formatPaise(target.item.payload.current_billed_paise)}
+                  />
+                  <StatTile
+                    label="Unbilled"
+                    value={formatPaise(target.item.payload.current_unbilled_paise)}
+                  />
+                  {cardStatuses[target.item.id] ? (
+                    <StatTile
+                      label="Due In"
+                      value={`${cardStatuses[target.item.id]!.days_until_due}d`}
+                      color={barColor}
+                    />
+                  ) : null}
+                </View>
+                <HudCard accent={barColor}>
+                  <ProgressBar pct={utilPct} color={barColor} />
+                  <Row
+                    label="Statement Day"
+                    value={`Day ${target.item.payload.statement_day}`}
+                    mono
+                  />
+                  <Row
+                    label="Payment Due Day"
+                    value={`Day ${target.item.payload.payment_due_day}`}
+                    mono
+                  />
+                  {target.item.payload.reward_program ? (
+                    <Row label="Rewards" value={target.item.payload.reward_program} />
+                  ) : null}
+                </HudCard>
+              </>
+            );
+          })()}
+
+          <SectionLabel label="Record Card Payment" />
+          <HudCard>
+            {payAccountOptions.length > 0 ? (
+              <Controller
+                control={paymentForm.control}
+                name="fromAccountId"
+                render={({ field }) => (
+                  <Select
+                    label="Pay From Account"
+                    value={field.value}
+                    options={payAccountOptions}
+                    onChange={field.onChange}
+                    error={paymentForm.formState.errors.fromAccountId?.message}
+                  />
+                )}
+              />
+            ) : null}
+            <Controller
+              control={paymentForm.control}
+              name="amount"
+              render={({ field }) => (
+                <Input
+                  label="Payment Amount (₹)"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  keyboardType="numeric"
+                  mono
+                  placeholder="5000"
+                  error={paymentForm.formState.errors.amount?.message}
+                />
+              )}
+            />
+          </HudCard>
+        </>
+      ) : null}
+
+      {target.kind === "loan" ? (
+        <>
+          {(() => {
+            const pct = loanStatuses[target.item.id]?.progress_pct ?? 0;
+            return (
+              <>
+                <View style={styles.badges}>
+                  <Badge label="Loan / EMI" inverted />
+                  <Badge label={`${pct.toFixed(0)}% Paid`} />
+                </View>
+                <View style={styles.statsRow}>
+                  <StatTile
+                    label="Remaining"
+                    value={formatPaise(target.item.payload.remaining_principal_paise)}
+                  />
+                  <StatTile
+                    label="EMI"
+                    value={formatPaise(target.item.payload.emi_amount_paise)}
+                    color={financeAccent.fg}
+                  />
+                  <StatTile
+                    label="Tenure Left"
+                    value={`${target.item.payload.remaining_tenure_months}m`}
+                  />
+                </View>
+                <HudCard accent={financeAccent.fg}>
+                  <ProgressBar pct={pct} color={financeAccent.fg} />
+                  <Row
+                    label="Original Principal"
+                    value={formatPaise(target.item.payload.original_principal_paise)}
+                    mono
+                  />
+                  <Row
+                    label="Interest Rate"
+                    value={`${(target.item.payload.interest_rate_annual_bps / 100).toFixed(2)}% p.a.`}
+                    mono
+                  />
+                  <Row
+                    label="Next Due Date"
+                    value={formatShortDate(target.item.payload.next_due_at_ms)}
+                  />
+                </HudCard>
+              </>
+            );
+          })()}
+
+          <SectionLabel label="Record EMI Payment" />
+          <HudCard>
+            {payAccountOptions.length > 0 ? (
+              <Controller
+                control={paymentForm.control}
+                name="fromAccountId"
+                render={({ field }) => (
+                  <Select
+                    label="Pay From Account"
+                    value={field.value}
+                    options={payAccountOptions}
+                    onChange={field.onChange}
+                    error={paymentForm.formState.errors.fromAccountId?.message}
+                  />
+                )}
+              />
+            ) : null}
+            <Controller
+              control={paymentForm.control}
+              name="amount"
+              render={({ field }) => (
+                <Input
+                  label="Payment Amount (₹)"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  keyboardType="numeric"
+                  mono
+                  placeholder="23000"
+                  error={paymentForm.formState.errors.amount?.message}
+                />
+              )}
+            />
+          </HudCard>
+        </>
+      ) : null}
+
+      {target.kind === "subscription" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge label={target.item.payload.frequency} inverted />
+            <Badge label={target.item.payload.is_paused ? "Paused" : "Active"} />
           </View>
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+          <HudCard accent={target.item.payload.is_paused ? palette.borderStrong : financeAccent.fg}>
+            <Row label="Amount" value={formatPaise(target.item.payload.amount_paise)} mono />
+            {target.item.payload.merchant ? (
+              <Row label="Merchant" value={target.item.payload.merchant} />
+            ) : null}
+            <Row label="Category" value={target.item.payload.category ?? "Uncategorized"} />
+            <Row label="Billing Day" value={`Day ${target.item.payload.billing_day}`} mono />
+            {subscriptionStatuses[target.item.id] ? (
+              <Row
+                label="Next Billing"
+                value={formatShortDate(subscriptionStatuses[target.item.id]!.next_billing_ms)}
+              />
+            ) : null}
+          </HudCard>
+          <Button
+            label={target.item.payload.is_paused ? "Resume Subscription" : "Pause Subscription"}
+            variant="outline"
+            disabled={saving}
+            onPress={() => {
+              void toggleSubscriptionPause(target.item.id).then((ok) => {
+                if (ok) onClose();
+              });
+            }}
+          />
+        </>
+      ) : null}
+
+      {target.kind === "rule" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge
+              label={target.item.payload.is_enabled ? "Enabled" : "Disabled"}
+              inverted={target.item.payload.is_enabled}
+            />
+            <Badge label={`Priority ${target.item.payload.priority}`} />
+          </View>
+          <HudCard
+            accent={target.item.payload.is_enabled ? financeAccent.fg : palette.borderStrong}
+          >
+            {target.item.payload.match_merchant_contains ? (
+              <Row label="Merchant Contains" value={target.item.payload.match_merchant_contains} />
+            ) : null}
+            {target.item.payload.match_note_contains ? (
+              <Row label="Note Contains" value={target.item.payload.match_note_contains} />
+            ) : null}
+            <Row label="Set Category" value={target.item.payload.set_category ?? "None"} />
+            {target.item.payload.set_tags.length > 0 ? (
+              <Row label="Set Tags" value={target.item.payload.set_tags.join(", ")} />
+            ) : null}
+          </HudCard>
+          <Button
+            label={target.item.payload.is_enabled ? "Disable Rule" : "Enable Rule"}
+            variant="outline"
+            disabled={saving}
+            onPress={() => {
+              void toggleRule(target.item.id).then((ok) => {
+                if (ok) onClose();
+              });
+            }}
+          />
+        </>
+      ) : null}
+
+      {target.kind === "iou" ? (
+        <>
+          <View style={styles.badges}>
+            <Badge label={target.item.payload.direction} inverted />
+            <Badge label={target.item.payload.status} />
+          </View>
+          {(() => {
+            const total = target.item.payload.total_amount_paise;
+            const settled = target.item.payload.settled_amount_paise;
+            const remaining = Math.max(0, total - settled);
+            const pct = total > 0 ? Math.round((settled * 100) / total) : 0;
+            const accent =
+              target.item.payload.direction === "LENT" ? financeAccent.fg : palette.warning;
+            return (
+              <>
+                <View style={styles.statsRow}>
+                  <StatTile label="Total" value={formatPaise(total)} />
+                  <StatTile label="Settled" value={formatPaise(settled)} color={financeAccent.fg} />
+                  <StatTile label="Remaining" value={formatPaise(remaining)} color={accent} />
+                </View>
+                <HudCard accent={accent}>
+                  <ProgressBar pct={pct} color={accent} />
+                  {target.item.payload.due_at_ms ? (
+                    <Row label="Due Date" value={formatShortDate(target.item.payload.due_at_ms)} />
+                  ) : null}
+                  {target.item.payload.note ? (
+                    <Row label="Note" value={target.item.payload.note} />
+                  ) : null}
+                </HudCard>
+              </>
+            );
+          })()}
+          {target.item.payload.status !== "SETTLED" ? (
+            <>
+              <SectionLabel label="Record Settlement" />
+              <HudCard>
+                <Controller
+                  control={settleForm.control}
+                  name="settleAmount"
+                  render={({ field }) => (
+                    <Input
+                      label="Settlement Amount (₹)"
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
+                      keyboardType="numeric"
+                      mono
+                      placeholder="500"
+                      error={settleForm.formState.errors.settleAmount?.message}
+                    />
+                  )}
+                />
+              </HudCard>
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {actionError ? (
+        <View style={styles.errorBanner}>
+          <RNText style={styles.errorText}>{actionError}</RNText>
+        </View>
+      ) : null}
+
+      <View style={styles.actions}>
+        {confirmAction ? (
+          <HudCard accent={palette.danger}>
+            <Text variant="subtitle">
+              {confirmAction === "void"
+                ? "Void this transaction?"
+                : target.kind === "transaction"
+                  ? "Delete this transaction?"
+                  : "Delete this item?"}
+            </Text>
+            <Text variant="muted">
+              {confirmAction === "void"
+                ? "Balances will be reversed and the entry marked VOIDED."
+                : target.kind === "transaction"
+                  ? "Reverses account balances (if not voided) and permanently deletes the transaction."
+                  : "This removes the item locally and syncs the deletion."}
+            </Text>
+            <View style={styles.confirmRow}>
+              <View style={styles.flex}>
+                <Button label="Cancel" variant="outline" onPress={() => setConfirmAction(null)} />
+              </View>
+              <View style={styles.flex}>
+                <Button
+                  label={saving ? "Working..." : "Confirm"}
+                  variant="danger"
+                  loading={saving}
+                  onPress={() => void handleDeleteOrVoid(confirmAction)}
+                />
+              </View>
+            </View>
+          </HudCard>
+        ) : target.kind === "transaction" ? (
+          <>
+            {target.item.status !== "VOIDED" ? (
+              <Button
+                label="Void Transaction"
+                variant="outline"
+                onPress={() => setConfirmAction("void")}
+              />
+            ) : null}
+            <Button
+              label="Delete Transaction"
+              variant="danger"
+              onPress={() => setConfirmAction("delete")}
+            />
+          </>
+        ) : (
+          <Button label="Delete" variant="danger" onPress={() => setConfirmAction("delete")} />
+        )}
+      </View>
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: palette.bg },
-    body: { padding: 20, gap: 14, paddingBottom: 40 },
+    flex: { flex: 1 },
+    statsRow: { flexDirection: "row", gap: 8 },
+    footerRow: { flexDirection: "row", gap: 10 },
+    progressHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
     badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     actions: { gap: 10, marginTop: 4 },
     confirmRow: { flexDirection: "row", gap: 10 },

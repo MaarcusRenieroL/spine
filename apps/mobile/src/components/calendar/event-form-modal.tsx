@@ -8,11 +8,12 @@ import {
 import { type CalendarEventKind, CalendarRecurrenceRuleSchema } from "@spine/types";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
+import { BottomSheet } from "../hud";
+import { SwitchRow } from "../primitives";
 import {
   Button,
   DatePicker,
@@ -163,204 +164,195 @@ export function EventFormModal({
   });
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      title={editingEvent ? "Edit Event" : "New Event"}
+      subtitle={
+        editingEvent
+          ? "Update event details, timing, or recurrence"
+          : "Schedule an event, time block, or reminder"
+      }
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : editingEvent ? "Save Changes" : "Create Event"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void onSubmit()}
+        />
+      }
     >
-      <ModalSafeArea style={styles.root}>
-        <NavHeader title={editingEvent ? "Edit Event" : "New Event"} onBack={onClose} />
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={styles.content}>
+        <Controller
+          control={control}
+          name="title"
+          render={({ field: { value, onChange } }) => (
+            <Input
+              label="Title"
+              value={value}
+              onChangeText={onChange}
+              placeholder="Meeting, deep work, appointment..."
+              error={errors.title?.message}
+            />
+          )}
+        />
+
+        <View style={styles.row}>
+          <View style={styles.half}>
             <Controller
               control={control}
-              name="title"
+              name="kind"
               render={({ field: { value, onChange } }) => (
-                <Input
-                  label="Title"
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Meeting, deep work, appointment..."
-                  error={errors.title?.message}
-                />
+                <Select label="Type" value={value} onChange={onChange} options={KIND_OPTIONS} />
               )}
             />
-
-            <View style={styles.row}>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="kind"
-                  render={({ field: { value, onChange } }) => (
-                    <Select label="Type" value={value} onChange={onChange} options={KIND_OPTIONS} />
-                  )}
-                />
-              </View>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="recurrence_rule"
-                  render={({ field: { value, onChange } }) => (
-                    <RecurrencePicker
-                      label="Repeat"
-                      value={value}
-                      onChange={onChange}
-                      error={errors.recurrence_rule?.message}
-                    />
-                  )}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="start_date"
-                  render={({ field: { value, onChange } }) => (
-                    <DatePicker
-                      label="Start Date"
-                      value={value}
-                      onChange={(d) => onChange(d ?? today)}
-                      error={errors.start_date?.message}
-                      recurrence={recurrenceRule}
-                      onRecurrenceChange={(r) =>
-                        setValue("recurrence_rule", r, { shouldDirty: true })
-                      }
-                    />
-                  )}
-                />
-              </View>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="end_date"
-                  render={({ field: { value, onChange } }) => (
-                    <DatePicker
-                      label="End Date"
-                      value={value}
-                      onChange={(d) => onChange(d ?? today)}
-                      error={errors.end_date?.message}
-                    />
-                  )}
-                />
-              </View>
-            </View>
-
+          </View>
+          <View style={styles.half}>
             <Controller
               control={control}
-              name="is_all_day"
+              name="recurrence_rule"
               render={({ field: { value, onChange } }) => (
-                <View style={styles.switchCard}>
-                  <SwitchRow label="All-day event" value={value} onValueChange={onChange} />
-                </View>
-              )}
-            />
-
-            {!isAllDay ? (
-              <View style={styles.row}>
-                <View style={styles.half}>
-                  <Controller
-                    control={control}
-                    name="start_time_hhmm"
-                    render={({ field: { value, onChange } }) => (
-                      <TimePicker label="Start Time" value={value} onChange={onChange} />
-                    )}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <Controller
-                    control={control}
-                    name="end_time_hhmm"
-                    render={({ field: { value, onChange } }) => (
-                      <TimePicker label="End Time" value={value} onChange={onChange} />
-                    )}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            <Controller
-              control={control}
-              name="location"
-              render={({ field: { value, onChange } }) => (
-                <Input
-                  label="Location (optional)"
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Office, Zoom, Cafe..."
-                />
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="reminder_mins_before"
-              render={({ field: { value, onChange } }) => (
-                <Select
-                  label="Reminder"
+                <RecurrencePicker
+                  label="Repeat"
                   value={value}
                   onChange={onChange}
-                  options={REMINDER_OPTIONS}
+                  error={errors.recurrence_rule?.message}
                 />
               )}
             />
+          </View>
+        </View>
 
+        <View style={styles.row}>
+          <View style={styles.half}>
             <Controller
               control={control}
-              name="is_blocking_reminder"
+              name="start_date"
               render={({ field: { value, onChange } }) => (
-                <View style={styles.switchCard}>
-                  <SwitchRow
-                    label="Blocking Alert Reminder"
-                    description="Requires acknowledgement when reminder fires"
-                    value={value}
-                    onValueChange={onChange}
-                  />
-                </View>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="description_md"
-              render={({ field: { value, onChange } }) => (
-                <MarkdownEditor
-                  label="Notes"
+                <DatePicker
+                  label="Start Date"
                   value={value}
-                  onChangeText={onChange}
-                  placeholder="Agenda, links, prep notes..."
+                  onChange={(d) => onChange(d ?? today)}
+                  error={errors.start_date?.message}
+                  recurrence={recurrenceRule}
+                  onRecurrenceChange={(r) => setValue("recurrence_rule", r, { shouldDirty: true })}
                 />
               )}
             />
-
-            <Button
-              label={saving ? "Saving..." : editingEvent ? "Save Changes" : "Create Event"}
-              loading={saving}
-              onPress={() => void onSubmit()}
+          </View>
+          <View style={styles.half}>
+            <Controller
+              control={control}
+              name="end_date"
+              render={({ field: { value, onChange } }) => (
+                <DatePicker
+                  label="End Date"
+                  value={value}
+                  onChange={(d) => onChange(d ?? today)}
+                  error={errors.end_date?.message}
+                />
+              )}
             />
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </ModalSafeArea>
-    </Modal>
+          </View>
+        </View>
+
+        <Controller
+          control={control}
+          name="is_all_day"
+          render={({ field: { value, onChange } }) => (
+            <View style={styles.switchCard}>
+              <SwitchRow label="All-day event" value={value} onValueChange={onChange} />
+            </View>
+          )}
+        />
+
+        {!isAllDay ? (
+          <View style={styles.row}>
+            <View style={styles.half}>
+              <Controller
+                control={control}
+                name="start_time_hhmm"
+                render={({ field: { value, onChange } }) => (
+                  <TimePicker label="Start Time" value={value} onChange={onChange} />
+                )}
+              />
+            </View>
+            <View style={styles.half}>
+              <Controller
+                control={control}
+                name="end_time_hhmm"
+                render={({ field: { value, onChange } }) => (
+                  <TimePicker label="End Time" value={value} onChange={onChange} />
+                )}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        <Controller
+          control={control}
+          name="location"
+          render={({ field: { value, onChange } }) => (
+            <Input
+              label="Location (optional)"
+              value={value}
+              onChangeText={onChange}
+              placeholder="Office, Zoom, Cafe..."
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="reminder_mins_before"
+          render={({ field: { value, onChange } }) => (
+            <Select label="Reminder" value={value} onChange={onChange} options={REMINDER_OPTIONS} />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="is_blocking_reminder"
+          render={({ field: { value, onChange } }) => (
+            <View style={styles.switchCard}>
+              <SwitchRow
+                label="Blocking Alert Reminder"
+                description="Requires acknowledgement when reminder fires"
+                value={value}
+                onValueChange={onChange}
+              />
+            </View>
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="description_md"
+          render={({ field: { value, onChange } }) => (
+            <MarkdownEditor
+              label="Notes"
+              value={value}
+              onChangeText={onChange}
+              placeholder="Agenda, links, prep notes..."
+            />
+          )}
+        />
+      </View>
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    flex: { flex: 1 },
-    root: { flex: 1, backgroundColor: palette.bg },
-    content: { padding: 16, gap: 14, paddingBottom: 40 },
+    content: { gap: 14 },
     row: { flexDirection: "row", gap: 10 },
     half: { flex: 1 },
     switchCard: {
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 12,
+      borderRadius: 16,
       backgroundColor: palette.surface,
       paddingHorizontal: 14,
       paddingVertical: 12,

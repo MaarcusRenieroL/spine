@@ -10,23 +10,17 @@ import { HabitFormModal } from "../../components/habits/habit-form-modal";
 import { HabitHeatmap } from "../../components/habits/habit-heatmap";
 import { HabitMonthCalendar } from "../../components/habits/habit-month-calendar";
 import {
-  ListGroup,
-  ListRow,
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-} from "../../components/primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorBanner,
-  Input,
-  LoadingState,
-  Select,
-  Text,
-} from "../../components/ui";
+  BottomSheet,
+  CellText,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { NavHeader, Screen, SectionLabel } from "../../components/primitives";
+import { Badge, Button, ErrorBanner, Input, LoadingState, Select, Text } from "../../components/ui";
 import {
   type HabitCheckinNoteValues,
   type HabitRelapseValues,
@@ -36,7 +30,9 @@ import {
   habitSkipSchema,
 } from "../../schemas/app-form-schemas";
 import { type RecentCheckinEntry, useHabitsStore } from "../../state/habits-store";
-import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { useXpStore } from "../../state/xp-store";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type HeatmapRange = "1M" | "3M" | "6M" | "1Y";
@@ -87,6 +83,14 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
   const [noteOpen, setNoteOpen] = useState(false);
   const [skipOpen, setSkipOpen] = useState(false);
   const [relapseOpen, setRelapseOpen] = useState(false);
+  const [historyDensity, setHistoryDensity] = useState<TableDensity>("comfortable");
+  const [historySort, setHistorySort] = useState<TableSort>({ key: "date", dir: "desc" });
+  const { summary: xpSummary, loadXp } = useXpStore();
+  const accent = getModuleAccent("habits", palette.isDark);
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   const noteForm = useForm<HabitCheckinNoteValues>({
     resolver: zodResolver(habitCheckinNoteSchema),
@@ -141,15 +145,32 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
     void refreshDetails();
   }, [refreshDetails]);
 
+  const sortedCheckins = useMemo(() => {
+    const visible = showAllCheckins ? recentCheckins : recentCheckins.slice(0, 5);
+    const list = [...visible];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (historySort.key === "status") {
+        cmp = a.payload.status.localeCompare(b.payload.status);
+      } else {
+        cmp = a.payload.checkin_date.localeCompare(b.payload.checkin_date);
+      }
+      return historySort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [recentCheckins, showAllCheckins, historySort]);
+
   if (!habit) {
     return (
       <Screen header={<NavHeader title="Habit" onBack={() => router.back()} />}>
         {loading || !hydrated ? (
           <LoadingState label="Loading habit..." />
         ) : (
-          <Card>
-            <Text variant="muted">Habit not found.</Text>
-          </Card>
+          <HudEmpty
+            icon="alert-circle-outline"
+            title="Habit not found"
+            hint="This habit may have been deleted or archived."
+          />
         )}
       </Screen>
     );
@@ -235,62 +256,34 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
           />
         </View>
 
-        {/* Inverted Hero Streak Card */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View style={styles.heroStreakBlock}>
-              <RNText style={styles.heroKicker}>
-                {payload.habit_type === "QUIT" ? "CLEAN STREAK" : "CURRENT STREAK"}
-              </RNText>
-              <View style={styles.heroNumberRow}>
-                <RNText style={styles.heroStreakNum}>{stats.currentStreak}</RNText>
-                <RNText style={styles.heroStreakUnit}>days</RNText>
-              </View>
-            </View>
-            <View style={styles.heroRightStats}>
-              <View style={styles.heroMiniStat}>
-                <RNText style={styles.heroMiniVal}>{stats.longestStreak}d</RNText>
-                <RNText style={styles.heroMiniLbl}>Best</RNText>
-              </View>
-              <View style={styles.heroMiniStat}>
-                <RNText style={styles.heroMiniVal}>{stats.completionRate30d}%</RNText>
-                <RNText style={styles.heroMiniLbl}>30d</RNText>
-              </View>
-              <View style={styles.heroMiniStat}>
-                <RNText style={styles.heroMiniVal}>{stats.totalCompletions}</RNText>
-                <RNText style={styles.heroMiniLbl}>Total</RNText>
-              </View>
-            </View>
-          </View>
+        <HudHero
+          kicker={payload.habit_type === "QUIT" ? "Clean Streak" : "Current Streak"}
+          title={`${stats.currentStreak}d · ${payload.title}`}
+          summary={xpSummary}
+          accent={payload.habit_type === "QUIT" ? palette.danger : accent.fg}
+          stats={[
+            { label: "Best", value: `${stats.longestStreak}d` },
+            { label: "30d Rate", value: `${stats.completionRate30d}%`, color: accent.fg },
+            { label: "Total", value: `${stats.totalCompletions}` },
+          ]}
+        />
 
-          <View style={styles.heroBadges}>
-            <View style={styles.heroBadge}>
-              <RNText style={styles.heroBadgeText}>{payload.habit_type}</RNText>
-            </View>
-            <View style={styles.heroBadge}>
-              <RNText style={styles.heroBadgeText}>{payload.routine_slot}</RNText>
-            </View>
-            <View style={styles.heroBadge}>
-              <RNText style={styles.heroBadgeText}>
-                {payload.frequency_type.replaceAll("_", " ")}
-              </RNText>
-            </View>
-            {payload.blocking_alert_enabled && payload.cutoff_time_hhmm ? (
-              <View style={styles.heroBadge}>
-                <Ionicons name="alarm-outline" size={11} color={palette.invertedFg} />
-                <RNText style={styles.heroBadgeText}>{payload.cutoff_time_hhmm}</RNText>
-              </View>
-            ) : null}
-          </View>
+        <View style={styles.heroBadges}>
+          <Badge label={payload.habit_type} />
+          <Badge label={payload.routine_slot} />
+          <Badge label={payload.frequency_type.replaceAll("_", " ")} />
+          {payload.blocking_alert_enabled && payload.cutoff_time_hhmm ? (
+            <Badge label={`Gate ${payload.cutoff_time_hhmm}`} />
+          ) : null}
         </View>
 
         {payload.description ? <Text variant="muted">{payload.description}</Text> : null}
 
         {/* Quick Actions for Selected Date */}
-        <Card style={styles.actionCard}>
+        <HudCard accent={accent.fg}>
           <View style={styles.actionHeader}>
             <View style={{ flex: 1, gap: 2 }}>
-              <RNText style={styles.actionTitle}>Check-In ({selectedDate})</RNText>
+              <RNText style={[styles.actionTitle, TABULAR_NUMS]}>Check-In ({selectedDate})</RNText>
               <Text variant="muted">
                 {isNumeric
                   ? `${stats.todayCheckin?.payload.value ?? 0} / ${payload.target_value ?? 1} ${payload.unit ?? ""}`
@@ -304,6 +297,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
                 <Button
                   label={`+${payload.unit === "ml" ? 250 : payload.unit === "mins" ? 30 : 5}`}
                   size="sm"
+                  variant="accent"
                   onPress={() =>
                     void incrementHabit(
                       habitId,
@@ -315,132 +309,37 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
                 <Button
                   label={isCompleted ? "Undo" : "Done"}
                   size="sm"
-                  variant={isCompleted ? "outline" : undefined}
+                  variant={isCompleted ? "outline" : "accent"}
                   onPress={() => void toggleHabit(habitId).then(refreshDetails)}
                 />
               )}
               <Button
-                label={noteOpen ? "Close" : "Note"}
+                label="Note"
                 size="sm"
                 variant="outline"
                 onPress={() => {
                   noteForm.setValue("note", stats.todayCheckin?.payload.note ?? "");
-                  setNoteOpen((v) => !v);
-                  setSkipOpen(false);
-                  setRelapseOpen(false);
+                  setNoteOpen(true);
                 }}
               />
               {payload.habit_type === "BUILD" ? (
                 <Button
-                  label={skipOpen ? "Cancel" : "Skip"}
+                  label="Skip"
                   size="sm"
                   variant="outline"
-                  onPress={() => {
-                    setSkipOpen((v) => !v);
-                    setNoteOpen(false);
-                  }}
+                  onPress={() => setSkipOpen(true)}
                 />
               ) : (
                 <Button
-                  label={relapseOpen ? "Cancel" : "Relapse"}
+                  label="Relapse"
                   size="sm"
                   variant="outline"
-                  onPress={() => {
-                    setRelapseOpen((v) => !v);
-                    setNoteOpen(false);
-                  }}
+                  onPress={() => setRelapseOpen(true)}
                 />
               )}
             </View>
           </View>
-
-          {noteOpen ? (
-            <View style={styles.expandForm}>
-              <ErrorBanner message={error} onDismiss={clearError} />
-              <Controller
-                control={noteForm.control}
-                name="note"
-                render={({ field }) => (
-                  <Input
-                    label={`Reflection Note (${selectedDate})`}
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="How did it go?"
-                    error={noteForm.formState.errors.note?.message}
-                  />
-                )}
-              />
-              <Button
-                label={saving ? "Saving..." : "Save Note"}
-                loading={saving}
-                onPress={() => void noteForm.handleSubmit(handleSubmitNote)()}
-              />
-            </View>
-          ) : null}
-
-          {skipOpen ? (
-            <View style={styles.expandForm}>
-              <Controller
-                control={skipForm.control}
-                name="skipNote"
-                render={({ field }) => (
-                  <Input
-                    label="Grace Day Note (optional)"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="e.g. Traveling, Rest day"
-                    error={skipForm.formState.errors.skipNote?.message}
-                  />
-                )}
-              />
-              <Button
-                label={saving ? "Saving..." : "Confirm Skip Day"}
-                loading={saving}
-                onPress={() => void skipForm.handleSubmit(handleSubmitSkip)()}
-              />
-            </View>
-          ) : null}
-
-          {relapseOpen ? (
-            <View style={styles.expandForm}>
-              <Controller
-                control={relapseForm.control}
-                name="triggerTag"
-                render={({ field }) => (
-                  <Input
-                    label="Trigger"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="e.g. Late night boredom, Stress"
-                    error={relapseForm.formState.errors.triggerTag?.message}
-                  />
-                )}
-              />
-              <Controller
-                control={relapseForm.control}
-                name="relapseNote"
-                render={({ field }) => (
-                  <Input
-                    label="Reflection Note"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="What led up to it?"
-                    error={relapseForm.formState.errors.relapseNote?.message}
-                  />
-                )}
-              />
-              <Button
-                label={saving ? "Saving..." : "Save Relapse & Reset Streak"}
-                loading={saving}
-                onPress={() => void relapseForm.handleSubmit(handleSubmitRelapse)()}
-              />
-            </View>
-          ) : null}
-        </Card>
+        </HudCard>
 
         {/* Interactive Activity: Month Calendar or 3M / 6M / 1Y Heatmap */}
         <View style={styles.heatmapHeader}>
@@ -458,7 +357,7 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
             />
           </View>
         </View>
-        <Card>
+        <HudCard>
           {range === "1M" ? (
             <HabitMonthCalendar
               year={calYear}
@@ -503,33 +402,66 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
               unit={payload.unit}
             />
           )}
-        </Card>
+        </HudCard>
 
         {/* Quit Triggers */}
         {payload.habit_type === "QUIT" && stats.topTriggers.length > 0 ? (
           <>
             <SectionLabel label={`Relapse Triggers (${stats.relapsesCount} total)`} />
-            <Card>
+            <HudCard accent={palette.danger}>
               <View style={styles.triggersList}>
                 {stats.topTriggers.map((t) => (
                   <Badge key={t.tag} label={`${t.tag} (${t.count})`} />
                 ))}
               </View>
-            </Card>
+            </HudCard>
           </>
         ) : null}
 
         {/* Recent History */}
         <SectionLabel label="Recent Check-In History" />
-        {recentCheckins.length === 0 ? (
-          <Card>
-            <Text variant="muted">No check-ins recorded yet.</Text>
-          </Card>
-        ) : (
-          <View style={styles.historyWrap}>
-            <ListGroup>
-              {(showAllCheckins ? recentCheckins : recentCheckins.slice(0, 5)).map(
-                (entry, idx, arr) => {
+        <View style={styles.historyWrap}>
+          <DataTable<RecentCheckinEntry>
+            title="Check-In Log"
+            rows={sortedCheckins}
+            rowKey={(entry) => entry.id}
+            density={historyDensity}
+            onDensityChange={setHistoryDensity}
+            sort={historySort}
+            onSortChange={setHistorySort}
+            emptyLabel="No check-ins recorded yet."
+            columns={[
+              {
+                key: "date",
+                label: "Date",
+                width: 96,
+                sortable: true,
+                render: (entry) => <CellText mono>{entry.payload.checkin_date}</CellText>,
+              },
+              {
+                key: "status",
+                label: "Status",
+                width: 92,
+                sortable: true,
+                render: (entry) => {
+                  const st = entry.payload.status;
+                  const color =
+                    st === "COMPLETED"
+                      ? accent.fg
+                      : st === "RELAPSED"
+                        ? palette.danger
+                        : palette.fgMuted;
+                  return (
+                    <CellText mono color={color}>
+                      {st}
+                    </CellText>
+                  );
+                },
+              },
+              {
+                key: "detail",
+                label: "Detail",
+                render: (entry) => {
                   const cp = entry.payload;
                   const detailParts = [
                     cp.value !== null && payload.measurement_type === "NUMERIC"
@@ -540,35 +472,35 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
                   ]
                     .filter(Boolean)
                     .join(" · ");
-                  return (
-                    <ListRow
-                      key={entry.id}
-                      label={`${cp.checkin_date} · ${cp.status}`}
-                      subtitle={detailParts || `Source: ${cp.source}`}
-                      right={
-                        <Pressable
-                          onPress={() => void deleteCheckin(entry.id).then(refreshDetails)}
-                          hitSlop={8}
-                        >
-                          <RNText style={styles.removeText}>Remove</RNText>
-                        </Pressable>
-                      }
-                      isLast={idx === arr.length - 1}
-                    />
-                  );
+                  return <CellText muted>{detailParts || cp.source}</CellText>;
                 },
-              )}
-            </ListGroup>
-            {recentCheckins.length > 5 ? (
-              <Button
-                label={showAllCheckins ? "Show less" : `Show all (${recentCheckins.length})`}
-                variant="ghost"
-                size="sm"
-                onPress={() => setShowAllCheckins((prev) => !prev)}
-              />
-            ) : null}
-          </View>
-        )}
+              },
+              {
+                key: "action",
+                label: "",
+                width: 40,
+                align: "right",
+                render: (entry) => (
+                  <Pressable
+                    onPress={() => void deleteCheckin(entry.id).then(refreshDetails)}
+                    hitSlop={8}
+                    accessibilityLabel="Remove check-in"
+                  >
+                    <Ionicons name="trash-outline" size={15} color={palette.danger} />
+                  </Pressable>
+                ),
+              },
+            ]}
+          />
+          {recentCheckins.length > 5 ? (
+            <Button
+              label={showAllCheckins ? "Show less" : `Show all (${recentCheckins.length})`}
+              variant="ghost"
+              size="sm"
+              onPress={() => setShowAllCheckins((prev) => !prev)}
+            />
+          ) : null}
+        </View>
 
         {/* Order */}
         {!payload.is_archived && habitIdx >= 0 ? (
@@ -598,6 +530,111 @@ export function HabitDetailScreen({ habitId }: { habitId: string }) {
         onClose={() => setFormOpen(false)}
         onSave={handleSaveEdit}
       />
+
+      <BottomSheet
+        visible={noteOpen}
+        title="Reflection Note"
+        subtitle={`Check-in for ${selectedDate}`}
+        onClose={() => setNoteOpen(false)}
+        footer={
+          <Button
+            label={saving ? "Saving..." : "Save Note"}
+            variant="accent"
+            loading={saving}
+            onPress={() => void noteForm.handleSubmit(handleSubmitNote)()}
+          />
+        }
+      >
+        <ErrorBanner message={error} onDismiss={clearError} />
+        <Controller
+          control={noteForm.control}
+          name="note"
+          render={({ field }) => (
+            <Input
+              label={`Reflection Note (${selectedDate})`}
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="How did it go?"
+              error={noteForm.formState.errors.note?.message}
+            />
+          )}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={skipOpen}
+        title="Skip Day"
+        subtitle="Log a grace day without breaking your streak."
+        onClose={() => setSkipOpen(false)}
+        footer={
+          <Button
+            label={saving ? "Saving..." : "Confirm Skip Day"}
+            variant="accent"
+            loading={saving}
+            onPress={() => void skipForm.handleSubmit(handleSubmitSkip)()}
+          />
+        }
+      >
+        <Controller
+          control={skipForm.control}
+          name="skipNote"
+          render={({ field }) => (
+            <Input
+              label="Grace Day Note (optional)"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="e.g. Traveling, Rest day"
+              error={skipForm.formState.errors.skipNote?.message}
+            />
+          )}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={relapseOpen}
+        title="Log Relapse"
+        subtitle="Record the trigger and reset your clean streak."
+        onClose={() => setRelapseOpen(false)}
+        footer={
+          <Button
+            label={saving ? "Saving..." : "Save Relapse & Reset Streak"}
+            variant="accent"
+            loading={saving}
+            onPress={() => void relapseForm.handleSubmit(handleSubmitRelapse)()}
+          />
+        }
+      >
+        <Controller
+          control={relapseForm.control}
+          name="triggerTag"
+          render={({ field }) => (
+            <Input
+              label="Trigger"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="e.g. Late night boredom, Stress"
+              error={relapseForm.formState.errors.triggerTag?.message}
+            />
+          )}
+        />
+        <Controller
+          control={relapseForm.control}
+          name="relapseNote"
+          render={({ field }) => (
+            <Input
+              label="Reflection Note"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="What led up to it?"
+              error={relapseForm.formState.errors.relapseNote?.message}
+            />
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -606,77 +643,15 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     stack: { gap: 14, paddingBottom: 24 },
     editLink: { fontSize: 15, fontWeight: "600", color: palette.fg },
-    heroCard: {
-      backgroundColor: palette.invertedBg,
-      borderRadius: 16,
-      padding: 16,
-      gap: 14,
-    },
-    heroTop: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
-    },
-    heroStreakBlock: { gap: 2 },
-    heroKicker: {
-      fontFamily: MONO_FONT,
-      fontSize: 10,
-      fontWeight: "700",
-      color: palette.invertedFgMuted,
-      letterSpacing: 0.6,
-    },
-    heroNumberRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-    heroStreakNum: {
-      fontFamily: MONO_FONT,
-      fontSize: 34,
-      fontWeight: "800",
-      color: palette.invertedFg,
-    },
-    heroStreakUnit: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: palette.invertedFgMuted,
-    },
-    heroRightStats: { flexDirection: "row", gap: 14 },
-    heroMiniStat: { alignItems: "center", gap: 2 },
-    heroMiniVal: {
-      fontFamily: MONO_FONT,
-      fontSize: 15,
-      fontWeight: "700",
-      color: palette.invertedFg,
-    },
-    heroMiniLbl: {
-      fontSize: 10,
-      color: palette.invertedFgMuted,
-      fontWeight: "600",
-    },
     heroBadges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    heroBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      backgroundColor: palette.invertedSurface,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 6,
-    },
-    heroBadgeText: {
-      fontFamily: MONO_FONT,
-      fontSize: 10,
-      fontWeight: "700",
-      color: palette.invertedFg,
-    },
-    actionCard: { gap: 12 },
     actionHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: 10,
     },
-    actionTitle: { fontSize: 15, fontWeight: "600", color: palette.fg },
+    actionTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
     actionBtns: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-    expandForm: { gap: 10 },
     heatmapHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -685,7 +660,6 @@ const createStyles = (palette: ThemePalette) =>
     },
     rangeWrap: { width: 215 },
     triggersList: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    removeText: { fontSize: 12, fontWeight: "600", color: palette.danger },
     historyWrap: { gap: 8 },
     manageRow: { flexDirection: "row", gap: 10 },
   });

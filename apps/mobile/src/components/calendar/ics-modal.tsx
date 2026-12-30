@@ -3,12 +3,14 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, Share, StyleSheet } from "react-native";
+import { Text as RNText, Share, StyleSheet, View } from "react-native";
 import { type IcsImportValues, icsImportSchema } from "../../schemas/app-form-schemas";
-import { useThemedStyles } from "../../theme/bw";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SectionLabel } from "../primitives";
-import { Button, Card, Input } from "../ui";
+import { BottomSheet, HudCard } from "../hud";
+import { SectionLabel } from "../primitives";
+import { Button, Input } from "../ui";
 
 export function IcsModal({
   visible,
@@ -25,7 +27,9 @@ export function IcsModal({
   onImportIcs: (icsText: string) => Promise<number>;
   onExportIcs: () => string;
 }) {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const accent = getModuleAccent("calendar", palette.isDark).fg;
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const {
@@ -74,71 +78,66 @@ export function IcsModal({
   }
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      title=".ics Import & Share"
+      subtitle="RFC 5545 calendar export and import"
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Importing..." : "Import Events"}
+          variant="accent"
+          loading={saving}
+          disabled={!isValid || saving}
+          onPress={() => void handleSubmit(onImportSubmit)()}
+        />
+      }
     >
-      <ModalSafeArea style={styles.root}>
-        <NavHeader title=".ics Import & Share" onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <SectionLabel label="Export / Share" />
-          <Card style={styles.card}>
-            <RNText style={styles.muted}>
-              Export all {eventCount} local event(s) as an RFC 5545 `.ics` file/text to share with
-              Apple Calendar, Google Calendar, or Outlook.
-            </RNText>
-            <Button
-              label="Share .ics Calendar"
-              variant="outline"
-              disabled={eventCount === 0}
-              onPress={() => void handleShareExport()}
-            />
-          </Card>
+      <View style={styles.content}>
+        <SectionLabel label="Export / Share" />
+        <HudCard accent={accent}>
+          <RNText style={[styles.muted, TABULAR_NUMS]}>
+            Export all {eventCount} local event(s) as an RFC 5545 `.ics` file/text to share with
+            Apple Calendar, Google Calendar, or Outlook.
+          </RNText>
+          <Button
+            label="Share .ics Calendar"
+            variant="outline"
+            disabled={eventCount === 0}
+            onPress={() => void handleShareExport()}
+          />
+        </HudCard>
 
-          <SectionLabel label="Import .ics" />
-          <Card style={styles.card}>
-            <Button
-              label="Pick .ics File"
-              variant="outline"
-              onPress={() => void handlePickFile()}
-            />
-            <Controller
-              control={control}
-              name="icsText"
-              render={({ field }) => (
-                <Input
-                  label="Or paste .ics content"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  placeholder="BEGIN:VCALENDAR..."
-                  multiline
-                  style={styles.textArea}
-                  error={errors.icsText?.message}
-                />
-              )}
-            />
-            {statusMsg ? <RNText style={styles.status}>{statusMsg}</RNText> : null}
-            <Button
-              label={saving ? "Importing..." : "Import Events"}
-              loading={saving}
-              disabled={!isValid || saving}
-              onPress={() => void handleSubmit(onImportSubmit)()}
-            />
-          </Card>
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+        <SectionLabel label="Import .ics" />
+        <HudCard accent={accent}>
+          <Button label="Pick .ics File" variant="outline" onPress={() => void handlePickFile()} />
+          <Controller
+            control={control}
+            name="icsText"
+            render={({ field }) => (
+              <Input
+                label="Or paste .ics content"
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                placeholder="BEGIN:VCALENDAR..."
+                multiline
+                style={styles.textArea}
+                error={errors.icsText?.message}
+              />
+            )}
+          />
+          {statusMsg ? <RNText style={styles.status}>{statusMsg}</RNText> : null}
+        </HudCard>
+      </View>
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: palette.bg },
-    content: { padding: 16, gap: 14, paddingBottom: 40 },
-    card: { gap: 10 },
+    content: { gap: 14 },
     muted: { fontSize: 13, color: palette.fgMuted, lineHeight: 19 },
     textArea: { minHeight: 120, textAlignVertical: "top" },
     status: { fontSize: 12.5, color: palette.fg, fontWeight: "600" },

@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { type SplitExpenseInput, type SplitMode, simplifySplitDebts } from "@spine/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import {
   type SplitwiseAddPersonValues,
   type SplitwiseExpenseValues,
@@ -11,18 +11,21 @@ import {
   splitwiseExpenseSchema,
 } from "../../schemas/finance-schemas";
 import { useFinanceStore } from "../../state/finance-store";
-import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 import {
-  ListGroup,
-  ListRow,
-  ModalSafeArea,
-  NavHeader,
-  Row,
-  SectionLabel,
-  SegmentedControl,
-} from "../primitives";
-import { Badge, Button, Card, Input, Select, type SelectOption, Text } from "../ui";
+  BottomSheet,
+  CellText,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  StatTile,
+  type TableDensity,
+} from "../hud";
+import { SectionLabel, SegmentedControl } from "../primitives";
+import { Badge, Button, Input, Select, type SelectOption, Text } from "../ui";
 import { formatPaise, parseRupeesToPaise } from "./finance-metadata";
 
 const SPLIT_MODE_OPTIONS: readonly { value: SplitMode; label: string }[] = [
@@ -40,11 +43,13 @@ export function FinanceSplitwiseModal({
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const financeAccent = getModuleAccent("finance", palette.isDark);
   const createIou = useFinanceStore((s) => s.createIou);
   const saving = useFinanceStore((s) => s.saving);
 
   const [participants, setParticipants] = useState<string[]>(["You"]);
   const [expenses, setExpenses] = useState<SplitExpenseInput[]>([]);
+  const [density, setDensity] = useState<TableDensity>("compact");
 
   const personForm = useForm<SplitwiseAddPersonValues>({
     resolver: zodResolver(splitwiseAddPersonSchema),
@@ -164,291 +169,342 @@ export function FinanceSplitwiseModal({
     label: p,
   }));
 
+  const expenseColumns: DataColumn<SplitExpenseInput>[] = [
+    {
+      key: "title",
+      label: "Expense",
+      render: (e) => (
+        <View style={{ gap: 2 }}>
+          <CellText>{e.title}</CellText>
+          <CellText muted>
+            {e.paid_by} · {e.mode} ({e.participants.length})
+          </CellText>
+        </View>
+      ),
+    },
+    {
+      key: "amount",
+      label: "Amount",
+      width: 100,
+      align: "right",
+      render: (e) => <CellText mono>{formatPaise(e.amount_paise)}</CellText>,
+    },
+    {
+      key: "remove",
+      label: "",
+      width: 34,
+      align: "center",
+      render: (e) => (
+        <Pressable
+          onPress={() => setExpenses((prev) => prev.filter((x) => x.id !== e.id))}
+          hitSlop={8}
+        >
+          <Ionicons name="trash-outline" size={16} color={palette.danger} />
+        </Pressable>
+      ),
+    },
+  ];
+
+  const transferColumns: DataColumn<(typeof summary.transfers)[number]>[] = [
+    {
+      key: "route",
+      label: "Settlement",
+      render: (t) => <CellText>{`${t.from} → ${t.to}`}</CellText>,
+    },
+    {
+      key: "amount",
+      label: "Amount",
+      width: 110,
+      align: "right",
+      render: (t) => (
+        <CellText mono color={t.to === "You" ? financeAccent.fg : palette.fg}>
+          {formatPaise(t.amount_paise)}
+        </CellText>
+      ),
+    },
+  ];
+
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={handleClose}
+      title="Split Bill"
+      subtitle="Add temporary people and split expenses. Closing resets everything."
+      onClose={handleClose}
+      tall
+      footer={
+        myTransfers.length > 0 ? (
+          <Button
+            label={saving ? "Saving..." : "Save My IOUs & Close"}
+            variant="accent"
+            loading={saving}
+            disabled={saving}
+            onPress={() => void handleSaveMyIous()}
+          />
+        ) : (
+          <Button label="Done" variant="accent" onPress={handleClose} />
+        )
+      }
     >
-      <ModalSafeArea style={styles.safe}>
-        <NavHeader
-          title="Split Bill"
-          right={<Button label="Close" variant="ghost" size="sm" onPress={handleClose} />}
+      <View style={styles.statsRow}>
+        <StatTile label="People" value={String(participants.length)} icon="people-outline" />
+        <StatTile
+          label="Total Spent"
+          value={formatPaise(summary.total_spent_paise)}
+          color={financeAccent.fg}
         />
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text variant="muted">
-            Add temporary people and split expenses like Splitwise. Closing resets everything back
-            to default.
-          </Text>
+        <StatTile label="Transfers" value={String(summary.transfers.length)} />
+      </View>
 
-          <SectionLabel label="Temporary People" />
-          <Card>
-            <View style={styles.chipsWrap}>
-              {participants.map((p) => (
-                <View key={p} style={styles.chip}>
-                  <RNText style={styles.chipText}>{p}</RNText>
-                  {p !== "You" ? (
-                    <Pressable onPress={() => handleRemovePerson(p)} hitSlop={8}>
-                      <Ionicons name="close" size={14} color={palette.fgMuted} />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
+      <SectionLabel label="Temporary People" />
+      <HudCard accent={financeAccent.fg}>
+        <View style={styles.chipsWrap}>
+          {participants.map((p) => (
+            <View key={p} style={styles.chip}>
+              <RNText style={styles.chipText}>{p}</RNText>
+              {p !== "You" ? (
+                <Pressable onPress={() => handleRemovePerson(p)} hitSlop={8}>
+                  <Ionicons name="close" size={14} color={palette.fgMuted} />
+                </Pressable>
+              ) : null}
             </View>
-            <View style={styles.addPersonRow}>
-              <View style={styles.flex}>
-                <Controller
-                  control={personForm.control}
-                  name="newPersonName"
-                  render={({ field }) => (
-                    <Input
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      placeholder="Add person (e.g. Rahul)"
-                      error={personForm.formState.errors.newPersonName?.message}
-                    />
-                  )}
-                />
-              </View>
-              <Button
-                label="+ Add"
-                size="sm"
-                variant="outline"
-                onPress={() => void personForm.handleSubmit(handleAddPerson)()}
-              />
-            </View>
-          </Card>
-
-          <SectionLabel label="Add Expense" />
-          <Card>
+          ))}
+        </View>
+        <View style={styles.addPersonRow}>
+          <View style={styles.flex}>
             <Controller
-              control={expenseForm.control}
-              name="expTitle"
+              control={personForm.control}
+              name="newPersonName"
               render={({ field }) => (
                 <Input
-                  label="Description"
                   value={field.value}
                   onChangeText={field.onChange}
                   onBlur={field.onBlur}
-                  placeholder="Dinner / Cab / Airbnb"
-                  error={expenseForm.formState.errors.expTitle?.message}
+                  placeholder="Add person (e.g. Rahul)"
+                  error={personForm.formState.errors.newPersonName?.message}
                 />
               )}
             />
-            <Controller
-              control={expenseForm.control}
-              name="expAmount"
-              render={({ field }) => (
-                <Input
-                  label="Amount (₹)"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  keyboardType="numeric"
-                  mono
-                  placeholder="1200"
-                  error={expenseForm.formState.errors.expAmount?.message}
-                />
-              )}
-            />
-            <Controller
-              control={expenseForm.control}
-              name="expPaidBy"
-              render={({ field }) => (
-                <Select
-                  label="Paid By"
-                  value={field.value}
-                  options={payerOptions}
-                  onChange={field.onChange}
-                  error={expenseForm.formState.errors.expPaidBy?.message}
-                />
-              )}
-            />
-            <Controller
-              control={expenseForm.control}
-              name="expMode"
-              render={({ field }) => (
-                <SegmentedControl
-                  value={field.value}
-                  onChange={field.onChange}
-                  options={SPLIT_MODE_OPTIONS}
-                />
-              )}
-            />
+          </View>
+          <Button
+            label="+ Add"
+            size="sm"
+            variant="outline"
+            onPress={() => void personForm.handleSubmit(handleAddPerson)()}
+          />
+        </View>
+      </HudCard>
 
-            <Text variant="caption">Split Between</Text>
-            <View style={styles.chipsWrap}>
-              {participants.map((p) => {
-                const active = selectedParticipants.includes(p);
-                return (
-                  <Pressable
-                    key={`sel-${p}`}
-                    onPress={() => {
-                      const next = active
-                        ? selectedParticipants.filter((x) => x !== p)
-                        : [...selectedParticipants, p];
-                      expenseForm.setValue("selectedParticipants", next, { shouldValidate: true });
-                    }}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <RNText style={[styles.chipText, active && styles.chipTextActive]}>{p}</RNText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {expenseForm.formState.errors.selectedParticipants?.message ? (
-              <RNText style={styles.errorText}>
-                {expenseForm.formState.errors.selectedParticipants.message}
-              </RNText>
-            ) : null}
+      <SectionLabel label="Add Expense" />
+      <HudCard>
+        <Controller
+          control={expenseForm.control}
+          name="expTitle"
+          render={({ field }) => (
+            <Input
+              label="Description"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="Dinner / Cab / Airbnb"
+              error={expenseForm.formState.errors.expTitle?.message}
+            />
+          )}
+        />
+        <Controller
+          control={expenseForm.control}
+          name="expAmount"
+          render={({ field }) => (
+            <Input
+              label="Amount (₹)"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              keyboardType="numeric"
+              mono
+              placeholder="1200"
+              error={expenseForm.formState.errors.expAmount?.message}
+            />
+          )}
+        />
+        <Controller
+          control={expenseForm.control}
+          name="expPaidBy"
+          render={({ field }) => (
+            <Select
+              label="Paid By"
+              value={field.value}
+              options={payerOptions}
+              onChange={field.onChange}
+              error={expenseForm.formState.errors.expPaidBy?.message}
+            />
+          )}
+        />
+        <Controller
+          control={expenseForm.control}
+          name="expMode"
+          render={({ field }) => (
+            <SegmentedControl
+              value={field.value}
+              onChange={field.onChange}
+              options={SPLIT_MODE_OPTIONS}
+            />
+          )}
+        />
 
-            {expMode !== "EQUAL" && selectedParticipants.length > 0 ? (
-              <View style={styles.customInputs}>
-                {selectedParticipants.map((p) => (
-                  <Input
-                    key={`custom-${p}`}
-                    label={`${p} (${expMode === "EXACT" ? "₹" : "%"})`}
-                    value={customValues[p] ?? ""}
-                    onChangeText={(val) =>
-                      expenseForm.setValue(
-                        "customValues",
-                        { ...customValues, [p]: val },
-                        { shouldValidate: true },
-                      )
-                    }
-                    keyboardType="numeric"
-                    mono
-                    placeholder={expMode === "EXACT" ? "400" : "50"}
-                  />
-                ))}
-              </View>
-            ) : null}
-
-            {expenseForm.formState.errors.customValues?.message ? (
-              <View style={styles.errorBanner}>
-                <RNText style={styles.errorText}>
-                  {String(expenseForm.formState.errors.customValues.message)}
+        <Text variant="caption">Split Between</Text>
+        <View style={styles.chipsWrap}>
+          {participants.map((p) => {
+            const active = selectedParticipants.includes(p);
+            return (
+              <Pressable
+                key={`sel-${p}`}
+                onPress={() => {
+                  const next = active
+                    ? selectedParticipants.filter((x) => x !== p)
+                    : [...selectedParticipants, p];
+                  expenseForm.setValue("selectedParticipants", next, { shouldValidate: true });
+                }}
+                style={[
+                  styles.chip,
+                  active && {
+                    backgroundColor: financeAccent.fg,
+                    borderColor: financeAccent.fg,
+                  },
+                ]}
+              >
+                <RNText style={[styles.chipText, active && { color: palette.accentFg }]}>
+                  {p}
                 </RNText>
-              </View>
-            ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+        {expenseForm.formState.errors.selectedParticipants?.message ? (
+          <RNText style={styles.errorText}>
+            {expenseForm.formState.errors.selectedParticipants.message}
+          </RNText>
+        ) : null}
 
-            <Button
-              label="+ Add Expense"
-              onPress={() =>
-                void expenseForm.handleSubmit((values) => {
-                  const amountPaise = parseRupeesToPaise(values.expAmount);
-                  if (!amountPaise || amountPaise <= 0) return;
-                  let exactShares: Record<string, number> | undefined;
-                  let percentShares: Record<string, number> | undefined;
-                  if (values.expMode === "EXACT") {
-                    exactShares = {};
-                    for (const p of values.selectedParticipants) {
-                      exactShares[p] = parseRupeesToPaise(values.customValues[p] ?? "0") ?? 0;
-                    }
-                  } else if (values.expMode === "PERCENT") {
-                    percentShares = {};
-                    for (const p of values.selectedParticipants) {
-                      percentShares[p] = Number(values.customValues[p] ?? "0") || 0;
-                    }
-                  }
-                  setExpenses((prev) => [
-                    ...prev,
-                    {
-                      id: `exp-${Date.now()}-${prev.length}`,
-                      title: values.expTitle.trim(),
-                      amount_paise: amountPaise,
-                      paid_by: values.expPaidBy,
-                      participants: values.selectedParticipants,
-                      mode: values.expMode,
-                      exact_shares_paise: exactShares,
-                      percent_shares: percentShares,
-                    },
-                  ]);
-                  expenseForm.reset({
-                    expTitle: "",
-                    expAmount: "",
-                    expPaidBy: values.expPaidBy,
-                    expMode: "EQUAL",
-                    selectedParticipants: participants,
-                    customValues: {},
-                  });
-                })()
-              }
-            />
-          </Card>
-
-          {expenses.length > 0 ? (
-            <>
-              <SectionLabel label="Expenses" />
-              <ListGroup>
-                {expenses.map((e, idx) => (
-                  <ListRow
-                    key={e.id}
-                    label={e.title}
-                    subtitle={`Paid by ${e.paid_by} · ${e.mode} (${e.participants.length})`}
-                    value={formatPaise(e.amount_paise)}
-                    mono
-                    isLast={idx === expenses.length - 1}
-                    right={
-                      <Pressable
-                        onPress={() => setExpenses((prev) => prev.filter((x) => x.id !== e.id))}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
-                      </Pressable>
-                    }
-                  />
-                ))}
-              </ListGroup>
-            </>
-          ) : null}
-
-          <SectionLabel label="Simplified Settlements" />
-          <Card>
-            <View style={styles.rowBetween}>
-              <Text variant="subtitle">Total Spent</Text>
-              <Badge label={formatPaise(summary.total_spent_paise)} inverted />
-            </View>
-            {summary.transfers.length === 0 ? (
-              <Text variant="muted">All settled — no transfers needed.</Text>
-            ) : (
-              summary.transfers.map((t) => (
-                <Row
-                  key={`${t.from}-${t.to}`}
-                  label={`${t.from} → ${t.to}`}
-                  value={formatPaise(t.amount_paise)}
-                  mono
-                />
-              ))
-            )}
-            {myTransfers.length > 0 ? (
-              <Button
-                label={saving ? "Saving..." : "Save My IOUs & Close"}
-                variant="outline"
-                loading={saving}
-                disabled={saving}
-                onPress={() => void handleSaveMyIous()}
+        {expMode !== "EQUAL" && selectedParticipants.length > 0 ? (
+          <View style={styles.customInputs}>
+            {selectedParticipants.map((p) => (
+              <Input
+                key={`custom-${p}`}
+                label={`${p} (${expMode === "EXACT" ? "₹" : "%"})`}
+                value={customValues[p] ?? ""}
+                onChangeText={(val) =>
+                  expenseForm.setValue(
+                    "customValues",
+                    { ...customValues, [p]: val },
+                    { shouldValidate: true },
+                  )
+                }
+                keyboardType="numeric"
+                mono
+                placeholder={expMode === "EXACT" ? "400" : "50"}
               />
-            ) : null}
-          </Card>
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+            ))}
+          </View>
+        ) : null}
+
+        {expenseForm.formState.errors.customValues?.message ? (
+          <View style={styles.errorBanner}>
+            <RNText style={styles.errorText}>
+              {String(expenseForm.formState.errors.customValues.message)}
+            </RNText>
+          </View>
+        ) : null}
+
+        <Button
+          label="+ Add Expense"
+          variant="outline"
+          onPress={() =>
+            void expenseForm.handleSubmit((values) => {
+              const amountPaise = parseRupeesToPaise(values.expAmount);
+              if (!amountPaise || amountPaise <= 0) return;
+              let exactShares: Record<string, number> | undefined;
+              let percentShares: Record<string, number> | undefined;
+              if (values.expMode === "EXACT") {
+                exactShares = {};
+                for (const p of values.selectedParticipants) {
+                  exactShares[p] = parseRupeesToPaise(values.customValues[p] ?? "0") ?? 0;
+                }
+              } else if (values.expMode === "PERCENT") {
+                percentShares = {};
+                for (const p of values.selectedParticipants) {
+                  percentShares[p] = Number(values.customValues[p] ?? "0") || 0;
+                }
+              }
+              setExpenses((prev) => [
+                ...prev,
+                {
+                  id: `exp-${Date.now()}-${prev.length}`,
+                  title: values.expTitle.trim(),
+                  amount_paise: amountPaise,
+                  paid_by: values.expPaidBy,
+                  participants: values.selectedParticipants,
+                  mode: values.expMode,
+                  exact_shares_paise: exactShares,
+                  percent_shares: percentShares,
+                },
+              ]);
+              expenseForm.reset({
+                expTitle: "",
+                expAmount: "",
+                expPaidBy: values.expPaidBy,
+                expMode: "EQUAL",
+                selectedParticipants: participants,
+                customValues: {},
+              });
+            })()
+          }
+        />
+      </HudCard>
+
+      {expenses.length > 0 ? (
+        <DataTable
+          title="Expenses"
+          rows={expenses}
+          columns={expenseColumns}
+          rowKey={(e) => e.id}
+          density={density}
+          onDensityChange={setDensity}
+        />
+      ) : (
+        <HudEmpty
+          icon="receipt-outline"
+          title="No split expenses yet"
+          hint="Add an expense above to calculate simplified settlements."
+        />
+      )}
+
+      <SectionLabel label="Simplified Settlements" />
+      <DataTable
+        title="Transfers"
+        rows={summary.transfers}
+        columns={transferColumns}
+        rowKey={(t) => `${t.from}-${t.to}`}
+        density={density}
+        emptyLabel="All settled — no transfers needed."
+      />
+      <View style={styles.totalRow}>
+        <Text variant="muted">Total Spent</Text>
+        <Badge label={formatPaise(summary.total_spent_paise)} inverted />
+      </View>
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    safe: { flex: 1, backgroundColor: palette.bg },
-    body: { padding: 20, gap: 14, paddingBottom: 40 },
-    rowBetween: {
+    statsRow: { flexDirection: "row", gap: 8 },
+    totalRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 12,
+      paddingHorizontal: 4,
+      ...TABULAR_NUMS,
     },
     chipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
@@ -462,12 +518,7 @@ const createStyles = (palette: ThemePalette) =>
       borderColor: palette.borderStrong,
       backgroundColor: palette.surfaceAlt,
     },
-    chipActive: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
-    },
     chipText: { fontSize: 13, fontWeight: "600", color: palette.fg },
-    chipTextActive: { color: palette.invertedFg },
     addPersonRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     customInputs: { gap: 10 },
     errorBanner: {

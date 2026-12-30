@@ -3,21 +3,40 @@ import { CURATED_EXERCISES, estimate1RM } from "@spine/core";
 import type { WorkoutSetType } from "@spine/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { Alert, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import {
-  Alert,
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
-import { ModalSafeArea, NavHeader, Screen, SectionLabel } from "../../components/primitives";
-import { Badge, Button, Card, ErrorBanner, LoadingState, Text } from "../../components/ui";
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  ProgressBar,
+  StatTile,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { NavHeader, Screen, SectionLabel } from "../../components/primitives";
+import { Badge, Button, ErrorBanner, LoadingState } from "../../components/ui";
 import { useHealthStore } from "../../state/health-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
+
+interface ExerciseCatalogRow {
+  name: string;
+  muscle_group: string;
+  equipment: string;
+  isCustom: boolean;
+}
+
+const SET_TYPES: readonly { value: WorkoutSetType; label: string }[] = [
+  { value: "WARMUP", label: "Warmup" },
+  { value: "WORKING", label: "Working" },
+  { value: "DROP", label: "Drop" },
+  { value: "FAILURE", label: "Failure" },
+];
 
 function formatRest(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -29,6 +48,7 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const healthAccent = getModuleAccent("health", palette.isDark);
 
   const workouts = useKnowledgeSafeWorkouts();
   const loading = useHealthStore((s) => s.loading);
@@ -66,6 +86,8 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
   const [exQuery, setExQuery] = useState("");
   const [newExName, setNewExName] = useState("");
   const [newExMuscle, setNewExMuscle] = useState("Chest");
+  const [exDensity, setExDensity] = useState<TableDensity>("compact");
+  const [exSort, setExSort] = useState<TableSort>({ key: "name", dir: "asc" });
 
   useEffect(() => {
     const first = workout?.payload.exercise_names[0];
@@ -87,7 +109,17 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
     [workoutSets, workoutId],
   );
 
-  const allExercises = useMemo(() => {
+  const totalVolume = useMemo(
+    () => setsForWorkout.reduce((acc, s) => acc + s.payload.weight_kg * s.payload.reps, 0),
+    [setsForWorkout],
+  );
+
+  const prTotal = useMemo(
+    () => setsForWorkout.filter((s) => s.payload.is_pr).length,
+    [setsForWorkout],
+  );
+
+  const allExercises = useMemo((): ExerciseCatalogRow[] => {
     const custom = customExercises.map((e) => ({
       name: e.payload.name,
       muscle_group: e.payload.muscle_group,
@@ -95,13 +127,47 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
       isCustom: true,
     }));
     const seeded = CURATED_EXERCISES.map((e) => ({ ...e, isCustom: false }));
-    return [...custom, ...seeded].filter(
+    const filtered = [...custom, ...seeded].filter(
       (e) =>
         !exQuery.trim() ||
         e.name.toLowerCase().includes(exQuery.trim().toLowerCase()) ||
         e.muscle_group.toLowerCase().includes(exQuery.trim().toLowerCase()),
     );
-  }, [customExercises, exQuery]);
+    filtered.sort((a, b) => {
+      const cmp =
+        exSort.key === "muscle"
+          ? a.muscle_group.localeCompare(b.muscle_group)
+          : a.name.localeCompare(b.name);
+      return exSort.dir === "asc" ? cmp : -cmp;
+    });
+    return filtered;
+  }, [customExercises, exQuery, exSort]);
+
+  const exerciseColumns = useMemo<readonly DataColumn<ExerciseCatalogRow>[]>(
+    () => [
+      {
+        key: "name",
+        label: "Exercise",
+        sortable: true,
+        render: (row) => <CellText>{row.name}</CellText>,
+      },
+      {
+        key: "muscle",
+        label: "Muscle",
+        width: 96,
+        sortable: true,
+        render: (row) => <CellText color={healthAccent.fg}>{row.muscle_group}</CellText>,
+      },
+      {
+        key: "equipment",
+        label: "Equip",
+        width: 78,
+        align: "right",
+        render: (row) => <CellText muted>{row.equipment}</CellText>,
+      },
+    ],
+    [healthAccent.fg],
+  );
 
   if (!workout) {
     return (
@@ -109,9 +175,11 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
         {loading ? (
           <LoadingState label="Loading workout..." />
         ) : (
-          <Card>
-            <Text variant="muted">Workout not found.</Text>
-          </Card>
+          <HudEmpty
+            icon="barbell-outline"
+            title="Workout not found"
+            hint="This workout may have been deleted."
+          />
         )}
       </Screen>
     );
@@ -148,11 +216,14 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
           right={
             <View style={styles.headerRight}>
               {!workout.payload.ended_at_ms ? (
-                <Pressable onPress={() => void finishWorkout(workout.id)} style={styles.finishPill}>
-                  <RNText style={styles.finishText}>Finish</RNText>
+                <Pressable
+                  onPress={() => void finishWorkout(workout.id)}
+                  style={[styles.finishPill, { backgroundColor: healthAccent.fg }]}
+                >
+                  <RNText style={[styles.finishText, { color: palette.accentFg }]}>Finish</RNText>
                 </Pressable>
               ) : (
-                <Badge label="Done" />
+                <Badge label="Done" tone="success" />
               )}
               <Pressable
                 onPress={() =>
@@ -180,15 +251,38 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
     >
       <View style={styles.stack}>
         <ErrorBanner message={healthError} onDismiss={clearHealthError} />
+
+        <View style={styles.tileRow}>
+          <StatTile
+            label="Sets"
+            value={`${setsForWorkout.length}`}
+            icon="layers-outline"
+            color={healthAccent.fg}
+          />
+          <StatTile label="Volume" value={`${Math.round(totalVolume)} kg`} icon="barbell-outline" />
+          <StatTile
+            label="PRs"
+            value={`${prTotal}`}
+            icon="trophy-outline"
+            color={prTotal > 0 ? palette.warning : undefined}
+          />
+        </View>
+
         {restSeconds > 0 ? (
-          <Card style={styles.restBanner}>
+          <HudCard accent={palette.warning}>
             <View style={styles.rowBetween}>
               <View style={styles.restLeft}>
-                <Ionicons name="timer-outline" size={18} color={palette.invertedFg} />
+                <Ionicons name="timer-outline" size={18} color={palette.warning} />
                 <RNText style={styles.restLabel}>Rest Timer</RNText>
               </View>
-              <RNText style={styles.restTime}>{formatRest(restSeconds)}</RNText>
+              <RNText style={[styles.restTime, { color: palette.warning }, TABULAR_NUMS]}>
+                {formatRest(restSeconds)}
+              </RNText>
             </View>
+            <ProgressBar
+              pct={restDuration > 0 ? Math.round((restSeconds / restDuration) * 100) : 0}
+              color={palette.warning}
+            />
             <View style={styles.restActions}>
               <Pressable onPress={() => setRestSeconds((s) => s + 15)} style={styles.restBtn}>
                 <RNText style={styles.restBtnText}>+15s</RNText>
@@ -197,14 +291,16 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                 <RNText style={styles.restBtnText}>Skip</RNText>
               </Pressable>
             </View>
-          </Card>
+          </HudCard>
         ) : null}
 
-        <Card style={styles.loggerCard}>
+        <HudCard accent={healthAccent.fg}>
           <View style={styles.rowBetween}>
             <SectionLabel label="Log Set" />
             <Pressable onPress={() => setPickerOpen(true)} hitSlop={6}>
-              <RNText style={styles.inlineLink}>Change Exercise</RNText>
+              <RNText style={[styles.inlineLink, { color: healthAccent.fg }]}>
+                Change Exercise
+              </RNText>
             </Pressable>
           </View>
 
@@ -215,20 +311,12 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
             <Ionicons name="chevron-down" size={16} color={palette.fgMuted} />
           </Pressable>
 
-          <View style={styles.typeRow}>
-            {(["WARMUP", "WORKING", "DROP", "FAILURE"] as const).map((t) => {
-              const active = setType === t;
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => setSetType(t)}
-                  style={[styles.typeChip, active && styles.typeChipActive]}
-                >
-                  <RNText style={[styles.typeText, active && styles.typeTextActive]}>{t}</RNText>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ChipRow<WorkoutSetType>
+            options={SET_TYPES}
+            value={setType}
+            onChange={setSetType}
+            accent={healthAccent.fg}
+          />
 
           <View style={styles.inputsRow}>
             <View style={styles.inputCol}>
@@ -237,7 +325,7 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                 value={weightInput}
                 onChangeText={setWeightInput}
                 keyboardType="numeric"
-                style={styles.numInput}
+                style={[styles.numInput, TABULAR_NUMS]}
               />
             </View>
             <View style={styles.inputCol}>
@@ -246,7 +334,7 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                 value={repsInput}
                 onChangeText={setRepsInput}
                 keyboardType="numeric"
-                style={styles.numInput}
+                style={[styles.numInput, TABULAR_NUMS]}
               />
             </View>
             <View style={styles.inputCol}>
@@ -255,7 +343,7 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                 value={rpeInput}
                 onChangeText={setRpeInput}
                 keyboardType="numeric"
-                style={styles.numInput}
+                style={[styles.numInput, TABULAR_NUMS]}
               />
             </View>
           </View>
@@ -269,124 +357,146 @@ export function WorkoutDetailScreen({ workoutId }: { workoutId: string }) {
                   style={[styles.presetChip, restDuration === sec && styles.presetChipActive]}
                 >
                   <RNText
-                    style={[styles.presetText, restDuration === sec && styles.typeTextActive]}
+                    style={[
+                      styles.presetText,
+                      TABULAR_NUMS,
+                      restDuration === sec && styles.typeTextActive,
+                    ]}
                   >
                     {sec}s
                   </RNText>
                 </Pressable>
               ))}
             </View>
-            <Button label="+ Log Set" size="sm" onPress={() => void handleLogSet()} />
+            <Button
+              label="+ Log Set"
+              size="sm"
+              variant="accent"
+              onPress={() => void handleLogSet()}
+            />
           </View>
-        </Card>
+        </HudCard>
 
-        {exerciseNames.map((exName) => {
-          const exSets = setsForWorkout.filter((s) => s.payload.exercise_name === exName);
-          return (
-            <Card key={exName} style={styles.exCard}>
-              <View style={styles.rowBetween}>
-                <RNText style={styles.exCardTitle}>{exName}</RNText>
-                <Pressable onPress={() => setSelectedExercise(exName)} hitSlop={6}>
-                  <RNText style={styles.inlineLink}>Select</RNText>
-                </Pressable>
-              </View>
-              {exSets.length === 0 ? (
-                <Text variant="caption">No sets logged yet.</Text>
-              ) : (
-                exSets.map((setRec, idx) => (
-                  <View key={setRec.id} style={styles.setRow}>
-                    <RNText style={styles.setNum}>#{idx + 1}</RNText>
-                    <Badge label={setRec.payload.set_type} />
-                    <RNText style={styles.setStats}>
-                      {setRec.payload.weight_kg} kg × {setRec.payload.reps}
-                      {setRec.payload.rpe ? ` · RPE ${setRec.payload.rpe}` : ""}
-                    </RNText>
-                    <RNText style={styles.set1RM}>
-                      1RM {estimate1RM(setRec.payload.weight_kg, setRec.payload.reps)}
-                    </RNText>
-                    {setRec.payload.is_pr ? <Badge label="PR" inverted /> : null}
-                    <Pressable onPress={() => void deleteWorkoutSet(setRec.id)} hitSlop={6}>
-                      <Ionicons name="close" size={15} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                ))
-              )}
-            </Card>
-          );
-        })}
+        {exerciseNames.length === 0 ? (
+          <HudEmpty
+            icon="barbell-outline"
+            title="No exercises yet"
+            hint="Tap Change Exercise above to pick an exercise and log your first set."
+            action={
+              <Button
+                label="Pick Exercise"
+                size="sm"
+                variant="accent"
+                onPress={() => setPickerOpen(true)}
+              />
+            }
+          />
+        ) : (
+          exerciseNames.map((exName) => {
+            const exSets = setsForWorkout.filter((s) => s.payload.exercise_name === exName);
+            const hasPr = exSets.some((s) => s.payload.is_pr);
+            return (
+              <HudCard key={exName} accent={hasPr ? palette.warning : healthAccent.fg}>
+                <View style={styles.rowBetween}>
+                  <RNText style={styles.exCardTitle}>{exName}</RNText>
+                  <Pressable onPress={() => setSelectedExercise(exName)} hitSlop={6}>
+                    <RNText style={[styles.inlineLink, { color: healthAccent.fg }]}>Select</RNText>
+                  </Pressable>
+                </View>
+                {exSets.length === 0 ? (
+                  <RNText style={styles.emptySetsText}>No sets logged yet.</RNText>
+                ) : (
+                  exSets.map((setRec, idx) => (
+                    <View key={setRec.id} style={styles.setRow}>
+                      <RNText style={[styles.setNum, TABULAR_NUMS]}>#{idx + 1}</RNText>
+                      <Badge label={setRec.payload.set_type} />
+                      <RNText style={[styles.setStats, TABULAR_NUMS]}>
+                        {setRec.payload.weight_kg} kg × {setRec.payload.reps}
+                        {setRec.payload.rpe ? ` · RPE ${setRec.payload.rpe}` : ""}
+                      </RNText>
+                      <RNText style={[styles.set1RM, TABULAR_NUMS]}>
+                        1RM {estimate1RM(setRec.payload.weight_kg, setRec.payload.reps)}
+                      </RNText>
+                      {setRec.payload.is_pr ? <Badge label="PR" tone="warning" /> : null}
+                      <Pressable onPress={() => void deleteWorkoutSet(setRec.id)} hitSlop={6}>
+                        <Ionicons name="close" size={15} color={palette.fgMuted} />
+                      </Pressable>
+                    </View>
+                  ))
+                )}
+              </HudCard>
+            );
+          })
+        )}
       </View>
 
-      <Modal
+      <BottomSheet
         visible={pickerOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setPickerOpen(false)}
+        tall
+        title="Select Exercise"
+        subtitle="Curated exercises & custom library"
+        onClose={() => setPickerOpen(false)}
+        footer={<Button label="Done" variant="accent" onPress={() => setPickerOpen(false)} />}
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Text variant="subtitle">Select Exercise</Text>
-            <Button label="Done" size="sm" onPress={() => setPickerOpen(false)} />
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+        <TextInput
+          value={exQuery}
+          onChangeText={setExQuery}
+          placeholder="Search exercises or muscle group..."
+          placeholderTextColor={palette.fgSubtle}
+          style={styles.searchInput}
+        />
+
+        <HudCard accent={healthAccent.fg}>
+          <SectionLabel label="Add Custom Exercise" />
+          <View style={styles.inlineAdd}>
             <TextInput
-              value={exQuery}
-              onChangeText={setExQuery}
-              placeholder="Search exercises or muscle group..."
+              value={newExName}
+              onChangeText={setNewExName}
+              placeholder="Exercise name"
               placeholderTextColor={palette.fgSubtle}
-              style={styles.searchInput}
+              style={[styles.searchInput, styles.flex]}
             />
-            <Card style={styles.customExCard}>
-              <SectionLabel label="Add Custom Exercise" />
-              <View style={styles.inlineAdd}>
-                <TextInput
-                  value={newExName}
-                  onChangeText={setNewExName}
-                  placeholder="Exercise name"
-                  placeholderTextColor={palette.fgSubtle}
-                  style={[styles.searchInput, styles.flex]}
-                />
-                <TextInput
-                  value={newExMuscle}
-                  onChangeText={setNewExMuscle}
-                  placeholder="Muscle"
-                  placeholderTextColor={palette.fgSubtle}
-                  style={[styles.searchInput, { width: 92 }]}
-                />
-                <Button
-                  label="Add"
-                  size="sm"
-                  onPress={() => {
-                    if (!newExName.trim()) return;
-                    void createCustomExercise({
-                      name: newExName.trim(),
-                      muscleGroup: newExMuscle.trim() || "Other",
-                    });
-                    setSelectedExercise(newExName.trim());
-                    setNewExName("");
-                    setPickerOpen(false);
-                  }}
-                />
-              </View>
-            </Card>
-            {allExercises.map((ex) => (
-              <Pressable
-                key={`${ex.name}-${ex.muscle_group}`}
-                onPress={() => {
-                  setSelectedExercise(ex.name);
-                  setPickerOpen(false);
-                }}
-              >
-                <Card style={styles.exOption}>
-                  <RNText style={styles.exOptionName}>{ex.name}</RNText>
-                  <RNText style={styles.exOptionMeta}>
-                    {ex.muscle_group} · {ex.equipment}
-                  </RNText>
-                </Card>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+            <TextInput
+              value={newExMuscle}
+              onChangeText={setNewExMuscle}
+              placeholder="Muscle"
+              placeholderTextColor={palette.fgSubtle}
+              style={[styles.searchInput, { width: 92 }]}
+            />
+            <Button
+              label="Add"
+              size="sm"
+              variant="accent"
+              onPress={() => {
+                if (!newExName.trim()) return;
+                void createCustomExercise({
+                  name: newExName.trim(),
+                  muscleGroup: newExMuscle.trim() || "Other",
+                });
+                setSelectedExercise(newExName.trim());
+                setNewExName("");
+                setPickerOpen(false);
+              }}
+            />
+          </View>
+        </HudCard>
+
+        <DataTable
+          title="Exercise Library (Tap to Select)"
+          rows={allExercises}
+          columns={exerciseColumns}
+          rowKey={(ex) => `${ex.name}-${ex.muscle_group}`}
+          density={exDensity}
+          onDensityChange={setExDensity}
+          sort={exSort}
+          onSortChange={setExSort}
+          emptyLabel="No matching exercises found."
+          onRowPress={(ex) => {
+            setSelectedExercise(ex.name);
+            setPickerOpen(false);
+          }}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -399,15 +509,14 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
     stack: { gap: 14 },
+    tileRow: { flexDirection: "row", gap: 8 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
     finishPill: {
-      paddingHorizontal: 11,
-      paddingVertical: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
       borderRadius: 999,
-      backgroundColor: palette.invertedBg,
     },
-    finishText: { fontSize: 12, fontWeight: "700", color: palette.invertedFg },
-    restBanner: { backgroundColor: palette.invertedBg, gap: 10 },
+    finishText: { fontSize: 12, fontWeight: "700" },
     rowBetween: {
       flexDirection: "row",
       alignItems: "center",
@@ -415,24 +524,23 @@ const createStyles = (palette: ThemePalette) =>
       gap: 8,
     },
     restLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
-    restLabel: { fontSize: 13.5, fontWeight: "700", color: palette.invertedFg },
+    restLabel: { fontSize: 13.5, fontWeight: "700", color: palette.fg },
     restTime: {
       fontFamily: MONO_FONT,
       fontSize: 22,
       fontWeight: "800",
-      color: palette.invertedFg,
-      ...TABULAR_NUMS,
     },
     restActions: { flexDirection: "row", gap: 8 },
     restBtn: {
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 8,
-      backgroundColor: palette.invertedSurface,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.bgSecondary,
     },
-    restBtnText: { fontSize: 12, fontWeight: "700", color: palette.invertedFg },
-    loggerCard: { gap: 12 },
-    inlineLink: { fontSize: 12.5, fontWeight: "700", color: palette.accent },
+    restBtnText: { fontSize: 12, fontWeight: "700", color: palette.fg },
+    inlineLink: { fontSize: 12.5, fontWeight: "700" },
     exPickerTrigger: {
       flexDirection: "row",
       alignItems: "center",
@@ -445,19 +553,6 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surfaceAlt,
     },
     exName: { fontSize: 15, fontWeight: "700", color: palette.fg, flex: 1 },
-    typeRow: { flexDirection: "row", gap: 6 },
-    typeChip: {
-      flex: 1,
-      paddingVertical: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
-      alignItems: "center",
-    },
-    typeChipActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    typeText: { fontSize: 11, fontWeight: "700", color: palette.fgMuted },
-    typeTextActive: { color: palette.invertedFg },
     inputsRow: { flexDirection: "row", gap: 8 },
     inputCol: { flex: 1, gap: 4 },
     inputLabel: { fontSize: 11.5, fontWeight: "600", color: palette.fgMuted },
@@ -471,7 +566,6 @@ const createStyles = (palette: ThemePalette) =>
       fontSize: 15,
       fontWeight: "700",
       color: palette.fg,
-      ...TABULAR_NUMS,
     },
     restPresets: { flexDirection: "row", gap: 6 },
     presetChip: {
@@ -483,25 +577,14 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surfaceAlt,
     },
     presetChipActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    presetText: { fontSize: 11.5, fontWeight: "700", color: palette.fgMuted, ...TABULAR_NUMS },
-    exCard: { gap: 8 },
+    presetText: { fontSize: 11.5, fontWeight: "700", color: palette.fgMuted },
+    typeTextActive: { color: palette.invertedFg },
     exCardTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
+    emptySetsText: { fontSize: 12.5, color: palette.fgMuted },
     setRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3 },
-    setNum: { fontSize: 12, fontWeight: "700", color: palette.fgMuted, width: 22, ...TABULAR_NUMS },
-    setStats: { flex: 1, fontSize: 13, fontWeight: "600", color: palette.fg, ...TABULAR_NUMS },
-    set1RM: { fontSize: 11.5, color: palette.fgMuted, ...TABULAR_NUMS },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    modalBody: { padding: 16, gap: 10 },
+    setNum: { fontSize: 12, fontWeight: "700", color: palette.fgMuted, width: 22 },
+    setStats: { flex: 1, fontSize: 13, fontWeight: "600", color: palette.fg },
+    set1RM: { fontSize: 11.5, color: palette.fgMuted },
     searchInput: {
       height: 40,
       paddingHorizontal: 12,
@@ -512,9 +595,5 @@ const createStyles = (palette: ThemePalette) =>
       fontSize: 14,
       color: palette.fg,
     },
-    customExCard: { gap: 8 },
     inlineAdd: { flexDirection: "row", alignItems: "center", gap: 6 },
-    exOption: { gap: 2, padding: 12 },
-    exOptionName: { fontSize: 14, fontWeight: "700", color: palette.fg },
-    exOptionMeta: { fontSize: 12, color: palette.fgMuted },
   });

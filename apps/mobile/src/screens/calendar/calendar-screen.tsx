@@ -15,24 +15,28 @@ import {
 } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Linking,
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Linking, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { EventFormModal } from "../../components/calendar/event-form-modal";
 import { IcsModal } from "../../components/calendar/ics-modal";
 import { TeamsTimelineGrid, format12hRange } from "../../components/calendar/teams-timeline-grid";
 import { TimeBlockModal } from "../../components/calendar/time-block-modal";
-import { ModalSafeArea, NavHeader, Screen, SwitchRow } from "../../components/primitives";
+import {
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { Screen, SwitchRow } from "../../components/primitives";
 import {
   Badge,
   Button,
-  Card,
   ErrorBanner,
   LoadingState,
   MarkdownPreview,
@@ -42,10 +46,18 @@ import { useCalendarStore } from "../../state/calendar-store";
 import { useFinanceStore } from "../../state/finance-store";
 import { useHabitsStore } from "../../state/habits-store";
 import { useTasksStore } from "../../state/tasks-store";
-import { useThemePalette } from "../../theme/bw";
+import { useXpStore } from "../../state/xp-store";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
-type CalendarViewMode = "agenda" | "day";
+type CalendarViewMode = "agenda" | "day" | "records";
+
+const VIEW_OPTIONS: readonly { value: CalendarViewMode; label: string }[] = [
+  { value: "agenda", label: "Agenda" },
+  { value: "day", label: "Day Grid" },
+  { value: "records", label: "Records" },
+];
 
 function getWeekDates(anchorDate: string): string[] {
   const dt = parseDateString(anchorDate);
@@ -86,7 +98,9 @@ function addOneHour(hhmm: string): string {
 export function CalendarScreen() {
   const router = useRouter();
   const palette = useThemePalette();
-  const styles = useMemo(() => createStyles(palette), [palette]);
+  const styles = useThemedStyles(createStyles);
+  const calendarAccent = getModuleAccent("calendar", palette.isDark);
+  const { summary: xpSummary, loadXp } = useXpStore();
   const {
     allEvents,
     overlaysEnabled,
@@ -123,8 +137,9 @@ export function CalendarScreen() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [miniMonthOpen, setMiniMonthOpen] = useState(false);
-  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [tableDensity, setTableDensity] = useState<TableDensity>("comfortable");
+  const [tableSort, setTableSort] = useState<TableSort>({ key: "date", dir: "asc" });
 
   const [formOpen, setFormOpen] = useState(false);
   const [slotStartTime, setSlotStartTime] = useState<string | undefined>(undefined);
@@ -142,7 +157,8 @@ export function CalendarScreen() {
     void loadTasks();
     void loadHabits();
     void fetchGcalStatus();
-  }, [loadEvents, loadTasks, loadHabits, fetchGcalStatus]);
+    void loadXp();
+  }, [loadEvents, loadTasks, loadHabits, fetchGcalStatus, loadXp]);
 
   const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
 
@@ -229,6 +245,98 @@ export function CalendarScreen() {
     return Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i));
   }, [selectedDate]);
 
+  const todayEventsCount = useMemo(
+    () => (occurrencesByDate.get(todayStr) ?? []).length,
+    [occurrencesByDate, todayStr],
+  );
+
+  const todayBlocksCount = useMemo(
+    () =>
+      (occurrencesByDate.get(todayStr) ?? []).filter((o) => o.payload.kind === "TIME_BLOCK").length,
+    [occurrencesByDate, todayStr],
+  );
+
+  const todayTasksCount = useMemo(
+    () => (overlaysByDate.get(todayStr) ?? []).filter((ov) => ov.kind === "TASK_DUE").length,
+    [overlaysByDate, todayStr],
+  );
+
+  const sortedOccurrences = useMemo(() => {
+    const list = [...occurrences];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (tableSort.key === "date") {
+        cmp = a.occurrenceDate.localeCompare(b.occurrenceDate);
+        if (cmp === 0) {
+          cmp = (a.payload.start_time_hhmm ?? "").localeCompare(b.payload.start_time_hhmm ?? "");
+        }
+      } else if (tableSort.key === "time") {
+        cmp = (a.payload.start_time_hhmm ?? "").localeCompare(b.payload.start_time_hhmm ?? "");
+      } else if (tableSort.key === "title") {
+        cmp = a.payload.title.localeCompare(b.payload.title);
+      } else if (tableSort.key === "kind") {
+        cmp = a.payload.kind.localeCompare(b.payload.kind);
+      }
+      return tableSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [occurrences, tableSort]);
+
+  const recordColumns = useMemo<DataColumn<CalendarOccurrence>[]>(
+    () => [
+      {
+        key: "date",
+        label: "Date",
+        width: 96,
+        sortable: true,
+        render: (occ) => <CellText mono>{occ.occurrenceDate}</CellText>,
+      },
+      {
+        key: "time",
+        label: "Time",
+        width: 74,
+        sortable: true,
+        render: (occ) => (
+          <CellText mono muted>
+            {occ.payload.is_all_day ? "All day" : (occ.payload.start_time_hhmm ?? "—")}
+          </CellText>
+        ),
+      },
+      {
+        key: "title",
+        label: "Event",
+        sortable: true,
+        render: (occ) => <CellText>{occ.payload.title}</CellText>,
+      },
+      {
+        key: "kind",
+        label: "Type",
+        width: 78,
+        align: "right",
+        sortable: true,
+        render: (occ) => (
+          <CellText
+            mono
+            color={
+              occ.payload.is_blocking_reminder
+                ? palette.danger
+                : occ.payload.kind === "TIME_BLOCK"
+                  ? palette.accent
+                  : calendarAccent.fg
+            }
+          >
+            {occ.payload.kind === "TIME_BLOCK"
+              ? "BLOCK"
+              : occ.payload.kind === "REMINDER"
+                ? "REMIND"
+                : "EVENT"}
+          </CellText>
+        ),
+      },
+    ],
+    [calendarAccent.fg, palette.accent, palette.danger],
+  );
+
   const monthLabel = parseDateString(selectedDate).toLocaleDateString(undefined, {
     month: "long",
     year: "numeric",
@@ -273,7 +381,7 @@ export function CalendarScreen() {
       scroll={false}
       contentStyle={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, flex: 1 }}
     >
-      {/* Teams-style Top Header Bar */}
+      {/* Top Header Bar */}
       <View style={styles.topHeader}>
         <Pressable onPress={() => setMiniMonthOpen((v) => !v)} style={styles.monthDropdownBtn}>
           <RNText style={styles.monthHeaderText}>{monthLabel}</RNText>
@@ -290,14 +398,9 @@ export function CalendarScreen() {
             accessibilityLabel="Jump to Today"
             style={styles.todayIconBtn}
           >
-            <RNText style={styles.todayIconText}>{parseDateString(todayStr).getDate()}</RNText>
-          </Pressable>
-
-          <Pressable onPress={() => setViewMenuOpen(true)} style={styles.viewDropdownBtn}>
-            <RNText style={styles.viewDropdownText}>
-              {viewMode === "agenda" ? "Agenda" : "Day"}
+            <RNText style={[styles.todayIconText, TABULAR_NUMS]}>
+              {parseDateString(todayStr).getDate()}
             </RNText>
-            <Ionicons name="chevron-down" size={13} color={palette.fg} />
           </Pressable>
 
           <Pressable
@@ -308,6 +411,16 @@ export function CalendarScreen() {
             <Ionicons name="ellipsis-horizontal" size={18} color={palette.fg} />
           </Pressable>
         </View>
+      </View>
+
+      {/* View Switcher */}
+      <View style={styles.viewChipBar}>
+        <ChipRow
+          options={VIEW_OPTIONS}
+          value={viewMode}
+          onChange={setViewMode}
+          accent={calendarAccent.fg}
+        />
       </View>
 
       {/* Collapsible Mini Month Drawer (Teams-style) */}
@@ -457,21 +570,67 @@ export function CalendarScreen() {
           onPressOverlay={openCalendarOverlay}
           onPressSlot={(date, hhmm) => openNewEvent(date, hhmm)}
         />
+      ) : viewMode === "records" ? (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.recordsScroll}
+        >
+          <HudHero
+            kicker="Time Grid"
+            title={monthLabel}
+            summary={xpSummary}
+            accent={calendarAccent.fg}
+            stats={[
+              { label: "Today Events", value: `${todayEventsCount}` },
+              { label: "Time Blocks", value: `${todayBlocksCount}`, color: calendarAccent.fg },
+              { label: "Tasks Due", value: `${todayTasksCount}` },
+            ]}
+          />
+          <DataTable
+            title="Scheduled Events & Blocks"
+            rows={sortedOccurrences}
+            columns={recordColumns}
+            rowKey={(occ) => occ.occurrenceId}
+            onRowPress={(occ) => setDetailEvent(occ.record)}
+            density={tableDensity}
+            onDensityChange={setTableDensity}
+            sort={tableSort}
+            onSortChange={setTableSort}
+            emptyLabel="No events in this date range."
+          />
+        </ScrollView>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.agendaScroll}
         >
+          <View style={styles.heroWrap}>
+            <HudHero
+              kicker="Time Grid"
+              title={formatDaySectionHeader(selectedDate, todayStr)}
+              summary={xpSummary}
+              accent={calendarAccent.fg}
+              stats={[
+                { label: "Today Events", value: `${todayEventsCount}` },
+                { label: "Time Blocks", value: `${todayBlocksCount}`, color: calendarAccent.fg },
+                { label: "Tasks Due", value: `${todayTasksCount}` },
+              ]}
+            />
+          </View>
+
           {allEvents.length === 0 && overlays.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <Card style={styles.emptyCard}>
-                <Text variant="subtitle">Your Calendar is Clear</Text>
-                <Text variant="muted">
-                  Tap + to schedule an event or time-block a task on your calendar.
-                </Text>
-                <Button label="+ New Event" onPress={() => openNewEvent(selectedDate)} />
-              </Card>
-            </View>
+            <HudEmpty
+              icon="calendar-outline"
+              title="Your Calendar is Clear"
+              hint="Tap + to schedule an event or time-block a task on your calendar."
+              action={
+                <Button
+                  label="+ New Event"
+                  variant="accent"
+                  onPress={() => openNewEvent(selectedDate)}
+                />
+              }
+            />
           ) : (
             agendaDays.map((day) => {
               const dayOccs = occurrencesByDate.get(day) ?? [];
@@ -482,7 +641,7 @@ export function CalendarScreen() {
                     <RNText
                       style={[
                         styles.agendaDayTitle,
-                        day === todayStr && styles.agendaDayTitleToday,
+                        day === todayStr && { color: calendarAccent.fg },
                       ]}
                     >
                       {formatDaySectionHeader(day, todayStr)}
@@ -494,77 +653,87 @@ export function CalendarScreen() {
                       <RNText style={styles.noEventsText}>No events · Tap to add</RNText>
                     </Pressable>
                   ) : (
-                    <>
+                    <View style={styles.agendaCardList}>
                       {dayOccs.map((occ) => {
                         const p = occ.payload;
                         const duration = formatDurationLabel(p.start_time_hhmm, p.end_time_hhmm);
+                        const railColor = p.is_blocking_reminder
+                          ? palette.danger
+                          : p.kind === "TIME_BLOCK"
+                            ? palette.accent
+                            : calendarAccent.fg;
                         return (
-                          <Pressable
+                          <HudCard
                             key={occ.occurrenceId}
+                            accent={railColor}
                             onPress={() => setDetailEvent(occ.record)}
-                            style={styles.agendaItemRow}
                           >
-                            <View style={styles.agendaTimeCol}>
-                              <RNText style={styles.agendaTimePrimary}>
-                                {p.is_all_day ? "All day" : format12hRange(p.start_time_hhmm, null)}
-                              </RNText>
-                              {duration && !p.is_all_day ? (
-                                <RNText style={styles.agendaDuration}>{duration}</RNText>
-                              ) : null}
-                            </View>
-                            <View
-                              style={[styles.agendaAccent, { backgroundColor: palette.invertedBg }]}
-                            />
-                            <View style={styles.agendaInfoCol}>
-                              <RNText style={styles.agendaItemTitle} numberOfLines={2}>
-                                {p.title}
-                              </RNText>
-                              {p.location ? (
-                                <RNText style={styles.agendaItemMeta} numberOfLines={1}>
-                                  {p.location}
+                            <View style={styles.questRow}>
+                              <View style={styles.agendaTimeCol}>
+                                <RNText style={[styles.agendaTimePrimary, TABULAR_NUMS]}>
+                                  {p.is_all_day
+                                    ? "All day"
+                                    : format12hRange(p.start_time_hhmm, null)}
                                 </RNText>
-                              ) : null}
-                              <View style={styles.agendaPills}>
-                                {p.kind === "TIME_BLOCK" ? (
-                                  <Badge label="Time Block" inverted />
-                                ) : null}
-                                {p.recurrence_rule !== "NONE" ? (
-                                  <Badge label={formatRecurrenceLabel(p.recurrence_rule)} />
-                                ) : null}
-                                {p.is_blocking_reminder ? (
-                                  <Badge label="Blocking" inverted />
+                                {duration && !p.is_all_day ? (
+                                  <RNText style={[styles.agendaDuration, TABULAR_NUMS]}>
+                                    {duration}
+                                  </RNText>
                                 ) : null}
                               </View>
+                              <View style={styles.agendaInfoCol}>
+                                <RNText style={styles.agendaItemTitle} numberOfLines={2}>
+                                  {p.title}
+                                </RNText>
+                                {p.location ? (
+                                  <RNText style={styles.agendaItemMeta} numberOfLines={1}>
+                                    {p.location}
+                                  </RNText>
+                                ) : null}
+                                <View style={styles.agendaPills}>
+                                  {p.kind === "TIME_BLOCK" ? (
+                                    <Badge label="Time Block" tone="accent" />
+                                  ) : null}
+                                  {p.kind === "REMINDER" ? (
+                                    <Badge label="Reminder" tone="warning" />
+                                  ) : null}
+                                  {p.recurrence_rule !== "NONE" ? (
+                                    <Badge label={formatRecurrenceLabel(p.recurrence_rule)} />
+                                  ) : null}
+                                  {p.is_blocking_reminder ? (
+                                    <Badge label="Blocking" tone="danger" />
+                                  ) : null}
+                                </View>
+                              </View>
+                              <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
                             </View>
-                          </Pressable>
+                          </HudCard>
                         );
                       })}
 
                       {dayOverlays.map((ov) => (
-                        <Pressable
+                        <HudCard
                           key={ov.id}
+                          accent={palette.fgSubtle}
                           onPress={() => openCalendarOverlay(ov)}
-                          style={({ pressed }) => [
-                            styles.agendaItemRow,
-                            pressed && { opacity: 0.72 },
-                          ]}
                         >
-                          <View style={styles.agendaTimeCol}>
-                            <RNText style={styles.agendaTimePrimary}>
-                              {ov.time_hhmm ? format12hRange(ov.time_hhmm, null) : "Due"}
-                            </RNText>
+                          <View style={styles.questRow}>
+                            <View style={styles.agendaTimeCol}>
+                              <RNText style={[styles.agendaTimePrimary, TABULAR_NUMS]}>
+                                {ov.time_hhmm ? format12hRange(ov.time_hhmm, null) : "Due"}
+                              </RNText>
+                            </View>
+                            <View style={styles.agendaInfoCol}>
+                              <RNText style={styles.agendaItemTitle} numberOfLines={1}>
+                                {ov.title}
+                              </RNText>
+                              <RNText style={styles.agendaItemMeta}>{ov.subtitle}</RNText>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
                           </View>
-                          <View style={[styles.agendaAccent, { backgroundColor: "#D4D4D8" }]} />
-                          <View style={styles.agendaInfoCol}>
-                            <RNText style={styles.agendaItemTitle} numberOfLines={1}>
-                              {ov.title}
-                            </RNText>
-                            <RNText style={styles.agendaItemMeta}>{ov.subtitle}</RNText>
-                          </View>
-                          <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
-                        </Pressable>
+                        </HudCard>
                       ))}
-                    </>
+                    </View>
                   )}
                 </View>
               );
@@ -573,90 +742,89 @@ export function CalendarScreen() {
         </ScrollView>
       )}
 
-      {/* Teams-style Floating + FAB above BottomTabBar */}
+      {/* Floating + FAB above BottomTabBar */}
       <Pressable
         onPress={() => openNewEvent(selectedDate)}
         accessibilityLabel="Create calendar event"
-        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
+        style={({ pressed }) => [
+          styles.fab,
+          { backgroundColor: calendarAccent.fg },
+          pressed && styles.fabPressed,
+        ]}
       >
-        <Ionicons name="add" size={26} color={palette.invertedFg} />
+        <Ionicons name="add" size={26} color={palette.accentFg} />
       </Pressable>
 
       {/* Calendar Tools & Overlays Sheet */}
-      <Modal
+      <BottomSheet
         visible={toolsOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setToolsOpen(false)}
+        title="Overlays & Tools"
+        subtitle="Toggle cross-module overlays and calendar utilities"
+        onClose={() => setToolsOpen(false)}
       >
-        <Pressable style={styles.sheetBackdrop} onPress={() => setToolsOpen(false)}>
-          <Pressable style={styles.sheetCard} onPress={() => {}}>
-            <RNText style={styles.sheetTitle}>Overlays & Tools</RNText>
-            <View style={styles.sheetSwitches}>
-              <SwitchRow
-                label="Tasks & Deadlines"
-                value={overlaysEnabled.tasks}
-                onValueChange={() => toggleOverlay("tasks")}
-              />
-              <SwitchRow
-                label="Habit Cutoffs"
-                value={overlaysEnabled.habits}
-                onValueChange={() => toggleOverlay("habits")}
-              />
-              <SwitchRow
-                label="EMIs & Credit Card Bills"
-                value={overlaysEnabled.finance}
-                onValueChange={() => toggleOverlay("finance")}
-              />
-            </View>
-            <View style={styles.sheetDivider} />
-            <Pressable
-              onPress={() => {
-                setToolsOpen(false);
-                setTimeBlockOpen(true);
-              }}
-              style={styles.sheetActionRow}
-            >
-              <Ionicons name="time-outline" size={20} color={palette.fg} />
-              <RNText style={styles.sheetOptionTitle}>Time-Block a Task</RNText>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setToolsOpen(false);
-                setTemplatesOpen(true);
-              }}
-              style={styles.sheetActionRow}
-            >
-              <Ionicons name="layers-outline" size={20} color={palette.fg} />
-              <RNText style={styles.sheetOptionTitle}>Day Routine Templates</RNText>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setToolsOpen(false);
-                setIcsOpen(true);
-              }}
-              style={styles.sheetActionRow}
-            >
-              <Ionicons name="share-outline" size={20} color={palette.fg} />
-              <RNText style={styles.sheetOptionTitle}>.ics Import & Share</RNText>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setToolsOpen(false);
-                setGcalOpen(true);
-              }}
-              style={styles.sheetActionRow}
-            >
-              <Ionicons
-                name={gcalStatus?.connected ? "cloud-done-outline" : "sync-outline"}
-                size={20}
-                color={palette.fg}
-              />
-              <RNText style={styles.sheetOptionTitle}>Google Calendar Sync</RNText>
-            </Pressable>
-          </Pressable>
+        <View style={styles.sheetSwitches}>
+          <SwitchRow
+            label="Tasks & Deadlines"
+            value={overlaysEnabled.tasks}
+            onValueChange={() => toggleOverlay("tasks")}
+          />
+          <SwitchRow
+            label="Habit Cutoffs"
+            value={overlaysEnabled.habits}
+            onValueChange={() => toggleOverlay("habits")}
+          />
+          <SwitchRow
+            label="EMIs & Credit Card Bills"
+            value={overlaysEnabled.finance}
+            onValueChange={() => toggleOverlay("finance")}
+          />
+        </View>
+        <View style={styles.sheetDivider} />
+        <Pressable
+          onPress={() => {
+            setToolsOpen(false);
+            setTimeBlockOpen(true);
+          }}
+          style={styles.sheetActionRow}
+        >
+          <Ionicons name="time-outline" size={20} color={calendarAccent.fg} />
+          <RNText style={styles.sheetOptionTitle}>Time-Block a Task</RNText>
         </Pressable>
-      </Modal>
+        <Pressable
+          onPress={() => {
+            setToolsOpen(false);
+            setTemplatesOpen(true);
+          }}
+          style={styles.sheetActionRow}
+        >
+          <Ionicons name="layers-outline" size={20} color={calendarAccent.fg} />
+          <RNText style={styles.sheetOptionTitle}>Day Routine Templates</RNText>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setToolsOpen(false);
+            setIcsOpen(true);
+          }}
+          style={styles.sheetActionRow}
+        >
+          <Ionicons name="share-outline" size={20} color={calendarAccent.fg} />
+          <RNText style={styles.sheetOptionTitle}>.ics Import & Share</RNText>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setToolsOpen(false);
+            setGcalOpen(true);
+          }}
+          style={styles.sheetActionRow}
+        >
+          <Ionicons
+            name={gcalStatus?.connected ? "cloud-done-outline" : "sync-outline"}
+            size={20}
+            color={calendarAccent.fg}
+          />
+          <RNText style={styles.sheetOptionTitle}>Google Calendar Sync</RNText>
+        </Pressable>
+      </BottomSheet>
 
       {/* Event Form */}
       <EventFormModal
@@ -680,75 +848,72 @@ export function CalendarScreen() {
       />
 
       {/* Event Detail Sheet */}
-      <Modal
+      <BottomSheet
         visible={Boolean(detailEvent)}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setDetailEvent(null)}
+        title="Event Details"
+        onClose={() => setDetailEvent(null)}
+        tall
+        footer={
+          detailEvent ? (
+            <View style={styles.sheetFooterActions}>
+              {getCalendarEventPayload(detailEvent).linked_task_id ? (
+                <Button
+                  label="Open Linked Task"
+                  variant="outline"
+                  onPress={() => {
+                    const taskId = getCalendarEventPayload(detailEvent).linked_task_id;
+                    setDetailEvent(null);
+                    if (taskId) {
+                      router.push(`/modules/tasks/${taskId}`);
+                    }
+                  }}
+                />
+              ) : null}
+              <Button
+                label="Edit Event"
+                variant="accent"
+                onPress={() => {
+                  const target = detailEvent;
+                  setDetailEvent(null);
+                  setEditingEvent(target);
+                  setFormOpen(true);
+                }}
+              />
+              <Button
+                label="Delete Event"
+                variant="danger"
+                onPress={() => {
+                  const id = detailEvent.id;
+                  setDetailEvent(null);
+                  void deleteEvent(id);
+                }}
+              />
+            </View>
+          ) : undefined
+        }
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <NavHeader title="Event Details" onBack={() => setDetailEvent(null)} />
-          {detailEvent ? (
-            <ScrollView
-              style={{ flex: 1 }}
-              contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
-            >
-              {(() => {
-                const p = getCalendarEventPayload(detailEvent);
-                return (
-                  <>
-                    <Card style={styles.detailCard}>
-                      <Text variant="title">{p.title}</Text>
-                      <RNText style={styles.detailMeta}>
-                        {p.start_date}
-                        {p.end_date !== p.start_date ? ` → ${p.end_date}` : ""}
-                        {p.is_all_day
-                          ? " · All Day"
-                          : ` · ${format12hRange(p.start_time_hhmm, p.end_time_hhmm)}`}
-                      </RNText>
-                      {p.location ? (
-                        <RNText style={styles.detailMeta}>Location: {p.location}</RNText>
-                      ) : null}
-                      {p.description_md ? <MarkdownPreview markdown={p.description_md} /> : null}
-                    </Card>
-                    {p.linked_task_id ? (
-                      <Button
-                        label="Open Linked Task"
-                        variant="outline"
-                        onPress={() => {
-                          const taskId = p.linked_task_id;
-                          setDetailEvent(null);
-                          if (taskId) {
-                            router.push(`/modules/tasks/${taskId}`);
-                          }
-                        }}
-                      />
-                    ) : null}
-                    <Button
-                      label="Edit Event"
-                      onPress={() => {
-                        const target = detailEvent;
-                        setDetailEvent(null);
-                        setEditingEvent(target);
-                        setFormOpen(true);
-                      }}
-                    />
-                    <Button
-                      label="Delete Event"
-                      variant="outline"
-                      onPress={() => {
-                        const id = detailEvent.id;
-                        setDetailEvent(null);
-                        void deleteEvent(id);
-                      }}
-                    />
-                  </>
-                );
-              })()}
-            </ScrollView>
-          ) : null}
-        </ModalSafeArea>
-      </Modal>
+        {detailEvent
+          ? (() => {
+              const p = getCalendarEventPayload(detailEvent);
+              return (
+                <HudCard accent={p.is_blocking_reminder ? palette.danger : calendarAccent.fg}>
+                  <Text variant="title">{p.title}</Text>
+                  <RNText style={[styles.detailMeta, TABULAR_NUMS]}>
+                    {p.start_date}
+                    {p.end_date !== p.start_date ? ` → ${p.end_date}` : ""}
+                    {p.is_all_day
+                      ? " · All Day"
+                      : ` · ${format12hRange(p.start_time_hhmm, p.end_time_hhmm)}`}
+                  </RNText>
+                  {p.location ? (
+                    <RNText style={styles.detailMeta}>Location: {p.location}</RNText>
+                  ) : null}
+                  {p.description_md ? <MarkdownPreview markdown={p.description_md} /> : null}
+                </HudCard>
+              );
+            })()
+          : null}
+      </BottomSheet>
 
       {/* Time-Block Modal */}
       <TimeBlockModal
@@ -761,42 +926,38 @@ export function CalendarScreen() {
         }}
       />
 
-      {/* Routine Templates Modal */}
-      <Modal
+      {/* Routine Templates Sheet */}
+      <BottomSheet
         visible={templatesOpen}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setTemplatesOpen(false)}
+        title="Day Routine Templates"
+        subtitle={`Apply a preset time-blocked routine to ${selectedDate}`}
+        onClose={() => setTemplatesOpen(false)}
+        tall
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <NavHeader title="Day Routine Templates" onBack={() => setTemplatesOpen(false)} />
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
-          >
-            <RNText style={styles.detailMeta}>
-              Apply a preset time-blocked routine to {selectedDate}:
-            </RNText>
-            {DAY_ROUTINE_TEMPLATES.map((tpl) => (
-              <Card key={tpl.id} style={styles.detailCard}>
-                <Text variant="subtitle">{tpl.name}</Text>
-                <Text variant="muted">{tpl.subtitle}</Text>
-                {tpl.blocks.map((b) => (
-                  <RNText key={`${tpl.id}-${b.start_time_hhmm}`} style={styles.detailMeta}>
-                    • {b.start_time_hhmm}–{b.end_time_hhmm}: {b.title}
-                  </RNText>
-                ))}
-                <Button
-                  label={`Apply to ${selectedDate}`}
-                  onPress={() => {
-                    void applyTemplate(tpl.id, selectedDate).then(() => setTemplatesOpen(false));
-                  }}
-                />
-              </Card>
-            ))}
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+        <View style={styles.templateList}>
+          {DAY_ROUTINE_TEMPLATES.map((tpl) => (
+            <HudCard key={tpl.id} accent={calendarAccent.fg}>
+              <Text variant="subtitle">{tpl.name}</Text>
+              <Text variant="muted">{tpl.subtitle}</Text>
+              {tpl.blocks.map((b) => (
+                <RNText
+                  key={`${tpl.id}-${b.start_time_hhmm}`}
+                  style={[styles.detailMeta, TABULAR_NUMS]}
+                >
+                  • {b.start_time_hhmm}–{b.end_time_hhmm}: {b.title}
+                </RNText>
+              ))}
+              <Button
+                label={`Apply to ${selectedDate}`}
+                variant="accent"
+                onPress={() => {
+                  void applyTemplate(tpl.id, selectedDate).then(() => setTemplatesOpen(false));
+                }}
+              />
+            </HudCard>
+          ))}
+        </View>
+      </BottomSheet>
 
       {/* .ics Import/Export */}
       <IcsModal
@@ -809,115 +970,63 @@ export function CalendarScreen() {
       />
 
       {/* Google Calendar Two-Way Sync */}
-      <Modal
+      <BottomSheet
         visible={gcalOpen}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setGcalOpen(false)}
+        title="Google Calendar Sync"
+        subtitle="Two-way incremental sync"
+        onClose={() => setGcalOpen(false)}
+        footer={
+          gcalStatus?.connected ? (
+            <View style={styles.sheetFooterActions}>
+              <Button
+                label={gcalBusy ? "Syncing..." : "Sync Now"}
+                variant="accent"
+                loading={gcalBusy}
+                disabled={gcalBusy}
+                onPress={() => void handleSyncGcal()}
+              />
+              <Button
+                label="Disconnect Google Calendar"
+                variant="danger"
+                disabled={gcalBusy}
+                onPress={() => void disconnectGcal()}
+              />
+            </View>
+          ) : (
+            <Button
+              label="Connect Google Calendar"
+              variant="accent"
+              disabled={gcalStatus?.configured === false || gcalBusy}
+              onPress={() => void handleConnectGcal()}
+            />
+          )
+        }
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <NavHeader title="Google Calendar Sync" onBack={() => setGcalOpen(false)} />
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={[styles.modalContent, { flexGrow: 1 }]}
-          >
-            <Card style={styles.detailCard}>
-              <View style={styles.gcalHeader}>
-                <Text variant="subtitle">Two-Way Incremental Sync</Text>
-                <Badge
-                  label={gcalStatus?.connected ? "Connected" : "Off"}
-                  inverted={Boolean(gcalStatus?.connected)}
-                />
-              </View>
-              <Text variant="muted">
-                {gcalStatus?.connected
-                  ? `Connected as ${gcalStatus.email ?? "Google User"}. Uses incremental syncToken pull & pushes local events.`
-                  : gcalStatus?.configured === false
-                    ? "Set SPINE_GCAL_CLIENT_ID & SPINE_GCAL_CLIENT_SECRET (or GMAIL_CLIENT_ID/SECRET) on your Spine server."
-                    : "Connect your Google account via self-hosted OAuth2 to sync events two-way."}
-              </Text>
-              {gcalMessage ? <RNText style={styles.gcalMsg}>{gcalMessage}</RNText> : null}
-              {gcalStatus?.connected ? (
-                <>
-                  <Button
-                    label={gcalBusy ? "Syncing..." : "Sync Now"}
-                    loading={gcalBusy}
-                    disabled={gcalBusy}
-                    onPress={() => void handleSyncGcal()}
-                  />
-                  <Button
-                    label="Disconnect Google Calendar"
-                    variant="outline"
-                    disabled={gcalBusy}
-                    onPress={() => void disconnectGcal()}
-                  />
-                </>
-              ) : (
-                <Button
-                  label="Connect Google Calendar"
-                  disabled={gcalStatus?.configured === false || gcalBusy}
-                  onPress={() => void handleConnectGcal()}
-                />
-              )}
-            </Card>
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
-      {/* View Switcher Dropdown Sheet */}
-      <Modal
-        visible={viewMenuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setViewMenuOpen(false)}
-      >
-        <Pressable style={styles.sheetBackdrop} onPress={() => setViewMenuOpen(false)}>
-          <View style={styles.sheetCard}>
-            <RNText style={styles.sheetTitle}>Calendar View</RNText>
-            {(
-              [
-                {
-                  id: "agenda",
-                  label: "Agenda",
-                  subtitle: "Chronological daily list",
-                  icon: "list-outline",
-                },
-                {
-                  id: "day",
-                  label: "Day",
-                  subtitle: "Single-day hourly timeline",
-                  icon: "today-outline",
-                },
-              ] as const
-            ).map((opt) => {
-              const active = viewMode === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => {
-                    setViewMode(opt.id);
-                    setViewMenuOpen(false);
-                  }}
-                  style={[styles.sheetOption, active && styles.sheetOptionActive]}
-                >
-                  <Ionicons name={opt.icon} size={20} color={palette.fg} />
-                  <View style={styles.flex}>
-                    <RNText style={styles.sheetOptionTitle}>{opt.label}</RNText>
-                    <RNText style={styles.sheetOptionSub}>{opt.subtitle}</RNText>
-                  </View>
-                  {active ? <Ionicons name="checkmark" size={20} color={palette.fg} /> : null}
-                </Pressable>
-              );
-            })}
+        <HudCard accent={gcalStatus?.connected ? palette.accent : palette.fgSubtle}>
+          <View style={styles.gcalHeader}>
+            <Text variant="subtitle">Two-Way Incremental Sync</Text>
+            <Badge
+              label={gcalStatus?.connected ? "Connected" : "Off"}
+              tone={gcalStatus?.connected ? "success" : "default"}
+            />
           </View>
-        </Pressable>
-      </Modal>
+          <Text variant="muted">
+            {gcalStatus?.connected
+              ? `Connected as ${gcalStatus.email ?? "Google User"}. Uses incremental syncToken pull & pushes local events.`
+              : gcalStatus?.configured === false
+                ? "Set SPINE_GCAL_CLIENT_ID & SPINE_GCAL_CLIENT_SECRET (or GMAIL_CLIENT_ID/SECRET) on your Spine server."
+                : "Connect your Google account via self-hosted OAuth2 to sync events two-way."}
+          </Text>
+          {gcalMessage ? <RNText style={styles.gcalMsg}>{gcalMessage}</RNText> : null}
+        </HudCard>
+      </BottomSheet>
     </Screen>
   );
 }
 
 function createStyles(palette: ThemePalette) {
+  const calendarAccent = getModuleAccent("calendar", palette.isDark);
   return StyleSheet.create({
-    flex: { flex: 1 },
     topHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -929,37 +1038,35 @@ function createStyles(palette: ThemePalette) {
       borderBottomColor: palette.border,
     },
     monthDropdownBtn: { flexDirection: "row", alignItems: "center", gap: 5 },
-    monthHeaderText: { fontSize: 18, fontWeight: "800", color: palette.fg },
+    monthHeaderText: { fontSize: 18, fontWeight: "800", letterSpacing: -0.3, color: palette.fg },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     todayIconBtn: {
       width: 28,
       height: 28,
-      borderRadius: 6,
+      borderRadius: 8,
       borderWidth: 1.5,
-      borderColor: palette.fg,
+      borderColor: calendarAccent.fg,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: palette.surface,
+      backgroundColor: calendarAccent.bg,
     },
-    todayIconText: { fontSize: 11.5, fontWeight: "800", color: palette.fg },
-    viewDropdownBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 8,
+    todayIconText: { fontSize: 11.5, fontWeight: "800", color: calendarAccent.fg },
+    toolsIconBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    viewDropdownText: { fontSize: 12.5, fontWeight: "700", color: palette.fg },
-    toolsIconBtn: {
-      width: 30,
-      height: 30,
-      borderRadius: 8,
+      backgroundColor: palette.bgSecondary,
       alignItems: "center",
       justifyContent: "center",
+    },
+    viewChipBar: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      backgroundColor: palette.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
     },
     miniMonthDrawer: {
       backgroundColor: palette.surface,
@@ -980,8 +1087,9 @@ function createStyles(palette: ThemePalette) {
     weekHeaderCell: {
       flex: 1,
       textAlign: "center",
-      fontSize: 11,
-      fontWeight: "600",
+      fontFamily: MONO_FONT,
+      fontSize: 10.5,
+      fontWeight: "700",
       color: palette.fgMuted,
     },
     monthGrid: { flexDirection: "row", flexWrap: "wrap" },
@@ -993,21 +1101,12 @@ function createStyles(palette: ThemePalette) {
       borderRadius: 8,
       gap: 2,
     },
-    fullMonthWrap: { padding: 14, borderBottomWidth: 1, borderBottomColor: palette.border, gap: 6 },
-    fullDayCell: {
-      width: "14.285%",
-      aspectRatio: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: 10,
-      gap: 3,
-    },
-    dayCellSelected: { backgroundColor: palette.invertedBg },
-    dayCellToday: { borderWidth: 1.5, borderColor: palette.fg },
-    dayCellText: { fontSize: 13, fontWeight: "600", color: palette.fg },
-    dayCellTextSelected: { color: palette.invertedFg, fontWeight: "700" },
-    eventDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: palette.fg },
-    eventDotSelected: { backgroundColor: palette.invertedFg },
+    dayCellSelected: { backgroundColor: calendarAccent.fg },
+    dayCellToday: { borderWidth: 1.5, borderColor: calendarAccent.fg },
+    dayCellText: { fontSize: 13, fontWeight: "600", color: palette.fg, ...TABULAR_NUMS },
+    dayCellTextSelected: { color: palette.accentFg, fontWeight: "800" },
+    eventDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: calendarAccent.fg },
+    eventDotSelected: { backgroundColor: palette.accentFg },
     weekStrip: {
       flexDirection: "row",
       alignItems: "center",
@@ -1019,8 +1118,13 @@ function createStyles(palette: ThemePalette) {
     },
     stripArrow: { paddingHorizontal: 4, paddingVertical: 8 },
     stripDayCol: { flex: 1, alignItems: "center", gap: 4 },
-    stripWeekday: { fontSize: 10.5, fontWeight: "600", color: palette.fgMuted },
-    stripTodayLabel: { color: palette.fg, fontWeight: "800" },
+    stripWeekday: {
+      fontFamily: MONO_FONT,
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: palette.fgMuted,
+    },
+    stripTodayLabel: { color: calendarAccent.fg, fontWeight: "800" },
     stripCircle: {
       width: 30,
       height: 30,
@@ -1028,11 +1132,11 @@ function createStyles(palette: ThemePalette) {
       alignItems: "center",
       justifyContent: "center",
     },
-    stripCircleSelected: { backgroundColor: palette.invertedBg },
-    stripCircleToday: { borderWidth: 1.5, borderColor: palette.fg },
-    stripDayNum: { fontSize: 13.5, fontWeight: "600", color: palette.fg },
-    stripDayNumSelected: { color: palette.invertedFg, fontWeight: "700" },
-    stripDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: palette.fg },
+    stripCircleSelected: { backgroundColor: calendarAccent.fg },
+    stripCircleToday: { borderWidth: 1.5, borderColor: calendarAccent.fg },
+    stripDayNum: { fontSize: 13.5, fontWeight: "700", color: palette.fg, ...TABULAR_NUMS },
+    stripDayNumSelected: { color: palette.accentFg, fontWeight: "800" },
+    stripDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: calendarAccent.fg },
     stripDotHidden: { opacity: 0 },
     errorBanner: {
       margin: 12,
@@ -1043,79 +1147,59 @@ function createStyles(palette: ThemePalette) {
       backgroundColor: palette.surface,
     },
     errorText: { fontSize: 12.5, color: palette.danger, fontWeight: "600" },
-    agendaScroll: { paddingBottom: 120, backgroundColor: palette.bg },
-    emptyWrap: { padding: 16 },
-    emptyCard: { gap: 10 },
-    agendaDayBlock: { borderBottomWidth: 1, borderBottomColor: palette.border },
-    agendaDayHeader: {
-      paddingHorizontal: 16,
-      paddingTop: 12,
-      paddingBottom: 6,
+    heroWrap: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
+    agendaScroll: { paddingBottom: BOTTOM_DOCK_CLEARANCE + 24, backgroundColor: palette.bg },
+    recordsScroll: {
+      padding: 16,
+      gap: 14,
+      paddingBottom: BOTTOM_DOCK_CLEARANCE + 24,
       backgroundColor: palette.bg,
     },
-    agendaDayTitle: { fontSize: 12.5, fontWeight: "700", color: palette.fgMuted },
-    agendaDayTitleToday: { color: palette.fg },
-    noEventsRow: { paddingHorizontal: 16, paddingBottom: 12, backgroundColor: palette.bg },
-    noEventsText: { fontSize: 13, color: palette.fgSubtle },
-    agendaItemRow: {
-      flexDirection: "row",
-      alignItems: "stretch",
+    agendaDayBlock: { gap: 8, paddingTop: 12 },
+    agendaDayHeader: {
       paddingHorizontal: 16,
-      paddingVertical: 11,
-      backgroundColor: palette.surface,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: palette.border,
-      gap: 10,
     },
-    agendaTimeCol: { width: 64, justifyContent: "flex-start", gap: 2 },
-    agendaTimePrimary: { fontSize: 12, fontWeight: "700", color: palette.fg },
-    agendaDuration: { fontSize: 11, color: palette.fgMuted },
-    agendaAccent: { width: 3.5, borderRadius: 2 },
-    agendaInfoCol: { flex: 1, gap: 3 },
-    agendaItemTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg },
+    agendaDayTitle: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.9,
+      textTransform: "uppercase",
+      color: palette.fgMuted,
+    },
+    noEventsRow: { paddingHorizontal: 16, paddingBottom: 6 },
+    noEventsText: { fontSize: 12.5, color: palette.fgSubtle },
+    agendaCardList: { paddingHorizontal: 16, gap: 10 },
+    questRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    agendaTimeCol: { width: 72, justifyContent: "center", gap: 2 },
+    agendaTimePrimary: {
+      fontFamily: MONO_FONT,
+      fontSize: 12,
+      fontWeight: "800",
+      color: palette.fg,
+    },
+    agendaDuration: { fontFamily: MONO_FONT, fontSize: 11, color: palette.fgMuted },
+    agendaInfoCol: { flex: 1, gap: 4 },
+    agendaItemTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
     agendaItemMeta: { fontSize: 12, color: palette.fgMuted },
     agendaPills: { flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 2 },
     fab: {
       position: "absolute",
       right: 18,
-      bottom: 92,
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-      backgroundColor: palette.invertedBg,
+      bottom: BOTTOM_DOCK_CLEARANCE,
+      width: 54,
+      height: 54,
+      borderRadius: 27,
       alignItems: "center",
       justifyContent: "center",
       shadowColor: "#000000",
-      shadowOpacity: 0.18,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.28,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 6 },
       elevation: 8,
     },
-    fabPressed: { opacity: 0.8 },
-    sheetBackdrop: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.35)",
-      justifyContent: "flex-end",
-    },
-    sheetCard: {
-      backgroundColor: palette.surface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      padding: 18,
-      paddingBottom: 34,
-      gap: 8,
-    },
-    sheetTitle: { fontSize: 16, fontWeight: "800", color: palette.fg, marginBottom: 4 },
-    sheetOption: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 12,
-      borderRadius: 12,
-    },
-    sheetOptionActive: { backgroundColor: palette.surfaceAlt },
+    fabPressed: { opacity: 0.85, transform: [{ scale: 0.96 }] },
     sheetOptionTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg },
-    sheetOptionSub: { fontSize: 12, color: palette.fgMuted },
     sheetSwitches: { gap: 2 },
     sheetDivider: { height: 1, backgroundColor: palette.border, marginVertical: 4 },
     sheetActionRow: {
@@ -1125,9 +1209,8 @@ function createStyles(palette: ThemePalette) {
       paddingVertical: 11,
       paddingHorizontal: 6,
     },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalContent: { padding: 16, gap: 14, paddingBottom: 40 },
-    detailCard: { gap: 8 },
+    sheetFooterActions: { gap: 10 },
+    templateList: { gap: 12 },
     detailMeta: { fontSize: 13, color: palette.fgMuted },
     gcalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     gcalMsg: { fontSize: 13, color: palette.fg, fontWeight: "600" },

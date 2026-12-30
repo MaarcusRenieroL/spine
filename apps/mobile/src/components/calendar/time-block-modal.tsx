@@ -2,12 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { getTaskPayload, toDateString } from "@spine/core";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { type TimeBlockValues, timeBlockSchema } from "../../schemas/app-form-schemas";
 import { useTasksStore } from "../../state/tasks-store";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader } from "../primitives";
+import { BottomSheet, HudEmpty } from "../hud";
 import { Button, DatePicker, Select, type SelectOption, TimePicker } from "../ui";
 
 export function TimeBlockModal({
@@ -80,109 +80,100 @@ export function TimeBlockModal({
   }
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      title="Time-Block a Task"
+      subtitle="Reserve a focus slot on your calendar"
+      onClose={onClose}
+      footer={
+        taskOptions.length > 0 ? (
+          <Button
+            label={saving ? "Scheduling..." : "Schedule Time Block"}
+            variant="accent"
+            loading={saving}
+            disabled={saving}
+            onPress={() => void handleSubmit(onSubmit)()}
+          />
+        ) : undefined
+      }
     >
-      <ModalSafeArea style={styles.root}>
-        <NavHeader title="Time-Block a Task" onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {taskOptions.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <RNText style={styles.emptyText}>
-                No open tasks found. Create a task in Tasks first to time-block it onto your
-                calendar.
-              </RNText>
-            </View>
-          ) : (
-            <>
-              <Controller
-                control={control}
-                name="selectedTaskId"
-                render={({ field }) => (
-                  <Select
-                    label="Task"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={taskOptions}
-                    placeholder="Choose an open task..."
-                    error={errors.selectedTaskId?.message}
-                  />
-                )}
-              />
+      <View style={styles.content}>
+        {taskOptions.length === 0 ? (
+          <HudEmpty
+            icon="checkbox-outline"
+            title="No open tasks"
+            hint="Create a task in Tasks first to time-block it onto your calendar."
+          />
+        ) : (
+          <>
+            <Controller
+              control={control}
+              name="selectedTaskId"
+              render={({ field }) => (
+                <Select
+                  label="Task"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={taskOptions}
+                  placeholder="Choose an open task..."
+                  error={errors.selectedTaskId?.message}
+                />
+              )}
+            />
 
-              <Controller
-                control={control}
-                name="date"
-                render={({ field }) => (
-                  <DatePicker
-                    label="Date"
-                    value={field.value}
-                    onChange={(d) => field.onChange(d ?? toDateString())}
-                    error={errors.date?.message}
-                  />
-                )}
-              />
+            <Controller
+              control={control}
+              name="date"
+              render={({ field }) => (
+                <DatePicker
+                  label="Date"
+                  value={field.value}
+                  onChange={(d) => field.onChange(d ?? toDateString())}
+                  error={errors.date?.message}
+                />
+              )}
+            />
 
-              <View style={styles.row}>
-                <View style={styles.half}>
-                  <Controller
-                    control={control}
-                    name="startTime"
-                    render={({ field }) => (
-                      <TimePicker
-                        label="Start Time"
-                        value={field.value}
-                        onChange={(t) => field.onChange(t ?? "10:00")}
-                        error={errors.startTime?.message}
-                      />
-                    )}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <Controller
-                    control={control}
-                    name="endTime"
-                    render={({ field }) => (
-                      <TimePicker
-                        label="End Time"
-                        value={field.value}
-                        onChange={(t) => field.onChange(t ?? "11:00")}
-                        error={errors.endTime?.message}
-                      />
-                    )}
-                  />
-                </View>
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Controller
+                  control={control}
+                  name="startTime"
+                  render={({ field }) => (
+                    <TimePicker
+                      label="Start Time"
+                      value={field.value}
+                      onChange={(t) => field.onChange(t ?? "10:00")}
+                      error={errors.startTime?.message}
+                    />
+                  )}
+                />
               </View>
-
-              <Button
-                label={saving ? "Scheduling..." : "Schedule Time Block"}
-                loading={saving}
-                disabled={saving}
-                onPress={() => void handleSubmit(onSubmit)()}
-              />
-            </>
-          )}
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+              <View style={styles.half}>
+                <Controller
+                  control={control}
+                  name="endTime"
+                  render={({ field }) => (
+                    <TimePicker
+                      label="End Time"
+                      value={field.value}
+                      onChange={(t) => field.onChange(t ?? "11:00")}
+                      error={errors.endTime?.message}
+                    />
+                  )}
+                />
+              </View>
+            </View>
+          </>
+        )}
+      </View>
+    </BottomSheet>
   );
 }
 
-const createStyles = (palette: ThemePalette) =>
+const createStyles = (_palette: ThemePalette) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: palette.bg },
-    content: { padding: 16, gap: 14 },
+    content: { gap: 14 },
     row: { flexDirection: "row", gap: 10 },
     half: { flex: 1 },
-    emptyBox: {
-      padding: 16,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    emptyText: { fontSize: 13.5, color: palette.fgMuted, lineHeight: 20 },
   });

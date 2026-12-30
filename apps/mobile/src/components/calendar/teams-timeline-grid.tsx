@@ -8,7 +8,8 @@ import {
 } from "@spine/core";
 import { useEffect, useMemo, useRef } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { useThemePalette } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const HOUR_HEIGHT = 64;
@@ -179,7 +180,8 @@ export function TeamsTimelineGrid({
   onPressSlot: (date: string, startHhmm: string) => void;
 }) {
   const palette = useThemePalette();
-  const styles = useMemo(() => createStyles(palette), [palette]);
+  const styles = useThemedStyles(createStyles);
+  const calendarAccent = getModuleAccent("calendar", palette.isDark);
   const scrollRef = useRef<ScrollView>(null);
   const todayStr = toDateString();
   const now = new Date();
@@ -324,6 +326,7 @@ export function TeamsTimelineGrid({
                       }}
                       style={[
                         styles.eventBlock,
+                        block.isOverlay && styles.eventBlockOverlay,
                         {
                           top,
                           height,
@@ -332,7 +335,16 @@ export function TeamsTimelineGrid({
                         },
                       ]}
                     >
-                      <View style={[styles.accentBar, { backgroundColor: block.accentColor }]} />
+                      <View
+                        style={[
+                          styles.accentBar,
+                          {
+                            backgroundColor:
+                              block.accentColor ||
+                              (block.isBlocking ? palette.danger : calendarAccent.fg),
+                          },
+                        ]}
+                      />
                       <View style={styles.blockBody}>
                         <View style={styles.blockTitleRow}>
                           <RNText
@@ -368,57 +380,78 @@ export function TeamsTimelineGrid({
 }
 
 function createStyles(palette: ThemePalette) {
+  const calendarAccent = getModuleAccent("calendar", palette.isDark);
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: palette.bg },
     colHeaderRow: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 6,
+      paddingVertical: 8,
       borderBottomWidth: 1,
       borderBottomColor: palette.border,
       backgroundColor: palette.surface,
     },
     colHeaderCell: { flex: 1, alignItems: "center", gap: 3 },
-    colWeekday: { fontSize: 10.5, fontWeight: "600", color: palette.fgMuted },
-    colTodayText: { color: palette.fg, fontWeight: "700" },
+    colWeekday: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+      color: palette.fgMuted,
+    },
+    colTodayText: { color: calendarAccent.fg, fontWeight: "800" },
     colDayCircle: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       alignItems: "center",
       justifyContent: "center",
     },
-    colDayCircleToday: { backgroundColor: palette.invertedBg },
-    colDayNum: { fontSize: 12, fontWeight: "600", color: palette.fg },
-    colDayNumToday: { color: palette.invertedFg, fontWeight: "700" },
+    colDayCircleToday: { backgroundColor: calendarAccent.fg },
+    colDayNum: { fontSize: 12, fontWeight: "700", color: palette.fg, ...TABULAR_NUMS },
+    colDayNumToday: { color: palette.accentFg, fontWeight: "800" },
     allDayStrip: {
       flexDirection: "row",
       borderBottomWidth: 1,
       borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-      paddingVertical: 6,
+      backgroundColor: palette.bgSecondary,
+      paddingVertical: 7,
       paddingRight: 8,
     },
     allDayGutter: { alignItems: "center", justifyContent: "center" },
-    allDayLabel: { fontSize: 9, fontWeight: "700", color: palette.fgMuted },
+    allDayLabel: {
+      fontFamily: MONO_FONT,
+      fontSize: 9,
+      fontWeight: "800",
+      letterSpacing: 0.8,
+      color: palette.fgMuted,
+    },
     allDayCols: { flex: 1, flexDirection: "row", gap: 4 },
     allDayCol: { flex: 1, gap: 4 },
     allDayPill: {
       backgroundColor: palette.surface,
       borderWidth: 1,
-      borderColor: palette.borderStrong,
-      borderLeftWidth: 3,
-      borderLeftColor: palette.invertedBg,
-      borderRadius: 5,
-      paddingHorizontal: 6,
-      paddingVertical: 3,
+      borderColor: palette.border,
+      borderLeftWidth: 3.5,
+      borderLeftColor: calendarAccent.fg,
+      borderRadius: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
     },
-    allDayPillOverlay: { borderLeftColor: palette.fgSubtle },
-    allDayPillText: { fontSize: 11, fontWeight: "600", color: palette.fg },
+    allDayPillOverlay: { borderLeftColor: palette.fgSubtle, backgroundColor: palette.bgSecondary },
+    allDayPillText: { fontSize: 11.5, fontWeight: "700", color: palette.fg },
     scrollContent: { paddingBottom: 120 },
     gridRow: { flexDirection: "row" },
     gutterHour: { justifyContent: "flex-start", paddingRight: 8, alignItems: "flex-end" },
-    gutterText: { fontSize: 10, fontWeight: "600", color: palette.fgSubtle, marginTop: -6 },
+    gutterText: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "700",
+      color: palette.fgSubtle,
+      marginTop: -6,
+      ...TABULAR_NUMS,
+    },
     dayColumn: {
       flex: 1,
       borderLeftWidth: 1,
@@ -454,27 +487,28 @@ function createStyles(palette: ThemePalette) {
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 6,
+      borderTopColor: palette.isDark ? "rgba(255,255,255,0.10)" : palette.border,
+      borderRadius: 10,
       overflow: "hidden",
       zIndex: 10,
     },
     eventBlockOverlay: {
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
     },
     accentBar: {
-      width: 3.5,
+      width: 4,
       height: "100%",
-      backgroundColor: palette.invertedBg,
+      backgroundColor: calendarAccent.fg,
     },
     blockBody: {
       flex: 1,
-      paddingHorizontal: 6,
-      paddingVertical: 4,
-      gap: 1,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      gap: 2,
     },
     blockTitleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     blockTitle: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.fg },
     blockTitleCompact: { fontSize: 10.5 },
-    blockMeta: { fontSize: 10.5, color: palette.fgMuted },
+    blockMeta: { fontSize: 10.5, color: palette.fgMuted, ...TABULAR_NUMS },
   });
 }

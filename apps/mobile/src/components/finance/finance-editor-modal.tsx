@@ -7,7 +7,7 @@ import type {
   RecurringFrequency,
 } from "@spine/types";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import {
   type FinanceAccountFormValues,
   type FinanceBudgetFormValues,
@@ -38,7 +38,8 @@ import {
 } from "../../state/finance-store";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SegmentedControl, SwitchRow } from "../primitives";
+import { BottomSheet } from "../hud";
+import { SegmentedControl, SwitchRow } from "../primitives";
 import { Button, Card, Input, Select, type SelectOption, Text } from "../ui";
 import {
   ACCOUNT_SUBTYPE_OPTIONS,
@@ -50,6 +51,7 @@ import {
   INCOME_CATEGORIES,
   IOU_DIRECTION_OPTIONS,
   formatMsToDateInput,
+  formatPaise,
   paiseToRupeeInput,
   parseDateInputToMs,
   parseRupeesToPaise,
@@ -72,10 +74,14 @@ const TX_KIND_OPTIONS: readonly { value: "EXPENSE" | "INCOME" | "TRANSFER"; labe
 ];
 
 function AccountSubForm({
+  visible,
+  title,
   item,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceAccount;
   saving: boolean;
   onClose: () => void;
@@ -138,7 +144,21 @@ function AccountSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Create Account"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       <Controller
         control={control}
         name="accName"
@@ -261,22 +281,20 @@ function AccountSubForm({
           />
         </View>
       </View>
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Create Account"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function TransactionSubForm({
+  visible,
+  title,
   txKindInit,
   accounts,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   txKindInit?: "EXPENSE" | "INCOME" | "TRANSFER";
   accounts: FinanceAccount[];
   saving: boolean;
@@ -365,7 +383,21 @@ function TransactionSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : "Record Transaction"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       <Controller
         control={control}
         name="txKind"
@@ -479,10 +511,10 @@ function TransactionSubForm({
               >
                 <Text variant="subtitle">Split Lines</Text>
                 <Text variant="mono">
-                  Total: ₹
-                  {txSplits
-                    .reduce((sum, s) => sum + (Number.parseFloat(s.amount) || 0), 0)
-                    .toFixed(2)}
+                  Total:{" "}
+                  {formatPaise(
+                    txSplits.reduce((sum, s) => sum + (parseRupeesToPaise(s.amount) ?? 0), 0),
+                  )}
                 </Text>
               </View>
               {txSplits.map((sp, idx) => {
@@ -582,21 +614,19 @@ function TransactionSubForm({
           />
         )}
       />
-      <Button
-        label={saving ? "Saving..." : "Record Transaction"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function BudgetSubForm({
+  visible,
+  title,
   item,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceBudget;
   saving: boolean;
   onClose: () => void;
@@ -649,7 +679,21 @@ function BudgetSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Create Budget"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       {!item ? (
         <>
           <Controller
@@ -723,22 +767,20 @@ function BudgetSubForm({
           />
         )}
       />
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Create Budget"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function CreditCardSubForm({
+  visible,
+  title,
   item,
   accounts,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceCreditCard;
   accounts: FinanceAccount[];
   saving: boolean;
@@ -813,7 +855,21 @@ function CreditCardSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Add Credit Card"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       {!item ? (
         <>
           <Controller
@@ -912,22 +968,20 @@ function CreditCardSubForm({
           />
         )}
       />
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Add Credit Card"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function LoanSubForm({
+  visible,
+  title,
   item,
   accounts,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceLoan;
   accounts: FinanceAccount[];
   saving: boolean;
@@ -1016,7 +1070,21 @@ function LoanSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Add Loan / EMI"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       {!item ? (
         <>
           <Controller
@@ -1131,22 +1199,20 @@ function LoanSubForm({
           />
         )}
       />
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Add Loan / EMI"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function SubscriptionSubForm({
+  visible,
+  title,
   item,
   accounts,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceSubscription;
   accounts: FinanceAccount[];
   saving: boolean;
@@ -1215,7 +1281,21 @@ function SubscriptionSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Add Subscription"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       <Controller
         control={control}
         name="subName"
@@ -1319,21 +1399,19 @@ function SubscriptionSubForm({
           )}
         />
       ) : null}
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Add Subscription"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function RuleSubForm({
+  visible,
+  title,
   item,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceRule;
   saving: boolean;
   onClose: () => void;
@@ -1391,7 +1469,21 @@ function RuleSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Create Rule"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       <Controller
         control={control}
         name="ruleName"
@@ -1480,21 +1572,19 @@ function RuleSubForm({
           />
         </View>
       </View>
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Create Rule"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
 function IouSubForm({
+  visible,
+  title,
   item,
   saving,
   onClose,
 }: {
+  visible: boolean;
+  title: string;
   item?: FinanceIou;
   saving: boolean;
   onClose: () => void;
@@ -1547,7 +1637,21 @@ function IouSubForm({
   }
 
   return (
-    <>
+    <BottomSheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      tall
+      footer={
+        <Button
+          label={saving ? "Saving..." : item ? "Save Changes" : "Add IOU"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
+        />
+      }
+    >
       <Controller
         control={control}
         name="iouPerson"
@@ -1631,13 +1735,7 @@ function IouSubForm({
           />
         )}
       />
-      <Button
-        label={saving ? "Saving..." : item ? "Save Changes" : "Add IOU"}
-        loading={saving}
-        disabled={saving}
-        onPress={() => void handleSubmit(onSubmit)()}
-      />
-    </>
+    </BottomSheet>
   );
 }
 
@@ -1650,11 +1748,10 @@ export function FinanceEditorModal({
   initial: FinanceEditorInitial | null;
   onClose: () => void;
 }) {
-  const styles = useThemedStyles(createStyles);
   const accounts = useFinanceStore((s) => s.accounts);
   const saving = useFinanceStore((s) => s.saving);
 
-  if (!initial) return null;
+  if (!initial || !visible) return null;
 
   const isEditing = "item" in initial && Boolean(initial.item);
   const titleByKind: Record<FinanceEntityKind, string> = {
@@ -1667,74 +1764,102 @@ export function FinanceEditorModal({
     rule: isEditing ? "Edit Rule" : "New Rule",
     iou: isEditing ? "Edit IOU" : "New IOU",
   };
+  const title = titleByKind[initial.kind];
 
+  if (initial.kind === "account") {
+    return (
+      <AccountSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "transaction") {
+    return (
+      <TransactionSubForm
+        visible={visible}
+        title={title}
+        txKindInit={initial.txKind}
+        accounts={accounts}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "budget") {
+    return (
+      <BudgetSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "credit_card") {
+    return (
+      <CreditCardSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        accounts={accounts}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "loan") {
+    return (
+      <LoanSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        accounts={accounts}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "subscription") {
+    return (
+      <SubscriptionSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        accounts={accounts}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
+  if (initial.kind === "rule") {
+    return (
+      <RuleSubForm
+        visible={visible}
+        title={title}
+        item={initial.item}
+        saving={saving}
+        onClose={onClose}
+      />
+    );
+  }
   return (
-    <Modal
+    <IouSubForm
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <ModalSafeArea style={styles.safe}>
-        <NavHeader
-          title={titleByKind[initial.kind]}
-          right={<Button label="Cancel" variant="ghost" size="sm" onPress={onClose} />}
-        />
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          {initial.kind === "account" ? (
-            <AccountSubForm item={initial.item} saving={saving} onClose={onClose} />
-          ) : null}
-          {initial.kind === "transaction" ? (
-            <TransactionSubForm
-              txKindInit={initial.txKind}
-              accounts={accounts}
-              saving={saving}
-              onClose={onClose}
-            />
-          ) : null}
-          {initial.kind === "budget" ? (
-            <BudgetSubForm item={initial.item} saving={saving} onClose={onClose} />
-          ) : null}
-          {initial.kind === "credit_card" ? (
-            <CreditCardSubForm
-              item={initial.item}
-              accounts={accounts}
-              saving={saving}
-              onClose={onClose}
-            />
-          ) : null}
-          {initial.kind === "loan" ? (
-            <LoanSubForm
-              item={initial.item}
-              accounts={accounts}
-              saving={saving}
-              onClose={onClose}
-            />
-          ) : null}
-          {initial.kind === "subscription" ? (
-            <SubscriptionSubForm
-              item={initial.item}
-              accounts={accounts}
-              saving={saving}
-              onClose={onClose}
-            />
-          ) : null}
-          {initial.kind === "rule" ? (
-            <RuleSubForm item={initial.item} saving={saving} onClose={onClose} />
-          ) : null}
-          {initial.kind === "iou" ? (
-            <IouSubForm item={initial.item} saving={saving} onClose={onClose} />
-          ) : null}
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+      title={title}
+      item={initial.item}
+      saving={saving}
+      onClose={onClose}
+    />
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: palette.bg },
-    body: { padding: 20, gap: 14, paddingBottom: 44 },
     row: { flexDirection: "row", gap: 10 },
     flex: { flex: 1 },
     errorText: { fontSize: 12.5, color: palette.danger, fontWeight: "500" },

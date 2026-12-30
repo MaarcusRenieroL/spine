@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { type InstalledAppInfo, getInstalledApps } from "../../../modules/spine-blocker";
 import { useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea } from "../primitives";
-import { Button, Input, Text } from "../ui";
+import { BottomSheet, HudEmpty } from "../hud";
+import { Button, Input } from "../ui";
 
 const FALLBACK_POPULAR_APPS: InstalledAppInfo[] = [
   { packageName: "com.instagram.android", label: "Instagram" },
@@ -86,49 +86,65 @@ export function InstalledAppPickerModal({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ModalSafeArea style={styles.root}>
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text variant="title">{title}</Text>
-            {subtitle ? <Text variant="muted">{subtitle}</Text> : null}
-          </View>
-          <Button label="Close" variant="ghost" size="sm" onPress={onClose} />
-        </View>
-
-        <View style={styles.searchWrap}>
-          <Input
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search installed apps or package..."
-            autoCapitalize="none"
+    <BottomSheet
+      visible={visible}
+      tall
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        mode === "multi" ? (
+          <Button
+            label={`Save Allowlist (${selectedSet.size} apps)`}
+            variant="accent"
+            onPress={() => {
+              onSaveMulti?.(Array.from(selectedSet));
+              onClose();
+            }}
           />
-          <View style={styles.manualRow}>
-            <View style={styles.manualInput}>
-              <Input
-                value={manualPkg}
-                onChangeText={setManualPkg}
-                placeholder="Or enter package (e.g. com.reddit.frontpage)"
-                autoCapitalize="none"
-              />
-            </View>
-            <Button
-              label={mode === "single" ? "Pick" : "Add"}
-              variant="outline"
-              size="sm"
-              onPress={handleAddManual}
+        ) : undefined
+      }
+    >
+      <View style={styles.searchWrap}>
+        <Input
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search installed apps or package..."
+          autoCapitalize="none"
+        />
+        <View style={styles.manualRow}>
+          <View style={styles.manualInput}>
+            <Input
+              value={manualPkg}
+              onChangeText={setManualPkg}
+              placeholder="Or enter package (e.g. com.reddit.frontpage)"
+              autoCapitalize="none"
+              onSubmitEditing={handleAddManual}
+              returnKeyType="done"
             />
           </View>
+          <Button
+            label={mode === "single" ? "Pick" : "Add"}
+            variant="outline"
+            size="sm"
+            onPress={handleAddManual}
+          />
         </View>
+      </View>
 
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => item.packageName}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => {
+      {filtered.length === 0 ? (
+        <HudEmpty
+          icon="apps-outline"
+          title="No matching apps"
+          hint="Try another search or enter the package name manually above."
+        />
+      ) : (
+        <View style={styles.listContent}>
+          {filtered.map((item) => {
             const isSelected = selectedSet.has(item.packageName.toLowerCase());
             return (
               <Pressable
+                key={item.packageName}
                 onPress={() => {
                   if (mode === "single") {
                     onSelectSingle?.(item);
@@ -165,47 +181,16 @@ export function InstalledAppPickerModal({
                 )}
               </Pressable>
             );
-          }}
-        />
-
-        {mode === "multi" ? (
-          <View style={styles.footer}>
-            <Button
-              label={`Save Allowlist (${selectedSet.size} apps)`}
-              onPress={() => {
-                onSaveMulti?.(Array.from(selectedSet));
-                onClose();
-              }}
-            />
-          </View>
-        ) : null}
-      </ModalSafeArea>
-    </Modal>
+          })}
+        </View>
+      )}
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: palette.bg,
-    },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 18,
-      paddingTop: 12,
-      paddingBottom: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: palette.border,
-    },
-    headerText: {
-      flex: 1,
-      gap: 2,
-    },
     searchWrap: {
-      padding: 16,
       gap: 10,
     },
     manualRow: {
@@ -217,8 +202,6 @@ const createStyles = (palette: ThemePalette) =>
       flex: 1,
     },
     listContent: {
-      paddingHorizontal: 16,
-      paddingBottom: 24,
       gap: 8,
     },
     appRow: {
@@ -227,7 +210,7 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "space-between",
       paddingHorizontal: 14,
       paddingVertical: 12,
-      borderRadius: 14,
+      borderRadius: 16,
       borderWidth: 1,
       gap: 12,
     },
@@ -243,11 +226,5 @@ const createStyles = (palette: ThemePalette) =>
     appPkg: {
       fontSize: 11.5,
       color: palette.fgMuted,
-    },
-    footer: {
-      padding: 16,
-      borderTopWidth: 1,
-      borderTopColor: palette.border,
-      backgroundColor: palette.surface,
     },
   });

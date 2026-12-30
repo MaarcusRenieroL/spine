@@ -14,15 +14,23 @@ import { HabitFormModal } from "../../components/habits/habit-form-modal";
 import { HabitRow } from "../../components/habits/habit-row";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import {
-  ListGroup,
-  ListRow,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-} from "../../components/primitives";
+  CellText,
+  ChipRow,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  ProgressBar,
+  StatTile,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { Button, Card, ErrorBanner, LoadingState, Text } from "../../components/ui";
 import { useHabitsStore } from "../../state/habits-store";
+import { useXpStore } from "../../state/xp-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type HabitsTab = "today" | "insights" | "all";
@@ -66,6 +74,11 @@ export function HabitsScreen() {
   const [sortBy, setSortBy] = useState<HabitSort>("ORDER");
   const [habitFormOpen, setHabitFormOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<HabitWithStats | null>(null);
+  const [streakDensity, setStreakDensity] = useState<TableDensity>("comfortable");
+  const [streakSort, setStreakSort] = useState<TableSort>({ key: "current", dir: "desc" });
+  const { summary: xpSummary, loadXp } = useXpStore();
+
+  const accent = getModuleAccent("habits", palette.isDark);
 
   const todayStr = toDateString();
   const [stripEndDate, setStripEndDate] = useState(todayStr);
@@ -73,6 +86,10 @@ export function HabitsScreen() {
   useEffect(() => {
     void loadHabits();
   }, [loadHabits]);
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   const dateStrip = useMemo(() => {
     const anchor = parseDateString(stripEndDate);
@@ -130,6 +147,18 @@ export function HabitsScreen() {
     [allHabits],
   );
 
+  const sortedTopStreaks = useMemo(() => {
+    const list = [...(insights?.topStreaks ?? [])];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (streakSort.key === "title") cmp = a.title.localeCompare(b.title);
+      else if (streakSort.key === "best") cmp = a.longestStreak - b.longestStreak;
+      else cmp = a.currentStreak - b.currentStreak;
+      return streakSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [insights?.topStreaks, streakSort]);
+
   const openHabitDetail = useCallback(
     (habitId: string) => {
       router.push(`/modules/habits/${habitId}`);
@@ -173,28 +202,33 @@ export function HabitsScreen() {
 
       {tab === "today" ? (
         <View style={styles.sectionStack}>
-          {/* Daily Progress Hero */}
-          <View style={styles.heroCard}>
-            <View style={styles.heroLeft}>
-              <RNText style={styles.heroKicker}>
-                {isViewingToday ? "TODAY'S MOMENTUM" : `BACKFILL · ${selectedDate}`}
-              </RNText>
-              <RNText style={styles.heroTitle}>
-                {routineView.completedCount} of {routineView.scheduledCount} completed
-              </RNText>
-              <RNText style={styles.heroSub}>
-                Top streak {longestActiveStreak}d · 30d avg{" "}
-                {insights?.overallCompletionRate30d ?? 0}%
-              </RNText>
-            </View>
-            <ProgressRing
-              size={68}
-              strokeWidth={6}
-              progressPct={routineView.completionPct}
-              label={`${routineView.completionPct}%`}
-              sublabel="Done"
-            />
-          </View>
+          <HudHero
+            kicker={isViewingToday ? "Daily Rituals" : `Backfill · ${selectedDate}`}
+            title={`${routineView.completedCount}/${routineView.scheduledCount} Completed`}
+            summary={xpSummary}
+            accent={accent.fg}
+            right={
+              <ProgressRing
+                size={62}
+                strokeWidth={6}
+                progressPct={routineView.completionPct}
+                label={`${routineView.completionPct}%`}
+                sublabel="Done"
+                trackColor={palette.border}
+                fillColor={accent.fg}
+                textColor={palette.fg}
+              />
+            }
+            stats={[
+              {
+                label: "Done",
+                value: `${routineView.completionPct}%`,
+                color: accent.fg,
+              },
+              { label: "Top Streak", value: `${longestActiveStreak}d` },
+              { label: "30d Avg", value: `${insights?.overallCompletionRate30d ?? 0}%` },
+            ]}
+          />
 
           {/* 7-day Week Strip */}
           <Card style={styles.stripCard}>
@@ -207,7 +241,9 @@ export function HabitsScreen() {
                 <Ionicons name="chevron-back" size={16} color={palette.fg} />
               </Pressable>
 
-              <RNText style={styles.stripTitle}>{isViewingToday ? "Today" : selectedDate}</RNText>
+              <RNText style={[styles.stripTitle, TABULAR_NUMS]}>
+                {isViewingToday ? "Today" : selectedDate}
+              </RNText>
 
               <View style={styles.stripRight}>
                 {!isViewingToday ? (
@@ -217,9 +253,11 @@ export function HabitsScreen() {
                       void setSelectedDate(todayStr);
                     }}
                     hitSlop={6}
-                    style={styles.todayPill}
+                    style={[styles.todayPill, { backgroundColor: accent.fg }]}
                   >
-                    <RNText style={styles.todayPillText}>Today</RNText>
+                    <RNText style={[styles.todayPillText, { color: palette.accentFg }]}>
+                      Today
+                    </RNText>
                   </Pressable>
                 ) : null}
                 <Pressable
@@ -254,14 +292,20 @@ export function HabitsScreen() {
                     onPress={() => void setSelectedDate(d.date)}
                     style={[
                       styles.stripDayPill,
-                      active && styles.stripDayPillActive,
+                      active && { backgroundColor: accent.fg, borderColor: accent.fg },
                       isFuture && { opacity: 0.35 },
                     ]}
                   >
-                    <RNText style={[styles.stripDayLbl, active && styles.stripDayTextActive]}>
+                    <RNText style={[styles.stripDayLbl, active && { color: palette.accentFg }]}>
                       {d.dayLbl}
                     </RNText>
-                    <RNText style={[styles.stripDayNum, active && styles.stripDayTextActive]}>
+                    <RNText
+                      style={[
+                        styles.stripDayNum,
+                        TABULAR_NUMS,
+                        active && { color: palette.accentFg },
+                      ]}
+                    >
                       {d.dayNum}
                     </RNText>
                   </Pressable>
@@ -272,26 +316,37 @@ export function HabitsScreen() {
 
           {/* Routine Groups */}
           {routineView.groups.length === 0 && !loading ? (
-            <Card style={styles.emptyCard}>
-              <Text variant="subtitle">No habits yet</Text>
-              <Text variant="muted">Tap + in the top right to create your first daily habit.</Text>
-            </Card>
+            <HudEmpty
+              icon="flame-outline"
+              title="No habits yet"
+              hint="Create your first daily ritual to start building streaks and earning XP."
+              action={
+                <Button
+                  label="+ New Habit"
+                  variant="accent"
+                  size="sm"
+                  onPress={() => {
+                    setEditingHabit(null);
+                    setHabitFormOpen(true);
+                  }}
+                />
+              }
+            />
           ) : (
             routineView.groups.map((group) => (
               <View key={group.slot} style={styles.groupBlock}>
                 <SectionLabel label={group.label} />
-                <ListGroup>
-                  {group.items.map((item, idx) => (
+                <View style={styles.questList}>
+                  {group.items.map((item) => (
                     <HabitRow
                       key={item.record.id}
                       item={item}
-                      isLast={idx === group.items.length - 1}
                       onToggle={() => void toggleHabit(item.record.id)}
                       onIncrement={(delta) => void incrementHabit(item.record.id, delta)}
                       onOpenDetail={() => openHabitDetail(item.record.id)}
                     />
                   ))}
-                </ListGroup>
+                </View>
               </View>
             ))
           )}
@@ -301,99 +356,133 @@ export function HabitsScreen() {
       {tab === "insights" ? (
         <View style={styles.sectionStack}>
           <View style={styles.summaryRow}>
-            <Card style={styles.summaryBox}>
-              <RNText style={styles.summaryNum}>{insights?.overallCompletionRate30d ?? 0}%</RNText>
-              <RNText style={styles.summaryLbl}>30d Avg</RNText>
-            </Card>
-            <Card style={styles.summaryBox}>
-              <RNText style={styles.summaryNum}>{insights?.totalCompletions ?? 0}</RNText>
-              <RNText style={styles.summaryLbl}>Check-ins</RNText>
-            </Card>
-            <Card style={styles.summaryBox}>
-              <RNText style={styles.summaryNum}>{insights?.activeHabitCount ?? 0}</RNText>
-              <RNText style={styles.summaryLbl}>Active</RNText>
-            </Card>
+            <StatTile
+              label="30d Avg"
+              value={`${insights?.overallCompletionRate30d ?? 0}%`}
+              icon="pulse-outline"
+              color={accent.fg}
+            />
+            <StatTile
+              label="Check-ins"
+              value={`${insights?.totalCompletions ?? 0}`}
+              icon="checkmark-done-outline"
+            />
+            <StatTile
+              label="Active"
+              value={`${insights?.activeHabitCount ?? 0}`}
+              icon="flame-outline"
+            />
           </View>
 
           {insights && insights.byRoutine.length > 0 ? (
-            <>
+            <View style={styles.groupBlock}>
               <SectionLabel label="Consistency by Routine (30d)" />
-              <ListGroup>
-                {insights.byRoutine.map((r, idx) => (
-                  <ListRow
-                    key={r.slot}
-                    label={r.label}
-                    subtitle={`${r.habitCount} habit${r.habitCount === 1 ? "" : "s"}`}
-                    value={`${r.avgRate30d}%`}
-                    isLast={idx === insights.byRoutine.length - 1}
-                  />
+              <View style={styles.questList}>
+                {insights.byRoutine.map((r) => (
+                  <HudCard key={r.slot} accent={accent.fg}>
+                    <View style={styles.routineRow}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text variant="subtitle">{r.label}</Text>
+                        <Text variant="muted">
+                          {r.habitCount} habit{r.habitCount === 1 ? "" : "s"}
+                        </Text>
+                      </View>
+                      <RNText style={[styles.routinePct, { color: accent.fg }, TABULAR_NUMS]}>
+                        {r.avgRate30d}%
+                      </RNText>
+                    </View>
+                    <ProgressBar pct={r.avgRate30d} color={accent.fg} height={6} />
+                  </HudCard>
                 ))}
-              </ListGroup>
-            </>
+              </View>
+            </View>
           ) : null}
 
           {insights && insights.topStreaks.length > 0 ? (
-            <>
+            <View style={styles.groupBlock}>
               <SectionLabel label="Top Active Streaks" />
-              <ListGroup>
-                {insights.topStreaks.map((s, idx) => (
-                  <ListRow
-                    key={s.habitId}
-                    label={s.title}
-                    subtitle={`Best: ${s.longestStreak}d · ${s.habitType}`}
-                    value={`${s.currentStreak}d`}
-                    chevron
-                    isLast={idx === insights.topStreaks.length - 1}
-                    onPress={() => openHabitDetail(s.habitId)}
-                  />
-                ))}
-              </ListGroup>
-            </>
+              <DataTable
+                title="Streak Leaderboard"
+                rows={sortedTopStreaks}
+                rowKey={(s) => s.habitId}
+                onRowPress={(s) => openHabitDetail(s.habitId)}
+                density={streakDensity}
+                onDensityChange={setStreakDensity}
+                sort={streakSort}
+                onSortChange={setStreakSort}
+                emptyLabel="No active streaks yet."
+                columns={[
+                  {
+                    key: "title",
+                    label: "Habit",
+                    sortable: true,
+                    render: (s) => <CellText>{s.title}</CellText>,
+                  },
+                  {
+                    key: "best",
+                    label: "Best",
+                    width: 68,
+                    align: "right",
+                    sortable: true,
+                    render: (s) => (
+                      <CellText mono muted>
+                        {s.longestStreak}d
+                      </CellText>
+                    ),
+                  },
+                  {
+                    key: "current",
+                    label: "Streak",
+                    width: 74,
+                    align: "right",
+                    sortable: true,
+                    render: (s) => (
+                      <CellText mono color={s.currentStreak > 0 ? accent.fg : palette.fgMuted}>
+                        {s.currentStreak}d
+                      </CellText>
+                    ),
+                  },
+                ]}
+              />
+            </View>
           ) : null}
 
           {insights && insights.quitTriggerSummary.length > 0 ? (
-            <>
+            <View style={styles.groupBlock}>
               <SectionLabel label="Top Quit Triggers" />
-              <ListGroup>
-                {insights.quitTriggerSummary.map((t, idx) => (
-                  <ListRow
-                    key={t.tag}
-                    label={t.tag}
-                    value={`${t.count}x`}
-                    isLast={idx === insights.quitTriggerSummary.length - 1}
-                  />
+              <View style={styles.questList}>
+                {insights.quitTriggerSummary.map((t) => (
+                  <HudCard key={t.tag} accent={palette.danger}>
+                    <View style={styles.routineRow}>
+                      <Text variant="subtitle">{t.tag}</Text>
+                      <RNText style={[styles.routinePct, { color: palette.danger }, TABULAR_NUMS]}>
+                        {t.count}x
+                      </RNText>
+                    </View>
+                  </HudCard>
                 ))}
-              </ListGroup>
-            </>
+              </View>
+            </View>
           ) : null}
         </View>
       ) : null}
 
       {tab === "all" ? (
         <View style={styles.sectionStack}>
-          <View style={styles.filterPillsRow}>
-            {(
-              [
-                { value: "ALL", label: "All" },
-                { value: "BUILD", label: "Build" },
-                { value: "QUIT", label: "Quit" },
-                { value: "ARCHIVED", label: "Archived" },
-              ] as const
-            ).map((opt) => {
-              const active = filter === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => setFilter(opt.value)}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                >
-                  <RNText style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                    {opt.label}
-                  </RNText>
-                </Pressable>
-              );
-            })}
-            <View style={{ flex: 1 }} />
+          <View style={styles.filterBar}>
+            <View style={{ flex: 1 }}>
+              <ChipRow<HabitFilter>
+                options={[
+                  { value: "ALL", label: "All" },
+                  { value: "BUILD", label: "Build" },
+                  { value: "QUIT", label: "Quit" },
+                  { value: "ARCHIVED", label: "Archived" },
+                ]}
+                value={filter}
+                onChange={setFilter}
+                accent={accent.fg}
+              />
+            </View>
             <Pressable
               onPress={() =>
                 setSortBy((prev) => SORT_CYCLE[(SORT_CYCLE.indexOf(prev) + 1) % SORT_CYCLE.length]!)
@@ -406,70 +495,91 @@ export function HabitsScreen() {
           </View>
 
           {filteredAllHabits.length === 0 ? (
-            <Card>
-              <Text variant="muted">No habits match this filter.</Text>
-            </Card>
+            <HudEmpty
+              icon="filter-outline"
+              title="No matching habits"
+              hint="Try switching filters or create a new habit."
+            />
           ) : (
             filteredAllHabits.map((h) => {
               const iconName = (h.payload.icon as IoniconName | null) ?? "flame-outline";
+              const cardAccent = h.payload.habit_type === "QUIT" ? palette.danger : accent.fg;
               return (
-                <Pressable
+                <HudCard
                   key={h.record.id}
+                  accent={cardAccent}
                   onPress={() => openHabitDetail(h.record.id)}
-                  style={({ pressed }) => [pressed && { opacity: 0.78 }]}
                 >
-                  <Card style={styles.allHabitCard}>
-                    <View style={styles.allHabitHeader}>
-                      <View style={styles.allHabitIcon}>
-                        <Ionicons name={iconName} size={18} color={palette.fg} />
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text variant="subtitle">{h.payload.title}</Text>
-                        <Text variant="muted">
-                          {h.payload.habit_type} · {h.payload.routine_slot} ·{" "}
-                          {h.stats.completionRate30d}% (30d)
-                        </Text>
-                      </View>
-                      <View style={styles.streakPill}>
-                        <Ionicons
-                          name={
-                            h.payload.habit_type === "QUIT"
-                              ? "shield-checkmark-outline"
-                              : "flame-outline"
-                          }
-                          size={12}
-                          color={palette.fg}
-                        />
-                        <RNText style={styles.streakPillText}>{h.stats.currentStreak}d</RNText>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={palette.fgMuted} />
+                  <View style={styles.allHabitHeader}>
+                    <View
+                      style={[
+                        styles.allHabitIcon,
+                        { backgroundColor: accent.bg, borderColor: accent.border },
+                      ]}
+                    >
+                      <Ionicons name={iconName} size={18} color={cardAccent} />
                     </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="subtitle">{h.payload.title}</Text>
+                      <RNText style={[styles.allHabitMeta, TABULAR_NUMS]}>
+                        {h.payload.habit_type} · {h.payload.routine_slot} ·{" "}
+                        {h.stats.completionRate30d}% (30d)
+                      </RNText>
+                    </View>
+                    <View
+                      style={[
+                        styles.streakPill,
+                        h.stats.currentStreak > 0 && {
+                          backgroundColor: accent.bg,
+                          borderColor: accent.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          h.payload.habit_type === "QUIT"
+                            ? "shield-checkmark-outline"
+                            : "flame-outline"
+                        }
+                        size={12}
+                        color={h.stats.currentStreak > 0 ? cardAccent : palette.fgMuted}
+                      />
+                      <RNText
+                        style={[
+                          styles.streakPillText,
+                          h.stats.currentStreak > 0 && { color: cardAccent },
+                        ]}
+                      >
+                        {h.stats.currentStreak}d
+                      </RNText>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                  </View>
 
-                    {/* Sleek 7-Day Week Bar */}
-                    <View style={styles.weekBarRow}>
-                      {h.weekDays.map((wd, idx) => {
-                        const dotBg =
-                          wd.status === "COMPLETED"
-                            ? palette.fg
-                            : wd.status === "PARTIAL"
-                              ? "#71717A"
-                              : wd.status === "SKIPPED"
-                                ? "#D4D4D8"
-                                : wd.status === "RELAPSED"
-                                  ? palette.danger
-                                  : palette.surfaceAlt;
-                        return (
-                          <View key={wd.date} style={styles.weekBarCol}>
-                            <View style={[styles.weekBarPill, { backgroundColor: dotBg }]} />
-                            <RNText style={styles.weekBarLbl}>
-                              {["M", "T", "W", "T", "F", "S", "S"][idx]}
-                            </RNText>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </Card>
-                </Pressable>
+                  {/* Sleek 7-Day Week Bar */}
+                  <View style={styles.weekBarRow}>
+                    {h.weekDays.map((wd, idx) => {
+                      const dotBg =
+                        wd.status === "COMPLETED"
+                          ? cardAccent
+                          : wd.status === "PARTIAL"
+                            ? accent.border
+                            : wd.status === "SKIPPED"
+                              ? palette.borderStrong
+                              : wd.status === "RELAPSED"
+                                ? palette.danger
+                                : palette.bgSecondary;
+                      return (
+                        <View key={wd.date} style={styles.weekBarCol}>
+                          <View style={[styles.weekBarPill, { backgroundColor: dotBg }]} />
+                          <RNText style={styles.weekBarLbl}>
+                            {["M", "T", "W", "T", "F", "S", "S"][idx]}
+                          </RNText>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </HudCard>
               );
             })
           )}
@@ -498,6 +608,7 @@ const createStyles = (palette: ThemePalette) =>
     },
     sectionStack: { gap: 14 },
     groupBlock: { gap: 8 },
+    questList: { gap: 10 },
     errorCard: {
       borderColor: palette.danger,
       backgroundColor: palette.dangerSurface,
@@ -525,15 +636,13 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     todayPill: {
-      paddingHorizontal: 8,
+      paddingHorizontal: 9,
       paddingVertical: 4,
-      borderRadius: 6,
-      backgroundColor: palette.invertedBg,
+      borderRadius: 999,
     },
     todayPillText: {
       fontSize: 11,
-      fontWeight: "700",
-      color: palette.invertedFg,
+      fontWeight: "800",
     },
     stripDays: {
       flexDirection: "row",
@@ -544,93 +653,56 @@ const createStyles = (palette: ThemePalette) =>
       flex: 1,
       alignItems: "center",
       paddingVertical: 8,
-      borderRadius: 10,
-      backgroundColor: palette.surfaceAlt,
+      borderRadius: 12,
+      backgroundColor: palette.bgSecondary,
+      borderWidth: 1,
+      borderColor: palette.border,
       gap: 2,
-    },
-    stripDayPillActive: {
-      backgroundColor: palette.invertedBg,
     },
     stripDayLbl: {
       fontSize: 10,
-      fontWeight: "600",
+      fontWeight: "700",
       color: palette.fgMuted,
     },
     stripDayNum: {
       fontFamily: MONO_FONT,
       fontSize: 13,
-      fontWeight: "700",
+      fontWeight: "800",
       color: palette.fg,
     },
-    stripDayTextActive: {
-      color: palette.invertedFg,
-    },
-    heroCard: {
-      backgroundColor: palette.invertedBg,
-      borderRadius: 16,
-      padding: 16,
+    summaryRow: { flexDirection: "row", gap: 8 },
+    routineRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: 12,
     },
-    heroLeft: { flex: 1, gap: 4 },
-    heroKicker: {
+    routinePct: {
       fontFamily: MONO_FONT,
-      fontSize: 10,
-      fontWeight: "700",
-      color: palette.invertedFgMuted,
-      letterSpacing: 0.6,
+      fontSize: 16,
+      fontWeight: "800",
     },
-    heroTitle: { color: palette.invertedFg, fontSize: 18, fontWeight: "700" },
-    heroSub: { color: palette.invertedFgMuted, fontSize: 12 },
-    summaryRow: { flexDirection: "row", gap: 10 },
-    summaryBox: { flex: 1, alignItems: "center", paddingVertical: 12, gap: 3 },
-    summaryNum: { fontFamily: MONO_FONT, fontSize: 18, fontWeight: "800", color: palette.fg },
-    summaryLbl: { fontSize: 11, color: palette.fgMuted, fontWeight: "600" },
-    emptyCard: { gap: 10, alignItems: "flex-start" },
-    filterPillsRow: {
+    filterBar: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-    },
-    filterPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    filterPillActive: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
-    },
-    filterPillText: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: palette.fgMuted,
-    },
-    filterPillTextActive: {
-      color: palette.invertedFg,
     },
     sortPill: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.surface,
     },
     sortPillText: {
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: "700",
       color: palette.fg,
     },
-    allHabitCard: { gap: 12 },
     allHabitHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -639,10 +711,14 @@ const createStyles = (palette: ThemePalette) =>
     allHabitIcon: {
       width: 36,
       height: 36,
-      borderRadius: 10,
-      backgroundColor: palette.surfaceAlt,
+      borderRadius: 12,
+      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
+    },
+    allHabitMeta: {
+      fontSize: 12,
+      color: palette.fgMuted,
     },
     streakPill: {
       flexDirection: "row",
@@ -650,14 +726,16 @@ const createStyles = (palette: ThemePalette) =>
       gap: 3,
       paddingHorizontal: 8,
       paddingVertical: 4,
-      borderRadius: 8,
-      backgroundColor: palette.surfaceAlt,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.bgSecondary,
     },
     streakPillText: {
       fontFamily: MONO_FONT,
       fontSize: 12,
-      fontWeight: "700",
-      color: palette.fg,
+      fontWeight: "800",
+      color: palette.fgMuted,
       ...TABULAR_NUMS,
     },
     weekBarRow: {

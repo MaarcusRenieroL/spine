@@ -9,52 +9,69 @@ import type { MealSlot } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import {
-  ModalSafeArea,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-  SwitchRow,
-} from "../../components/primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorBanner,
-  HeroBanner,
-  LoadingState,
-  Text,
-  TimePicker,
-} from "../../components/ui";
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  ProgressBar,
+  StatTile,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { Screen, SectionLabel, SwitchRow } from "../../components/primitives";
+import { Badge, Button, ErrorBanner, LoadingState, TimePicker } from "../../components/ui";
 import { setBedtimeReminder, setHydrationReminder } from "../../lib/notifications";
-import { useAlertStore } from "../../state/alert-store";
 import { useHealthStore } from "../../state/health-store";
+import { useXpStore } from "../../state/xp-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type HealthTab = "WORKOUTS" | "NUTRITION" | "HYDRATION" | "RECOVERY";
 
-function ProgressBar({
+interface FoodCatalogRow {
+  name: string;
+  source: "CUSTOM" | "IFCT" | "USDA";
+  serving_label: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+const HEALTH_TABS: readonly { value: HealthTab; label: string }[] = [
+  { value: "WORKOUTS", label: "Workouts" },
+  { value: "NUTRITION", label: "Nutrition" },
+  { value: "HYDRATION", label: "Water" },
+  { value: "RECOVERY", label: "Recovery" },
+];
+
+const MEAL_SLOTS: readonly { value: MealSlot; label: string }[] = [
+  { value: "BREAKFAST", label: "Breakfast" },
+  { value: "LUNCH", label: "Lunch" },
+  { value: "DINNER", label: "Dinner" },
+  { value: "SNACK", label: "Snack" },
+];
+
+function MacroMeter({
   label,
   current,
   target,
   unit,
+  color,
 }: {
   label: string;
   current: number;
   target: number;
   unit: string;
+  color: string;
 }) {
   const styles = useThemedStyles(createStyles);
   const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
@@ -62,13 +79,11 @@ function ProgressBar({
     <View style={styles.macroRow}>
       <View style={styles.rowBetween}>
         <RNText style={styles.macroLabel}>{label}</RNText>
-        <RNText style={styles.macroVal}>
+        <RNText style={[styles.macroVal, TABULAR_NUMS]}>
           {Math.round(current)} / {target} {unit}
         </RNText>
       </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${pct}%` }]} />
-      </View>
+      <ProgressBar pct={pct} color={color} />
     </View>
   );
 }
@@ -77,6 +92,7 @@ export function HealthScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const healthAccent = getModuleAccent("health", palette.isDark);
 
   const {
     loading,
@@ -109,6 +125,8 @@ export function HealthScreen() {
     deleteSupplement,
   } = useHealthStore();
 
+  const { summary: xpSummary, loadXp } = useXpStore();
+
   const [tab, setTab] = useState<HealthTab>("WORKOUTS");
   const [foodPickerOpen, setFoodPickerOpen] = useState(false);
   const [foodQuery, setFoodQuery] = useState("");
@@ -119,6 +137,11 @@ export function HealthScreen() {
   const [customFoodCarb, setCustomFoodCarb] = useState("0");
   const [customFoodFat, setCustomFoodFat] = useState("0");
 
+  const [foodDensity, setFoodDensity] = useState<TableDensity>("compact");
+  const [foodSort, setFoodSort] = useState<TableSort>({ key: "calories", dir: "desc" });
+  const [hydrationDensity, setHydrationDensity] = useState<TableDensity>("compact");
+  const [hydrationSort, setHydrationSort] = useState<TableSort>({ key: "time", dir: "desc" });
+
   const [bedtime, setBedtime] = useState("23:00");
   const [wakeTime, setWakeTime] = useState("07:00");
   const [morningRating, setMorningRating] = useState(4);
@@ -128,7 +151,8 @@ export function HealthScreen() {
 
   useEffect(() => {
     void loadHealth();
-  }, [loadHealth]);
+    void loadXp();
+  }, [loadHealth, loadXp]);
 
   const todayIso = toDateString();
 
@@ -152,6 +176,18 @@ export function HealthScreen() {
     () => hydrationLogs.filter((h) => h.payload.log_date === todayIso),
     [hydrationLogs, todayIso],
   );
+  const sortedHydration = useMemo(() => {
+    const list = [...todayHydration];
+    list.sort((a, b) => {
+      const cmp =
+        hydrationSort.key === "amount"
+          ? a.payload.amount_ml - b.payload.amount_ml
+          : a.payload.logged_at_ms - b.payload.logged_at_ms;
+      return hydrationSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [todayHydration, hydrationSort]);
+
   const totalWaterMl = useMemo(
     () => todayHydration.reduce((acc, h) => acc + h.payload.amount_ml, 0),
     [todayHydration],
@@ -167,20 +203,113 @@ export function HealthScreen() {
     [bodyMetrics],
   );
 
-  const allFoods = useMemo(() => {
-    const custom = customFoods.map((f) => ({
+  const allFoods = useMemo((): FoodCatalogRow[] => {
+    const custom: FoodCatalogRow[] = customFoods.map((f) => ({
       name: f.payload.name,
-      source: "CUSTOM" as const,
+      source: "CUSTOM",
       serving_label: f.payload.serving_label,
       calories: f.payload.calories,
       protein_g: f.payload.protein_g,
       carbs_g: f.payload.carbs_g,
       fat_g: f.payload.fat_g,
     }));
-    return [...custom, ...CURATED_FOODS].filter(
+    const filtered = [...custom, ...CURATED_FOODS].filter(
       (f) => !foodQuery.trim() || f.name.toLowerCase().includes(foodQuery.trim().toLowerCase()),
     );
-  }, [customFoods, foodQuery]);
+    filtered.sort((a, b) => {
+      let cmp = 0;
+      if (foodSort.key === "name") cmp = a.name.localeCompare(b.name);
+      else if (foodSort.key === "protein") cmp = a.protein_g - b.protein_g;
+      else cmp = a.calories - b.calories;
+      return foodSort.dir === "asc" ? cmp : -cmp;
+    });
+    return filtered;
+  }, [customFoods, foodQuery, foodSort]);
+
+  const foodColumns = useMemo<readonly DataColumn<FoodCatalogRow>[]>(
+    () => [
+      {
+        key: "name",
+        label: "Food",
+        sortable: true,
+        render: (row) => (
+          <View style={styles.foodCell}>
+            <CellText>{row.name}</CellText>
+            <CellText muted>{row.serving_label}</CellText>
+          </View>
+        ),
+      },
+      {
+        key: "source",
+        label: "Src",
+        width: 68,
+        render: (row) => <Badge label={row.source} />,
+      },
+      {
+        key: "calories",
+        label: "kcal",
+        width: 60,
+        align: "right",
+        sortable: true,
+        render: (row) => <CellText mono>{row.calories}</CellText>,
+      },
+      {
+        key: "protein",
+        label: "P",
+        width: 48,
+        align: "right",
+        sortable: true,
+        render: (row) => (
+          <CellText mono color={healthAccent.fg}>
+            {row.protein_g}g
+          </CellText>
+        ),
+      },
+    ],
+    [healthAccent.fg, styles.foodCell],
+  );
+
+  const hydrationColumns = useMemo<readonly DataColumn<(typeof todayHydration)[number]>[]>(
+    () => [
+      {
+        key: "amount",
+        label: "Amount",
+        sortable: true,
+        render: (row) => (
+          <CellText mono color={palette.accent}>
+            +{row.payload.amount_ml} ml
+          </CellText>
+        ),
+      },
+      {
+        key: "time",
+        label: "Time",
+        width: 90,
+        align: "right",
+        sortable: true,
+        render: (row) => (
+          <CellText muted mono>
+            {new Date(row.payload.logged_at_ms).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </CellText>
+        ),
+      },
+      {
+        key: "remove",
+        label: "",
+        width: 36,
+        align: "right",
+        render: (row) => (
+          <Pressable onPress={() => void deleteHydrationLog(row.id)} hitSlop={8}>
+            <Ionicons name="close" size={16} color={palette.fgMuted} />
+          </Pressable>
+        ),
+      },
+    ],
+    [deleteHydrationLog, palette.accent, palette.fgMuted],
+  );
 
   async function handleStartWorkout(title: string, splitName?: string, exercises?: string[]) {
     const id = await createWorkout({
@@ -207,40 +336,45 @@ export function HealthScreen() {
     <Screen
       contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
       refreshing={loading}
-      onRefresh={loadHealth}
+      onRefresh={() => {
+        void loadHealth();
+        void loadXp();
+      }}
     >
       <View style={styles.container}>
-        <HeroBanner
+        <HudHero
           kicker="Health & Fitness"
-          title={`${Math.round(totals.calories)} kcal · ${totalWaterMl} ml`}
-          accentColor={getModuleAccent("health", palette.isDark).fg}
+          title="Vitality & Training"
+          summary={xpSummary}
+          accent={healthAccent.fg}
           right={
             <Pressable
               onPress={() => void handleStartWorkout("Quick Workout")}
-              style={styles.heroAddBtn}
+              style={[styles.heroAddBtn, { backgroundColor: healthAccent.fg }]}
               hitSlop={8}
+              accessibilityLabel="Start quick workout"
             >
-              <Ionicons name="add" size={20} color={palette.invertedBg} />
+              <Ionicons name="add" size={20} color={palette.accentFg} />
             </Pressable>
           }
-          metrics={[
+          stats={[
+            { label: "Calories", value: `${Math.round(totals.calories)}`, color: healthAccent.fg },
             { label: "Protein", value: `${Math.round(totals.protein)}g` },
             { label: "Water", value: `${totalWaterMl}ml` },
-            { label: "Sleep", value: latestSleep ? `${latestSleep.payload.quality_score}` : "—" },
+            {
+              label: "Sleep",
+              value: latestSleep ? `${latestSleep.payload.quality_score}` : "—",
+            },
           ]}
         />
 
         <ErrorBanner message={error} onRetry={() => void loadHealth()} onDismiss={clearError} />
 
-        <SegmentedControl<HealthTab>
+        <ChipRow<HealthTab>
+          options={HEALTH_TABS}
           value={tab}
           onChange={setTab}
-          options={[
-            { value: "WORKOUTS", label: "Workouts" },
-            { value: "NUTRITION", label: "Nutrition" },
-            { value: "HYDRATION", label: "Water" },
-            { value: "RECOVERY", label: "Recovery" },
-          ]}
+          accent={healthAccent.fg}
         />
 
         {loading && workouts.length === 0 && nutritionLogs.length === 0 ? (
@@ -256,16 +390,20 @@ export function HealthScreen() {
               contentContainerStyle={styles.hStrip}
             >
               {DEFAULT_WORKOUT_SPLITS.map((sp) => (
-                <Pressable
+                <HudCard
                   key={sp.id}
+                  accent={healthAccent.fg}
                   onPress={() => void handleStartWorkout(sp.name, sp.name, sp.exercises)}
+                  style={styles.splitCard}
                 >
-                  <Card style={styles.splitCard}>
-                    <Ionicons name="barbell-outline" size={18} color={palette.accent} />
-                    <RNText style={styles.splitTitle}>{sp.name}</RNText>
-                    <RNText style={styles.splitSub}>{sp.exercises.length} exercises</RNText>
-                  </Card>
-                </Pressable>
+                  <Ionicons name="barbell-outline" size={18} color={healthAccent.fg} />
+                  <RNText style={styles.splitTitle} numberOfLines={1}>
+                    {sp.name}
+                  </RNText>
+                  <RNText style={[styles.splitSub, TABULAR_NUMS]}>
+                    {sp.exercises.length} exercises
+                  </RNText>
+                </HudCard>
               ))}
             </ScrollView>
 
@@ -274,40 +412,65 @@ export function HealthScreen() {
               <Button
                 label="+ Empty Workout"
                 size="sm"
+                variant="accent"
                 onPress={() => void handleStartWorkout("Freestyle Session")}
               />
             </View>
 
             {workouts.length === 0 ? (
-              <Card>
-                <Text variant="muted">
-                  No workouts logged yet. Tap a split template above to start logging sets & PRs.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="barbell-outline"
+                title="No workouts logged yet"
+                hint="Tap a split template above or start a freestyle session to log sets & PRs."
+                action={
+                  <Button
+                    label="Start Freestyle Workout"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => void handleStartWorkout("Freestyle Session")}
+                  />
+                }
+              />
             ) : (
               workouts.map((wk) => {
                 const setsCount = workoutSets.filter((s) => s.payload.workout_id === wk.id).length;
                 const prCount = workoutSets.filter(
                   (s) => s.payload.workout_id === wk.id && s.payload.is_pr,
                 ).length;
+                const isDone = Boolean(wk.payload.ended_at_ms);
                 return (
-                  <Pressable
+                  <HudCard
                     key={wk.id}
+                    accent={isDone ? palette.success : healthAccent.fg}
                     onPress={() => router.push(`/modules/health/workout/${wk.id}`)}
                   >
-                    <Card style={styles.itemCard}>
-                      <View style={styles.rowBetween}>
-                        <RNText style={styles.itemTitle}>{wk.payload.title}</RNText>
-                        <View style={styles.badgeRow}>
-                          {prCount > 0 ? <Badge label={`${prCount} PR`} inverted /> : null}
-                          <Badge label={wk.payload.ended_at_ms ? "Done" : "Active"} />
-                        </View>
-                      </View>
-                      <RNText style={styles.itemMeta}>
-                        {new Date(wk.payload.started_at_ms).toLocaleDateString()} · {setsCount} sets
+                    <View style={styles.rowBetween}>
+                      <RNText style={styles.itemTitle} numberOfLines={1}>
+                        {wk.payload.title}
                       </RNText>
-                    </Card>
-                  </Pressable>
+                      <View style={styles.badgeRow}>
+                        {prCount > 0 ? <Badge label={`${prCount} PR`} tone="warning" /> : null}
+                        <Badge
+                          label={isDone ? "Done" : "Active"}
+                          tone={isDone ? "success" : "accent"}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.tileRow}>
+                      <StatTile
+                        label="Date"
+                        value={new Date(wk.payload.started_at_ms).toLocaleDateString()}
+                        icon="calendar-outline"
+                      />
+                      <StatTile label="Sets" value={`${setsCount}`} icon="layers-outline" />
+                      <StatTile
+                        label="PRs"
+                        value={`${prCount}`}
+                        icon="trophy-outline"
+                        color={prCount > 0 ? palette.warning : undefined}
+                      />
+                    </View>
+                  </HudCard>
                 );
               })
             )}
@@ -316,27 +479,50 @@ export function HealthScreen() {
 
         {tab === "NUTRITION" ? (
           <View style={styles.stack}>
-            <Card style={styles.macroCard}>
-              <ProgressBar
+            <HudCard accent={healthAccent.fg}>
+              <View style={styles.tileRow}>
+                <StatTile
+                  label="Calories"
+                  value={`${Math.round(totals.calories)}`}
+                  color={healthAccent.fg}
+                />
+                <StatTile
+                  label="Protein"
+                  value={`${Math.round(totals.protein)}g`}
+                  color={palette.accent}
+                />
+                <StatTile label="Carbs" value={`${Math.round(totals.carbs)}g`} />
+                <StatTile label="Fat" value={`${Math.round(totals.fat)}g`} />
+              </View>
+              <MacroMeter
                 label="Calories"
                 current={totals.calories}
                 target={targets.caloriesTarget}
                 unit="kcal"
+                color={healthAccent.fg}
               />
-              <ProgressBar
+              <MacroMeter
                 label="Protein"
                 current={totals.protein}
                 target={targets.proteinTargetG}
                 unit="g"
+                color={palette.accent}
               />
-              <ProgressBar
+              <MacroMeter
                 label="Carbs"
                 current={totals.carbs}
                 target={targets.carbsTargetG}
                 unit="g"
+                color={palette.warning}
               />
-              <ProgressBar label="Fat" current={totals.fat} target={targets.fatTargetG} unit="g" />
-            </Card>
+              <MacroMeter
+                label="Fat"
+                current={totals.fat}
+                target={targets.fatTargetG}
+                unit="g"
+                color={palette.fgMuted}
+              />
+            </HudCard>
 
             <View style={styles.rowBetween}>
               <SectionLabel label="My Meals (1-Tap)" />
@@ -357,7 +543,9 @@ export function HealthScreen() {
                 }}
                 hitSlop={6}
               >
-                <RNText style={styles.inlineLink}>Save Today as Meal</RNText>
+                <RNText style={[styles.inlineLink, { color: healthAccent.fg }]}>
+                  Save Today as Meal
+                </RNText>
               </Pressable>
             </View>
 
@@ -368,46 +556,72 @@ export function HealthScreen() {
                 contentContainerStyle={styles.hStrip}
               >
                 {savedMeals.map((meal) => (
-                  <Pressable
+                  <HudCard
                     key={meal.id}
+                    accent={healthAccent.fg}
                     onPress={() => void logSavedMeal(meal.id, todayIso, selectedSlot)}
+                    style={styles.mealChipCard}
                   >
-                    <Card style={styles.mealChipCard}>
-                      <RNText style={styles.splitTitle}>{meal.payload.name}</RNText>
-                      <RNText style={styles.splitSub}>
-                        {meal.payload.items.length} items · +Log
-                      </RNText>
-                    </Card>
-                  </Pressable>
+                    <RNText style={styles.splitTitle} numberOfLines={1}>
+                      {meal.payload.name}
+                    </RNText>
+                    <RNText style={[styles.splitSub, TABULAR_NUMS]}>
+                      {meal.payload.items.length} items · +Log
+                    </RNText>
+                  </HudCard>
                 ))}
               </ScrollView>
             ) : null}
 
             <View style={styles.rowBetween}>
               <SectionLabel label="Today's Food Log" />
-              <Button label="+ Log Food" size="sm" onPress={() => setFoodPickerOpen(true)} />
+              <Button
+                label="+ Log Food"
+                size="sm"
+                variant="accent"
+                onPress={() => setFoodPickerOpen(true)}
+              />
             </View>
 
             {todayNutrition.length === 0 ? (
-              <Card>
-                <Text variant="muted">Nothing logged today. Tap + Log Food (IFCT + USDA).</Text>
-              </Card>
+              <HudEmpty
+                icon="restaurant-outline"
+                title="Nothing logged today"
+                hint="Search Indian (IFCT) & USDA foods or log a quick custom entry."
+                action={
+                  <Button
+                    label="+ Log Food"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setFoodPickerOpen(true)}
+                  />
+                }
+              />
             ) : (
               todayNutrition.map((log) => (
-                <Card key={log.id} style={styles.itemCard}>
+                <HudCard key={log.id} accent={healthAccent.fg}>
                   <View style={styles.rowBetween}>
-                    <View style={styles.flex}>
-                      <RNText style={styles.itemTitle}>{log.payload.food_name}</RNText>
-                      <RNText style={styles.itemMeta}>
-                        {log.payload.slot} · {log.payload.calories} kcal · P {log.payload.protein_g}
-                        g · C {log.payload.carbs_g}g · F {log.payload.fat_g}g
+                    <View style={styles.mealHeader}>
+                      <RNText style={styles.itemTitle} numberOfLines={1}>
+                        {log.payload.food_name}
                       </RNText>
+                      <Badge label={log.payload.slot} />
                     </View>
-                    <Pressable onPress={() => void deleteNutritionLog(log.id)} hitSlop={6}>
+                    <Pressable onPress={() => void deleteNutritionLog(log.id)} hitSlop={8}>
                       <Ionicons name="close" size={16} color={palette.fgMuted} />
                     </Pressable>
                   </View>
-                </Card>
+                  <View style={styles.tileRow}>
+                    <StatTile
+                      label="kcal"
+                      value={`${Math.round(log.payload.calories)}`}
+                      color={healthAccent.fg}
+                    />
+                    <StatTile label="Protein" value={`${log.payload.protein_g}g`} />
+                    <StatTile label="Carbs" value={`${log.payload.carbs_g}g`} />
+                    <StatTile label="Fat" value={`${log.payload.fat_g}g`} />
+                  </View>
+                </HudCard>
               ))
             )}
           </View>
@@ -415,26 +629,42 @@ export function HealthScreen() {
 
         {tab === "HYDRATION" ? (
           <View style={styles.stack}>
-            <Card style={styles.macroCard}>
-              <ProgressBar
-                label="Today's Hydration"
+            <HudCard accent={palette.accent}>
+              <View style={styles.tileRow}>
+                <StatTile
+                  label="Logged"
+                  value={`${totalWaterMl} ml`}
+                  icon="water-outline"
+                  color={palette.accent}
+                />
+                <StatTile
+                  label="Target"
+                  value={`${targets.hydrationTargetMl} ml`}
+                  icon="flag-outline"
+                />
+              </View>
+              <MacroMeter
+                label="Daily Hydration"
                 current={totalWaterMl}
                 target={targets.hydrationTargetMl}
                 unit="ml"
+                color={palette.accent}
               />
               <View style={styles.waterBtnRow}>
                 {[250, 500, 1000].map((ml) => (
-                  <Button
-                    key={ml}
-                    label={`+${ml} ml`}
-                    size="sm"
-                    onPress={() => void logHydration(todayIso, ml)}
-                  />
+                  <View key={ml} style={styles.flex}>
+                    <Button
+                      label={`+${ml} ml`}
+                      size="sm"
+                      variant="accent"
+                      onPress={() => void logHydration(todayIso, ml)}
+                    />
+                  </View>
                 ))}
               </View>
-            </Card>
+            </HudCard>
 
-            <Card style={styles.macroCard}>
+            <HudCard>
               <SwitchRow
                 label="3-Hour 0 ml Escalation Alert"
                 description="Triggers a Blocking Alert if no water is logged for 3+ hours."
@@ -444,46 +674,54 @@ export function HealthScreen() {
                   void setHydrationReminder(v);
                 }}
               />
-            </Card>
+            </HudCard>
 
-            <SectionLabel label={`Today's Logs (${todayHydration.length})`} />
-            {todayHydration.map((h) => (
-              <Card key={h.id} style={styles.itemCard}>
-                <View style={styles.rowBetween}>
-                  <RNText style={styles.itemTitle}>+{h.payload.amount_ml} ml</RNText>
-                  <View style={styles.badgeRow}>
-                    <RNText style={styles.itemMeta}>
-                      {new Date(h.payload.logged_at_ms).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </RNText>
-                    <Pressable onPress={() => void deleteHydrationLog(h.id)} hitSlop={6}>
-                      <Ionicons name="close" size={16} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                </View>
-              </Card>
-            ))}
+            {todayHydration.length === 0 ? (
+              <HudEmpty
+                icon="water-outline"
+                title="No water logged today"
+                hint="Tap one of the quick-add buttons above to track hydration."
+              />
+            ) : (
+              <DataTable
+                title="Today's Hydration Logs"
+                rows={sortedHydration}
+                columns={hydrationColumns}
+                rowKey={(row) => row.id}
+                density={hydrationDensity}
+                onDensityChange={setHydrationDensity}
+                sort={hydrationSort}
+                onSortChange={setHydrationSort}
+              />
+            )}
           </View>
         ) : null}
 
         {tab === "RECOVERY" ? (
           <View style={styles.stack}>
             <SectionLabel label="Sleep & 0–100 Quality Score" />
-            <Card style={styles.macroCard}>
-              <View style={styles.rowBetween}>
-                <RNText style={styles.itemTitle}>
-                  Latest Score: {latestSleep ? `${latestSleep.payload.quality_score}/100` : "—"}
-                </RNText>
-                <Badge
-                  label={
+            <HudCard accent={healthAccent.fg}>
+              <View style={styles.tileRow}>
+                <StatTile
+                  label="Sleep Score"
+                  value={latestSleep ? `${latestSleep.payload.quality_score}/100` : "—"}
+                  icon="moon-outline"
+                  color={healthAccent.fg}
+                />
+                <StatTile
+                  label="Duration"
+                  value={
                     latestSleep
                       ? `${Math.floor(latestSleep.payload.duration_mins / 60)}h ${latestSleep.payload.duration_mins % 60}m`
-                      : "No Log"
+                      : "—"
                   }
+                  icon="time-outline"
                 />
               </View>
+              <ProgressBar
+                pct={latestSleep ? latestSleep.payload.quality_score : 0}
+                color={healthAccent.fg}
+              />
               <View style={styles.timeRow}>
                 <View style={styles.flex}>
                   <TimePicker
@@ -514,7 +752,11 @@ export function HealthScreen() {
                       style={[styles.scoreBtn, morningRating === n && styles.scoreBtnActive]}
                     >
                       <RNText
-                        style={[styles.scoreText, morningRating === n && styles.filterTextActive]}
+                        style={[
+                          styles.scoreText,
+                          TABULAR_NUMS,
+                          morningRating === n && styles.filterTextActive,
+                        ]}
                       >
                         {n}
                       </RNText>
@@ -534,6 +776,7 @@ export function HealthScreen() {
               <Button
                 label="Log Sleep"
                 size="sm"
+                variant="accent"
                 onPress={() =>
                   void upsertSleepLog({
                     sleepDate: todayIso,
@@ -543,15 +786,18 @@ export function HealthScreen() {
                   })
                 }
               />
-            </Card>
+            </HudCard>
 
             <SectionLabel label="Body Weight (7-Day Moving Avg)" />
-            <Card style={styles.macroCard}>
-              <View style={styles.rowBetween}>
-                <RNText style={styles.itemTitle}>
-                  7-Day Avg: {weightAvg7d !== null ? `${weightAvg7d} kg` : "—"}
-                </RNText>
-                <Badge label={`${bodyMetrics.length} logs`} />
+            <HudCard accent={palette.accent}>
+              <View style={styles.tileRow}>
+                <StatTile
+                  label="7-Day Avg"
+                  value={weightAvg7d !== null ? `${weightAvg7d} kg` : "—"}
+                  icon="scale-outline"
+                  color={palette.accent}
+                />
+                <StatTile label="Total Logs" value={`${bodyMetrics.length}`} icon="stats-chart" />
               </View>
               <View style={styles.inlineAdd}>
                 <TextInput
@@ -565,6 +811,7 @@ export function HealthScreen() {
                 <Button
                   label="Log"
                   size="sm"
+                  variant="accent"
                   onPress={() => {
                     const w = Number(weightDraft);
                     if (!w || w <= 0) return;
@@ -579,10 +826,10 @@ export function HealthScreen() {
                   onPress={() => void handleAttachProgressPhoto()}
                 />
               </View>
-            </Card>
+            </HudCard>
 
             <SectionLabel label="Supplements & Medications" />
-            <Card style={styles.macroCard}>
+            <HudCard accent={palette.success}>
               <View style={styles.inlineAdd}>
                 <TextInput
                   value={suppNameDraft}
@@ -601,6 +848,7 @@ export function HealthScreen() {
                 <Button
                   label="Add"
                   size="sm"
+                  variant="accent"
                   onPress={() => {
                     if (!suppNameDraft.trim()) return;
                     void createSupplement({
@@ -612,156 +860,152 @@ export function HealthScreen() {
                   }}
                 />
               </View>
-              {supplements.map((s) => {
-                const taken = s.payload.taken_dates.includes(todayIso);
-                return (
-                  <View key={s.id} style={styles.suppRow}>
-                    <Pressable
-                      onPress={() => void toggleSupplementTaken(s.id, todayIso)}
-                      style={styles.suppToggle}
-                    >
-                      <Ionicons
-                        name={taken ? "checkbox" : "square-outline"}
-                        size={19}
-                        color={taken ? palette.fgMuted : palette.fg}
-                      />
-                      <RNText style={[styles.itemTitle, taken && styles.suppDone]}>
-                        {s.payload.name} ({s.payload.dosage})
-                      </RNText>
-                    </Pressable>
-                    <Pressable onPress={() => void deleteSupplement(s.id)} hitSlop={6}>
-                      <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </Card>
+              {supplements.length === 0 ? (
+                <HudEmpty
+                  icon="medkit-outline"
+                  title="No supplements tracked"
+                  hint="Add daily vitamins or medications above."
+                />
+              ) : (
+                supplements.map((s) => {
+                  const taken = s.payload.taken_dates.includes(todayIso);
+                  return (
+                    <View key={s.id} style={styles.suppRow}>
+                      <Pressable
+                        onPress={() => void toggleSupplementTaken(s.id, todayIso)}
+                        style={styles.suppToggle}
+                      >
+                        <Ionicons
+                          name={taken ? "checkbox" : "square-outline"}
+                          size={19}
+                          color={taken ? palette.success : palette.fg}
+                        />
+                        <RNText style={[styles.itemTitle, taken && styles.suppDone]}>
+                          {s.payload.name} ({s.payload.dosage})
+                        </RNText>
+                      </Pressable>
+                      <Pressable onPress={() => void deleteSupplement(s.id)} hitSlop={6}>
+                        <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
+                      </Pressable>
+                    </View>
+                  );
+                })
+              )}
+            </HudCard>
           </View>
         ) : null}
       </View>
 
-      <Modal
+      <BottomSheet
         visible={foodPickerOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setFoodPickerOpen(false)}
+        tall
+        title="Log Food"
+        subtitle="Indian (IFCT) & USDA food dataset"
+        onClose={() => setFoodPickerOpen(false)}
+        footer={<Button label="Done" variant="accent" onPress={() => setFoodPickerOpen(false)} />}
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Text variant="subtitle">Log Food (IFCT + USDA)</Text>
-            <Button label="Done" size="sm" onPress={() => setFoodPickerOpen(false)} />
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <View style={styles.slotRow}>
-              {(["BREAKFAST", "LUNCH", "DINNER", "SNACK"] as const).map((slot) => (
-                <Pressable
-                  key={slot}
-                  onPress={() => setSelectedSlot(slot)}
-                  style={[styles.slotChip, selectedSlot === slot && styles.slotChipActive]}
-                >
-                  <RNText
-                    style={[styles.slotText, selectedSlot === slot && styles.filterTextActive]}
-                  >
-                    {slot}
-                  </RNText>
-                </Pressable>
-              ))}
-            </View>
+        <ChipRow<MealSlot>
+          options={MEAL_SLOTS}
+          value={selectedSlot}
+          onChange={setSelectedSlot}
+          accent={healthAccent.fg}
+        />
+
+        <TextInput
+          value={foodQuery}
+          onChangeText={setFoodQuery}
+          placeholder="Search Indian (IFCT) & USDA foods..."
+          placeholderTextColor={palette.fgSubtle}
+          style={styles.textInput}
+        />
+
+        <HudCard accent={healthAccent.fg}>
+          <SectionLabel label="Quick Custom Food" />
+          <View style={styles.inlineAdd}>
             <TextInput
-              value={foodQuery}
-              onChangeText={setFoodQuery}
-              placeholder="Search Indian (IFCT) & USDA foods..."
+              value={customFoodName}
+              onChangeText={setCustomFoodName}
+              placeholder="Name"
               placeholderTextColor={palette.fgSubtle}
-              style={styles.textInput}
+              style={[styles.textInput, styles.flex]}
             />
-            <Card style={styles.macroCard}>
-              <SectionLabel label="Quick Custom Food" />
-              <View style={styles.inlineAdd}>
-                <TextInput
-                  value={customFoodName}
-                  onChangeText={setCustomFoodName}
-                  placeholder="Name"
-                  placeholderTextColor={palette.fgSubtle}
-                  style={[styles.textInput, styles.flex]}
-                />
-                <TextInput
-                  value={customFoodCal}
-                  onChangeText={setCustomFoodCal}
-                  placeholder="kcal"
-                  keyboardType="numeric"
-                  style={[styles.textInput, { width: 58 }]}
-                />
-                <TextInput
-                  value={customFoodPro}
-                  onChangeText={setCustomFoodPro}
-                  placeholder="P(g)"
-                  keyboardType="numeric"
-                  style={[styles.textInput, { width: 52 }]}
-                />
-              </View>
-              <View style={[styles.inlineAdd, { marginTop: 8 }]}>
-                <TextInput
-                  value={customFoodCarb}
-                  onChangeText={setCustomFoodCarb}
-                  placeholder="C(g)"
-                  keyboardType="numeric"
-                  style={[styles.textInput, styles.flex]}
-                />
-                <TextInput
-                  value={customFoodFat}
-                  onChangeText={setCustomFoodFat}
-                  placeholder="F(g)"
-                  keyboardType="numeric"
-                  style={[styles.textInput, styles.flex]}
-                />
-                <Button
-                  label="Add"
-                  size="sm"
-                  onPress={() => {
-                    if (!customFoodName.trim()) return;
-                    void createCustomFood({
-                      name: customFoodName.trim(),
-                      calories: Number(customFoodCal) || 0,
-                      proteinG: Number(customFoodPro) || 0,
-                      carbsG: Number(customFoodCarb) || 0,
-                      fatG: Number(customFoodFat) || 0,
-                    });
-                    setCustomFoodName("");
-                  }}
-                />
-              </View>
-            </Card>
-            {allFoods.map((food) => (
-              <Pressable
-                key={`${food.source}-${food.name}`}
-                onPress={() => {
-                  void logNutrition({
-                    logDate: todayIso,
-                    slot: selectedSlot,
-                    foodName: food.name,
-                    calories: food.calories,
-                    proteinG: food.protein_g,
-                    carbsG: food.carbs_g,
-                    fatG: food.fat_g,
-                  });
-                  setFoodPickerOpen(false);
-                }}
-              >
-                <Card style={styles.itemCard}>
-                  <View style={styles.rowBetween}>
-                    <RNText style={styles.itemTitle}>{food.name}</RNText>
-                    <Badge label={food.source} />
-                  </View>
-                  <RNText style={styles.itemMeta}>
-                    {food.serving_label} · {food.calories} kcal · P {food.protein_g}g · C{" "}
-                    {food.carbs_g}g · F {food.fat_g}g
-                  </RNText>
-                </Card>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+            <TextInput
+              value={customFoodCal}
+              onChangeText={setCustomFoodCal}
+              placeholder="kcal"
+              placeholderTextColor={palette.fgSubtle}
+              keyboardType="numeric"
+              style={[styles.textInput, { width: 58 }]}
+            />
+            <TextInput
+              value={customFoodPro}
+              onChangeText={setCustomFoodPro}
+              placeholder="P(g)"
+              placeholderTextColor={palette.fgSubtle}
+              keyboardType="numeric"
+              style={[styles.textInput, { width: 52 }]}
+            />
+          </View>
+          <View style={styles.inlineAdd}>
+            <TextInput
+              value={customFoodCarb}
+              onChangeText={setCustomFoodCarb}
+              placeholder="C(g)"
+              placeholderTextColor={palette.fgSubtle}
+              keyboardType="numeric"
+              style={[styles.textInput, styles.flex]}
+            />
+            <TextInput
+              value={customFoodFat}
+              onChangeText={setCustomFoodFat}
+              placeholder="F(g)"
+              placeholderTextColor={palette.fgSubtle}
+              keyboardType="numeric"
+              style={[styles.textInput, styles.flex]}
+            />
+            <Button
+              label="Add"
+              size="sm"
+              variant="accent"
+              onPress={() => {
+                if (!customFoodName.trim()) return;
+                void createCustomFood({
+                  name: customFoodName.trim(),
+                  calories: Number(customFoodCal) || 0,
+                  proteinG: Number(customFoodPro) || 0,
+                  carbsG: Number(customFoodCarb) || 0,
+                  fatG: Number(customFoodFat) || 0,
+                });
+                setCustomFoodName("");
+              }}
+            />
+          </View>
+        </HudCard>
+
+        <DataTable
+          title="Food Catalog (Tap to Log)"
+          rows={allFoods}
+          columns={foodColumns}
+          rowKey={(food) => `${food.source}-${food.name}`}
+          density={foodDensity}
+          onDensityChange={setFoodDensity}
+          sort={foodSort}
+          onSortChange={setFoodSort}
+          emptyLabel="No matching foods found."
+          onRowPress={(food) => {
+            void logNutrition({
+              logDate: todayIso,
+              slot: selectedSlot,
+              foodName: food.name,
+              calories: food.calories,
+              proteinG: food.protein_g,
+              carbsG: food.carbs_g,
+              fatG: food.fat_g,
+            });
+            setFoodPickerOpen(false);
+          }}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -772,18 +1016,17 @@ const createStyles = (palette: ThemePalette) =>
     container: { gap: 14 },
     stack: { gap: 12 },
     heroAddBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: palette.invertedFg,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       alignItems: "center",
       justifyContent: "center",
     },
     hStrip: { gap: 10, paddingRight: 4 },
-    splitCard: { width: 138, padding: 12, gap: 6 },
-    mealChipCard: { width: 150, padding: 12, gap: 4 },
+    splitCard: { width: 146, padding: 14, gap: 6 },
+    mealChipCard: { width: 156, padding: 14, gap: 4 },
     splitTitle: { fontSize: 13.5, fontWeight: "700", color: palette.fg },
-    splitSub: { fontSize: 11.5, color: palette.fgMuted, ...TABULAR_NUMS },
+    splitSub: { fontSize: 11.5, color: palette.fgMuted },
     rowBetween: {
       flexDirection: "row",
       alignItems: "center",
@@ -791,21 +1034,13 @@ const createStyles = (palette: ThemePalette) =>
       gap: 8,
     },
     badgeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    inlineLink: { fontSize: 12.5, fontWeight: "700", color: palette.accent },
-    itemCard: { gap: 4 },
-    itemTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg },
-    itemMeta: { fontSize: 12, color: palette.fgMuted, ...TABULAR_NUMS },
-    macroCard: { gap: 10 },
-    macroRow: { gap: 4 },
+    tileRow: { flexDirection: "row", gap: 8 },
+    mealHeader: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
+    inlineLink: { fontSize: 12.5, fontWeight: "700" },
+    itemTitle: { fontSize: 14.5, fontWeight: "700", color: palette.fg, flexShrink: 1 },
+    macroRow: { gap: 5 },
     macroLabel: { fontSize: 12.5, fontWeight: "700", color: palette.fg },
-    macroVal: { fontSize: 12, color: palette.fgMuted, ...TABULAR_NUMS },
-    track: {
-      height: 7,
-      borderRadius: 999,
-      backgroundColor: palette.surfaceAlt,
-      overflow: "hidden",
-    },
-    fill: { height: "100%", borderRadius: 999, backgroundColor: palette.invertedBg },
+    macroVal: { fontSize: 12, color: palette.fgMuted },
     waterBtnRow: { flexDirection: "row", gap: 8 },
     timeRow: { flexDirection: "row", gap: 10 },
     scoreRow: { flexDirection: "row", gap: 6 },
@@ -820,7 +1055,7 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     scoreBtnActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    scoreText: { fontSize: 12.5, fontWeight: "700", color: palette.fg, ...TABULAR_NUMS },
+    scoreText: { fontSize: 12.5, fontWeight: "700", color: palette.fg },
     filterTextActive: { color: palette.invertedFg },
     inlineAdd: { flexDirection: "row", alignItems: "center", gap: 6 },
     textInput: {
@@ -841,28 +1076,5 @@ const createStyles = (palette: ThemePalette) =>
     },
     suppToggle: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
     suppDone: { textDecorationLine: "line-through", color: palette.fgMuted },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    modalBody: { padding: 16, gap: 10 },
-    slotRow: { flexDirection: "row", gap: 6 },
-    slotChip: {
-      flex: 1,
-      paddingVertical: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
-      alignItems: "center",
-    },
-    slotChipActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    slotText: { fontSize: 11, fontWeight: "700", color: palette.fgMuted },
+    foodCell: { gap: 1, minWidth: 0 },
   });

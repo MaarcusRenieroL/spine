@@ -1,10 +1,10 @@
+import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Linking, Modal, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Linking, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { DataToolbar } from "../../components/data-toolbar";
 import {
@@ -16,6 +16,7 @@ import {
   FinanceEditorModal,
 } from "../../components/finance/finance-editor-modal";
 import {
+  type GroupedTransaction,
   formatMonthLabel,
   formatPaise,
   formatShortDate,
@@ -23,18 +24,22 @@ import {
 } from "../../components/finance/finance-metadata";
 import { FinanceSplitwiseModal } from "../../components/finance/finance-splitwise-modal";
 import {
-  ListGroup,
-  ListRow,
-  NavHeader,
-  Row,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-} from "../../components/primitives";
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  ProgressBar,
+  StatTile,
+  type TableDensity,
+} from "../../components/hud";
+import { Row, Screen, SectionLabel } from "../../components/primitives";
 import {
   Badge,
   Button,
-  Card,
   ErrorBanner,
   Input,
   LoadingState,
@@ -52,9 +57,17 @@ import {
   financePdfImportSchema,
 } from "../../schemas/finance-schemas";
 import { useAuthStore } from "../../state/auth-store";
-import { type BudgetSortField, type TxSortField, useFinanceStore } from "../../state/finance-store";
+import {
+  type BudgetSortField,
+  type FinanceAccount,
+  type FinanceBudget,
+  type TxSortField,
+  useFinanceStore,
+} from "../../state/finance-store";
 import { useSyncStore } from "../../state/sync-store";
-import { TABULAR_NUMS, useThemedStyles } from "../../theme/bw";
+import { useXpStore } from "../../state/xp-store";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type FinanceTab =
@@ -67,6 +80,24 @@ type FinanceTab =
   | "ious"
   | "tools";
 
+type ViewMode = "cards" | "table";
+
+const FINANCE_TAB_OPTIONS: readonly { value: FinanceTab; label: string }[] = [
+  { value: "overview", label: "Overview" },
+  { value: "transactions", label: "Transactions" },
+  { value: "budgets", label: "Budgets" },
+  { value: "cards", label: "Cards" },
+  { value: "loans", label: "Loans" },
+  { value: "subscriptions", label: "Subs" },
+  { value: "ious", label: "IOUs" },
+  { value: "tools", label: "Tools" },
+];
+
+const VIEW_MODE_OPTIONS: readonly { value: ViewMode; label: string }[] = [
+  { value: "cards", label: "Cards" },
+  { value: "table", label: "Table" },
+];
+
 const ALERT_SOURCE_OPTIONS: readonly SelectOption<"SMS" | "EMAIL" | "SHORTCUTS">[] = [
   { value: "SMS", label: "Bank / UPI SMS" },
   { value: "EMAIL", label: "Bank Email Alert" },
@@ -74,7 +105,15 @@ const ALERT_SOURCE_OPTIONS: readonly SelectOption<"SMS" | "EMAIL" | "SHORTCUTS">
 ];
 
 export function FinanceScreen() {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const financeAccent = getModuleAccent("finance", palette.isDark);
+  const { summary: xpSummary, loadXp } = useXpStore();
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
+
   const {
     accounts,
     transactions,
@@ -122,10 +161,13 @@ export function FinanceScreen() {
   } = useFinanceStore();
 
   const [tab, setTab] = useState<FinanceTab>("overview");
+  const [accountViewMode, setAccountViewMode] = useState<ViewMode>("cards");
+  const [budgetViewMode, setBudgetViewMode] = useState<ViewMode>("cards");
+  const [density, setDensity] = useState<TableDensity>("comfortable");
   const [detailTarget, setDetailTarget] = useState<FinanceDetailTarget | null>(null);
   const [editorInitial, setEditorInitial] = useState<FinanceEditorInitial | null>(null);
 
-  // CSV Import modal
+  // CSV Import sheet
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   const csvForm = useForm<FinanceCsvImportValues>({
@@ -134,7 +176,7 @@ export function FinanceScreen() {
     mode: "onChange",
   });
 
-  // PDF Import modal
+  // PDF Import sheet
   const [pdfOpen, setPdfOpen] = useState(false);
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string | null>(null);
@@ -146,7 +188,7 @@ export function FinanceScreen() {
     mode: "onChange",
   });
 
-  // Alert Text Ingestion modal
+  // Alert Text Ingestion sheet
   const [alertIngestOpen, setAlertIngestOpen] = useState(false);
   const [alertIngestError, setAlertIngestError] = useState<string | null>(null);
   const alertForm = useForm<FinanceAlertParseValues>({
@@ -310,6 +352,144 @@ export function FinanceScreen() {
     budgetSortDir,
   ]);
 
+  const txColumns = useMemo<DataColumn<GroupedTransaction>[]>(
+    () => [
+      {
+        key: "merchant",
+        label: "Merchant",
+        sortable: true,
+        render: (tx) => (
+          <View style={{ gap: 2 }}>
+            <CellText strike={tx.status === "VOIDED"}>{tx.merchantOrNote}</CellText>
+            <CellText muted>
+              {tx.category} · {tx.accountName}
+            </CellText>
+          </View>
+        ),
+      },
+      {
+        key: "occurred_at_ms",
+        label: "Date",
+        width: 82,
+        sortable: true,
+        render: (tx) => (
+          <View style={{ gap: 2 }}>
+            <CellText mono muted>
+              {formatShortDate(tx.occurredAtMs).replace(/, \d{4}$/, "")}
+            </CellText>
+            {tx.status !== "POSTED" ? (
+              <CellText mono color={tx.status === "PENDING" ? palette.warning : palette.fgSubtle}>
+                {tx.status}
+              </CellText>
+            ) : null}
+          </View>
+        ),
+      },
+      {
+        key: "amount_paise",
+        label: "Amount",
+        width: 102,
+        align: "right",
+        sortable: true,
+        render: (tx) => (
+          <CellText
+            mono
+            strike={tx.status === "VOIDED"}
+            color={
+              tx.status === "VOIDED"
+                ? palette.fgSubtle
+                : tx.displayAmountPaise > 0
+                  ? financeAccent.fg
+                  : palette.fg
+            }
+          >
+            {formatPaise(tx.displayAmountPaise, { showPlus: true })}
+          </CellText>
+        ),
+      },
+    ],
+    [financeAccent.fg, palette.fg, palette.fgSubtle, palette.warning],
+  );
+
+  const accountColumns = useMemo<DataColumn<FinanceAccount>[]>(
+    () => [
+      {
+        key: "name",
+        label: "Account",
+        render: (acc) => (
+          <View style={{ gap: 2 }}>
+            <CellText>{acc.payload.name}</CellText>
+            <CellText muted>{acc.payload.sub_type.replace(/_/g, " ")}</CellText>
+          </View>
+        ),
+      },
+      {
+        key: "type",
+        label: "Type",
+        width: 78,
+        render: (acc) => (
+          <CellText mono color={acc.payload.type === "ASSET" ? financeAccent.fg : palette.warning}>
+            {acc.payload.type}
+          </CellText>
+        ),
+      },
+      {
+        key: "balance",
+        label: "Balance",
+        width: 108,
+        align: "right",
+        render: (acc) => <CellText mono>{formatPaise(acc.payload.balance_paise)}</CellText>,
+      },
+    ],
+    [financeAccent.fg, palette.warning],
+  );
+
+  const budgetColumns = useMemo<DataColumn<FinanceBudget>[]>(
+    () => [
+      {
+        key: "category",
+        label: "Category",
+        sortable: true,
+        render: (b) => (
+          <View style={{ gap: 2 }}>
+            <CellText>{b.payload.category}</CellText>
+            <CellText muted>{b.payload.period}</CellText>
+          </View>
+        ),
+      },
+      {
+        key: "percentage_used",
+        label: "Used",
+        width: 68,
+        align: "right",
+        sortable: true,
+        render: (b) => {
+          const pct = budgetStatuses[b.id]?.percentage_used ?? 0;
+          const color =
+            pct >= 100
+              ? palette.danger
+              : pct >= b.payload.alert_threshold_pct
+                ? palette.warning
+                : financeAccent.fg;
+          return (
+            <CellText mono color={color}>
+              {pct.toFixed(0)}%
+            </CellText>
+          );
+        },
+      },
+      {
+        key: "amount_paise",
+        label: "Limit",
+        width: 104,
+        align: "right",
+        sortable: true,
+        render: (b) => <CellText mono>{formatPaise(b.payload.amount_paise)}</CellText>,
+      },
+    ],
+    [budgetStatuses, financeAccent.fg, palette.danger, palette.warning],
+  );
+
   const txFacets: FacetGroup[] = [
     {
       id: "type",
@@ -472,20 +652,44 @@ export function FinanceScreen() {
       onRefresh={loadData}
     >
       <View style={styles.container}>
-        <SegmentedControl<FinanceTab>
-          scrollable
+        <HudHero
+          kicker="FINANCE · TREASURY"
+          title={formatPaise(netWorthPaise)}
+          summary={xpSummary}
+          accent={financeAccent.fg}
+          right={
+            <Badge
+              label={
+                monthlySummary
+                  ? `${formatPaise(monthlySummary.net_paise, { showPlus: true })} mo`
+                  : "INR"
+              }
+              inverted
+            />
+          }
+          stats={[
+            {
+              label: "Safe / Day",
+              value: formatPaise(safeToSpend?.daily_safe_to_spend_paise ?? 0),
+              color: financeAccent.fg,
+            },
+            {
+              label: "Budget Left",
+              value: formatPaise(safeToSpend?.total_remaining_paise ?? 0),
+            },
+            {
+              label: "Pending",
+              value: String(pendingCount),
+              color: pendingCount > 0 ? palette.warning : palette.fg,
+            },
+          ]}
+        />
+
+        <ChipRow<FinanceTab>
+          options={FINANCE_TAB_OPTIONS}
           value={tab}
           onChange={setTab}
-          options={[
-            { value: "overview", label: "Overview" },
-            { value: "transactions", label: "Transactions" },
-            { value: "budgets", label: "Budgets" },
-            { value: "cards", label: "Cards" },
-            { value: "loans", label: "Loans" },
-            { value: "subscriptions", label: "Subs" },
-            { value: "ious", label: "IOUs" },
-            { value: "tools", label: "Tools" },
-          ]}
+          accent={financeAccent.fg}
         />
 
         <ErrorBanner message={error} onRetry={() => void loadData()} onDismiss={clearError} />
@@ -494,37 +698,8 @@ export function FinanceScreen() {
 
         {tab === "overview" ? (
           <>
-            <Card style={styles.heroCard}>
-              <View style={styles.rowBetween}>
-                <RNText style={styles.heroLabel}>Net Worth</RNText>
-                <Badge
-                  label={
-                    monthlySummary
-                      ? `${formatPaise(monthlySummary.net_paise, { showPlus: true })} mo`
-                      : "INR"
-                  }
-                />
-              </View>
-              <RNText style={styles.heroAmount}>{formatPaise(netWorthPaise)}</RNText>
-              <View style={styles.heroDivider} />
-              <View style={styles.rowBetween}>
-                <View>
-                  <RNText style={styles.heroSubLabel}>Safe to Spend / Day</RNText>
-                  <RNText style={styles.heroSubValue}>
-                    {formatPaise(safeToSpend?.daily_safe_to_spend_paise ?? 0)}
-                  </RNText>
-                </View>
-                <View style={styles.heroRightCol}>
-                  <RNText style={styles.heroSubLabel}>Budget Remaining</RNText>
-                  <RNText style={styles.heroSubValue}>
-                    {formatPaise(safeToSpend?.total_remaining_paise ?? 0)}
-                  </RNText>
-                </View>
-              </View>
-            </Card>
-
             {pendingCount > 0 ? (
-              <Card>
+              <HudCard accent={palette.warning}>
                 <View style={styles.rowBetween}>
                   <View style={styles.flex}>
                     <Text variant="subtitle">
@@ -535,62 +710,103 @@ export function FinanceScreen() {
                   <Button
                     label="Triage"
                     size="sm"
+                    variant="accent"
                     onPress={() => {
                       filterPendingTransactions();
                       setTab("transactions");
                     }}
                   />
                 </View>
-              </Card>
+              </HudCard>
             ) : null}
 
             <Button
-              label="+ Transaction"
-              variant="default"
+              label="+ Record Transaction"
+              variant="accent"
               onPress={() => setEditorInitial({ kind: "transaction", txKind: "EXPENSE" })}
             />
 
             <View style={styles.itemsHeader}>
               <SectionLabel label="Accounts" />
-              <Button
-                label="+ Account"
-                size="sm"
-                variant="outline"
-                onPress={() => setEditorInitial({ kind: "account" })}
-              />
+              <View style={styles.headerRight}>
+                {accounts.length > 0 ? (
+                  <ChipRow<ViewMode>
+                    options={VIEW_MODE_OPTIONS}
+                    value={accountViewMode}
+                    onChange={setAccountViewMode}
+                    accent={financeAccent.fg}
+                  />
+                ) : null}
+                <Button
+                  label="+ Account"
+                  size="sm"
+                  variant="outline"
+                  onPress={() => setEditorInitial({ kind: "account" })}
+                />
+              </View>
             </View>
             {accounts.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Accounts</Text>
-                <Text variant="muted">
-                  Tap &ldquo;+ Account&rdquo; to add a bank, UPI, cash, credit card, or loan
-                  account.
-                </Text>
-              </Card>
-            ) : (
-              <ListGroup>
-                {accounts.map((acc, idx) => (
-                  <ListRow
-                    key={acc.id}
-                    label={acc.payload.name}
-                    subtitle={`${acc.payload.type.charAt(0) + acc.payload.type.slice(1).toLowerCase()} · ${acc.payload.sub_type
-                      .replace(/_/g, " ")
-                      .toLowerCase()
-                      .replace(/\b\w/g, (c) => c.toUpperCase())}`}
-                    value={formatPaise(acc.payload.balance_paise)}
-                    mono
-                    chevron
-                    isLast={idx === accounts.length - 1}
-                    onPress={() => setDetailTarget({ kind: "account", item: acc })}
+              <HudEmpty
+                icon="wallet-outline"
+                title="No Accounts"
+                hint='Tap "+ Account" to add a bank, UPI, cash, credit card, or loan account.'
+                action={
+                  <Button
+                    label="+ Add Account"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "account" })}
                   />
-                ))}
-              </ListGroup>
+                }
+              />
+            ) : accountViewMode === "table" ? (
+              <DataTable
+                title="Accounts"
+                rows={accounts}
+                columns={accountColumns}
+                rowKey={(a) => a.id}
+                density={density}
+                onDensityChange={setDensity}
+                onRowPress={(acc) => setDetailTarget({ kind: "account", item: acc })}
+              />
+            ) : (
+              <View style={styles.cardList}>
+                {accounts.map((acc) => {
+                  const isAsset = acc.payload.type === "ASSET";
+                  const railColor = isAsset ? financeAccent.fg : palette.warning;
+                  return (
+                    <HudCard
+                      key={acc.id}
+                      accent={railColor}
+                      onPress={() => setDetailTarget({ kind: "account", item: acc })}
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle} numberOfLines={1}>
+                            {acc.payload.name}
+                          </RNText>
+                          <RNText style={styles.cardSub} numberOfLines={1}>
+                            {acc.payload.type.charAt(0) + acc.payload.type.slice(1).toLowerCase()} ·{" "}
+                            {acc.payload.sub_type
+                              .replace(/_/g, " ")
+                              .toLowerCase()
+                              .replace(/\b\w/g, (c) => c.toUpperCase())}
+                          </RNText>
+                        </View>
+                        <RNText style={[styles.cardAmount, { color: railColor }, TABULAR_NUMS]}>
+                          {formatPaise(acc.payload.balance_paise)}
+                        </RNText>
+                      </View>
+                    </HudCard>
+                  );
+                })}
+              </View>
             )}
 
             {cashFlow.length > 0 ? (
               <>
                 <SectionLabel label="6-Month Cashflow" />
-                <Card>
+                <HudCard accent={financeAccent.fg}>
                   <View style={styles.chartRow}>
                     {cashFlow.map((m) => {
                       const incPct = Math.round((m.total_income_paise / maxCashFlowPaise) * 100);
@@ -599,7 +815,13 @@ export function FinanceScreen() {
                         <View key={`${m.year}-${m.month}`} style={styles.chartCol}>
                           <View style={styles.chartBars}>
                             <View
-                              style={[styles.chartBarIncome, { height: `${Math.max(4, incPct)}%` }]}
+                              style={[
+                                styles.chartBarIncome,
+                                {
+                                  height: `${Math.max(4, incPct)}%`,
+                                  backgroundColor: financeAccent.fg,
+                                },
+                              ]}
                             />
                             <View
                               style={[
@@ -623,7 +845,7 @@ export function FinanceScreen() {
                       ))}
                     </>
                   ) : null}
-                </Card>
+                </HudCard>
               </>
             ) : null}
 
@@ -639,33 +861,20 @@ export function FinanceScreen() {
               ) : null}
             </View>
             {groupedTransactions.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Transactions</Text>
-                <Text variant="muted">
-                  Record an expense, income, or transfer to start tracking your double-entry ledger.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="receipt-outline"
+                title="No Transactions"
+                hint="Record an expense, income, or transfer to start tracking your double-entry ledger."
+              />
             ) : (
-              <ListGroup>
-                {groupedTransactions.slice(0, 5).map((tx, idx) => (
-                  <ListRow
-                    key={tx.entryGroupId}
-                    label={tx.merchantOrNote}
-                    subtitle={`${tx.category} · ${tx.accountName} · ${formatShortDate(tx.occurredAtMs)}`}
-                    value={
-                      tx.status === "VOIDED"
-                        ? "VOIDED"
-                        : tx.status === "PENDING"
-                          ? `PENDING · ${formatPaise(tx.displayAmountPaise, { showPlus: true })}`
-                          : formatPaise(tx.displayAmountPaise, { showPlus: true })
-                    }
-                    mono
-                    chevron
-                    isLast={idx === Math.min(4, groupedTransactions.length - 1)}
-                    onPress={() => setDetailTarget({ kind: "transaction", item: tx })}
-                  />
-                ))}
-              </ListGroup>
+              <DataTable
+                title="Latest Entries"
+                rows={groupedTransactions.slice(0, 5)}
+                columns={txColumns}
+                rowKey={(tx) => tx.entryGroupId}
+                density="compact"
+                onRowPress={(tx) => setDetailTarget({ kind: "transaction", item: tx })}
+              />
             )}
           </>
         ) : null}
@@ -680,6 +889,7 @@ export function FinanceScreen() {
               <Button
                 label="+ New"
                 size="sm"
+                variant="accent"
                 onPress={() => setEditorInitial({ kind: "transaction", txKind: "EXPENSE" })}
               />
             </View>
@@ -705,33 +915,31 @@ export function FinanceScreen() {
             />
 
             {filteredTransactions.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Transactions</Text>
-                <Text variant="muted">
-                  Tap &ldquo;+ New&rdquo; to record an expense, income, or transfer.
-                </Text>
-              </Card>
-            ) : (
-              <ListGroup>
-                {filteredTransactions.map((tx, idx) => (
-                  <ListRow
-                    key={tx.entryGroupId}
-                    label={tx.merchantOrNote}
-                    subtitle={`${tx.category} · ${tx.accountName} · ${formatShortDate(tx.occurredAtMs)}`}
-                    value={
-                      tx.status === "VOIDED"
-                        ? "VOIDED"
-                        : tx.status === "PENDING"
-                          ? `PENDING · ${formatPaise(tx.displayAmountPaise, { showPlus: true })}`
-                          : formatPaise(tx.displayAmountPaise, { showPlus: true })
-                    }
-                    mono
-                    chevron
-                    isLast={idx === filteredTransactions.length - 1}
-                    onPress={() => setDetailTarget({ kind: "transaction", item: tx })}
+              <HudEmpty
+                icon="receipt-outline"
+                title="No Transactions"
+                hint='Tap "+ New" to record an expense, income, or transfer.'
+                action={
+                  <Button
+                    label="+ New Transaction"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "transaction", txKind: "EXPENSE" })}
                   />
-                ))}
-              </ListGroup>
+                }
+              />
+            ) : (
+              <DataTable
+                title="Ledger"
+                rows={filteredTransactions}
+                columns={txColumns}
+                rowKey={(tx) => tx.entryGroupId}
+                density={density}
+                onDensityChange={setDensity}
+                sort={{ key: txSortBy, dir: txSortDir }}
+                onSortChange={(next) => setTxSort(next.key as TxSortField, next.dir)}
+                onRowPress={(tx) => setDetailTarget({ kind: "transaction", item: tx })}
+              />
             )}
           </>
         ) : null}
@@ -742,11 +950,22 @@ export function FinanceScreen() {
               <Text variant="subtitle">
                 {filteredBudgets.length} {filteredBudgets.length === 1 ? "Budget" : "Budgets"}
               </Text>
-              <Button
-                label="+ New"
-                size="sm"
-                onPress={() => setEditorInitial({ kind: "budget" })}
-              />
+              <View style={styles.headerRight}>
+                {filteredBudgets.length > 0 ? (
+                  <ChipRow<ViewMode>
+                    options={VIEW_MODE_OPTIONS}
+                    value={budgetViewMode}
+                    onChange={setBudgetViewMode}
+                    accent={financeAccent.fg}
+                  />
+                ) : null}
+                <Button
+                  label="+ New"
+                  size="sm"
+                  variant="accent"
+                  onPress={() => setEditorInitial({ kind: "budget" })}
+                />
+              </View>
             </View>
 
             <DataToolbar<BudgetSortField>
@@ -769,32 +988,69 @@ export function FinanceScreen() {
             />
 
             {filteredBudgets.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Budgets</Text>
-                <Text variant="muted">
-                  Set category budgets to power your Daily Safe-to-Spend tracker.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="pie-chart-outline"
+                title="No Budgets"
+                hint="Set category budgets to power your Daily Safe-to-Spend tracker."
+                action={
+                  <Button
+                    label="+ New Budget"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "budget" })}
+                  />
+                }
+              />
+            ) : budgetViewMode === "table" ? (
+              <DataTable
+                title="Budgets"
+                rows={filteredBudgets}
+                columns={budgetColumns}
+                rowKey={(b) => b.id}
+                density={density}
+                onDensityChange={setDensity}
+                sort={{ key: budgetSortBy, dir: budgetSortDir }}
+                onSortChange={(next) => setBudgetSort(next.key as BudgetSortField, next.dir)}
+                onRowPress={(b) => setDetailTarget({ kind: "budget", item: b })}
+              />
             ) : (
-              <ListGroup>
-                {filteredBudgets.map((b, idx) => {
+              <View style={styles.cardList}>
+                {filteredBudgets.map((b) => {
                   const st = budgetStatuses[b.id];
                   const spent = st?.spent_paise ?? 0;
                   const pct = st?.percentage_used ?? 0;
+                  const barColor =
+                    pct >= 100
+                      ? palette.danger
+                      : pct >= b.payload.alert_threshold_pct
+                        ? palette.warning
+                        : financeAccent.fg;
                   return (
-                    <ListRow
+                    <HudCard
                       key={b.id}
-                      label={b.payload.category}
-                      subtitle={`${b.payload.period} · ${formatPaise(spent)} spent (${pct.toFixed(0)}%)`}
-                      value={formatPaise(b.payload.amount_paise)}
-                      mono
-                      chevron
-                      isLast={idx === filteredBudgets.length - 1}
+                      accent={barColor}
                       onPress={() => setDetailTarget({ kind: "budget", item: b })}
-                    />
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle}>{b.payload.category}</RNText>
+                          <RNText style={styles.cardSub}>{b.payload.period}</RNText>
+                        </View>
+                        <Badge label={`${pct.toFixed(0)}%`} />
+                      </View>
+                      <ProgressBar pct={pct} color={barColor} />
+                      <View style={styles.statsRow}>
+                        <StatTile label="Spent" value={formatPaise(spent)} color={barColor} />
+                        <StatTile label="Limit" value={formatPaise(b.payload.amount_paise)} />
+                        <StatTile
+                          label="Safe / Day"
+                          value={formatPaise(st?.safe_to_spend_daily_paise ?? 0)}
+                        />
+                      </View>
+                    </HudCard>
                   );
                 })}
-              </ListGroup>
+              </View>
             )}
           </>
         ) : null}
@@ -808,40 +1064,75 @@ export function FinanceScreen() {
               <Button
                 label="+ New"
                 size="sm"
+                variant="accent"
                 onPress={() => setEditorInitial({ kind: "credit_card" })}
               />
             </View>
 
             {creditCards.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Credit Cards</Text>
-                <Text variant="muted">
-                  Add a credit card to track statement cycles, utilization, and due dates.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="card-outline"
+                title="No Credit Cards"
+                hint="Add a credit card to track statement cycles, utilization, and due dates."
+                action={
+                  <Button
+                    label="+ Add Card"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "credit_card" })}
+                  />
+                }
+              />
             ) : (
-              <ListGroup>
-                {creditCards.map((c, idx) => {
+              <View style={styles.cardList}>
+                {creditCards.map((c) => {
                   const accName =
                     accountMap.get(c.payload.account_id)?.payload.name ?? "Credit Card";
                   const st = cardStatuses[c.id];
-                  const util = st ? `${st.utilization_pct.toFixed(0)}% used` : "";
+                  const utilPct = st?.utilization_pct ?? 0;
+                  const barColor =
+                    utilPct >= 75
+                      ? palette.danger
+                      : utilPct >= 30
+                        ? palette.warning
+                        : financeAccent.fg;
                   return (
-                    <ListRow
+                    <HudCard
                       key={c.id}
-                      label={accName}
-                      subtitle={`Stmt day ${c.payload.statement_day} · Due day ${c.payload.payment_due_day}${util ? ` · ${util}` : ""}`}
-                      value={formatPaise(
-                        c.payload.current_billed_paise + c.payload.current_unbilled_paise,
-                      )}
-                      mono
-                      chevron
-                      isLast={idx === creditCards.length - 1}
+                      accent={barColor}
                       onPress={() => setDetailTarget({ kind: "credit_card", item: c })}
-                    />
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle}>{accName}</RNText>
+                          <RNText style={styles.cardSub}>
+                            Stmt day {c.payload.statement_day} · Due day {c.payload.payment_due_day}
+                          </RNText>
+                        </View>
+                        <Badge label={`${utilPct.toFixed(0)}% used`} />
+                      </View>
+                      <ProgressBar pct={utilPct} color={barColor} />
+                      <View style={styles.statsRow}>
+                        <StatTile
+                          label="Billed"
+                          value={formatPaise(c.payload.current_billed_paise)}
+                        />
+                        <StatTile
+                          label="Unbilled"
+                          value={formatPaise(c.payload.current_unbilled_paise)}
+                        />
+                        {st ? (
+                          <StatTile
+                            label="Due In"
+                            value={`${st.days_until_due}d`}
+                            color={barColor}
+                          />
+                        ) : null}
+                      </View>
+                    </HudCard>
                   );
                 })}
-              </ListGroup>
+              </View>
             )}
           </>
         ) : null}
@@ -852,36 +1143,66 @@ export function FinanceScreen() {
               <Text variant="subtitle">
                 {loans.length} {loans.length === 1 ? "Loan" : "Loans"}
               </Text>
-              <Button label="+ New" size="sm" onPress={() => setEditorInitial({ kind: "loan" })} />
+              <Button
+                label="+ New"
+                size="sm"
+                variant="accent"
+                onPress={() => setEditorInitial({ kind: "loan" })}
+              />
             </View>
 
             {loans.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Loans or EMIs</Text>
-                <Text variant="muted">
-                  Track principal balance, interest rate, and monthly EMI schedules.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="cash-outline"
+                title="No Loans or EMIs"
+                hint="Track principal balance, interest rate, and monthly EMI schedules."
+                action={
+                  <Button
+                    label="+ Add Loan"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "loan" })}
+                  />
+                }
+              />
             ) : (
-              <ListGroup>
-                {loans.map((l, idx) => {
+              <View style={styles.cardList}>
+                {loans.map((l) => {
                   const accName = accountMap.get(l.payload.account_id)?.payload.name ?? "Loan";
                   const st = loanStatuses[l.id];
-                  const pct = st ? `${st.progress_pct.toFixed(0)}% paid` : "";
+                  const pct = st?.progress_pct ?? 0;
                   return (
-                    <ListRow
+                    <HudCard
                       key={l.id}
-                      label={accName}
-                      subtitle={`EMI ${formatPaise(l.payload.emi_amount_paise)} · ${l.payload.remaining_tenure_months}m left${pct ? ` · ${pct}` : ""}`}
-                      value={formatPaise(l.payload.remaining_principal_paise)}
-                      mono
-                      chevron
-                      isLast={idx === loans.length - 1}
+                      accent={financeAccent.fg}
                       onPress={() => setDetailTarget({ kind: "loan", item: l })}
-                    />
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle}>{accName}</RNText>
+                          <RNText style={styles.cardSub}>
+                            Next EMI {formatShortDate(l.payload.next_due_at_ms)}
+                          </RNText>
+                        </View>
+                        <Badge label={`${pct.toFixed(0)}% paid`} />
+                      </View>
+                      <ProgressBar pct={pct} color={financeAccent.fg} />
+                      <View style={styles.statsRow}>
+                        <StatTile
+                          label="Remaining"
+                          value={formatPaise(l.payload.remaining_principal_paise)}
+                        />
+                        <StatTile
+                          label="EMI"
+                          value={formatPaise(l.payload.emi_amount_paise)}
+                          color={financeAccent.fg}
+                        />
+                        <StatTile label="Tenure" value={`${l.payload.remaining_tenure_months}m`} />
+                      </View>
+                    </HudCard>
                   );
                 })}
-              </ListGroup>
+              </View>
             )}
           </>
         ) : null}
@@ -896,45 +1217,62 @@ export function FinanceScreen() {
               <Button
                 label="+ New"
                 size="sm"
+                variant="accent"
                 onPress={() => setEditorInitial({ kind: "subscription" })}
               />
             </View>
 
             {subscriptions.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Subscriptions</Text>
-                <Text variant="muted">
-                  Track recurring bills and upcoming renewal dates locally.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="repeat-outline"
+                title="No Subscriptions"
+                hint="Track recurring bills and upcoming renewal dates locally."
+                action={
+                  <Button
+                    label="+ Add Subscription"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "subscription" })}
+                  />
+                }
+              />
             ) : (
-              <ListGroup>
-                {subscriptions.map((s, idx) => {
+              <View style={styles.cardList}>
+                {subscriptions.map((s) => {
                   const st = subscriptionStatuses[s.id];
                   const nextLabel = st
                     ? formatShortDate(st.next_billing_ms)
                     : `Day ${s.payload.billing_day}`;
+                  const railColor = s.payload.is_paused ? palette.borderStrong : financeAccent.fg;
                   return (
-                    <ListRow
+                    <HudCard
                       key={s.id}
-                      label={s.payload.name}
-                      subtitle={`${s.payload.frequency} · ${s.payload.is_paused ? "Paused" : `Next: ${nextLabel}`}`}
-                      value={formatPaise(s.payload.amount_paise)}
-                      mono
-                      chevron
-                      isLast={idx === subscriptions.length - 1}
+                      accent={railColor}
                       onPress={() => setDetailTarget({ kind: "subscription", item: s })}
-                    />
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle}>{s.payload.name}</RNText>
+                          <RNText style={styles.cardSub}>
+                            {s.payload.frequency} ·{" "}
+                            {s.payload.is_paused ? "Paused" : `Next: ${nextLabel}`}
+                          </RNText>
+                        </View>
+                        <RNText style={[styles.cardAmount, TABULAR_NUMS]}>
+                          {formatPaise(s.payload.amount_paise)}
+                        </RNText>
+                      </View>
+                    </HudCard>
                   );
                 })}
-              </ListGroup>
+              </View>
             )}
           </>
         ) : null}
 
         {tab === "ious" ? (
           <>
-            <Card>
+            <HudCard accent={financeAccent.fg}>
               <View style={styles.rowBetween}>
                 <Text variant="subtitle">IOUs &amp; Split Expenses</Text>
                 <Badge
@@ -942,22 +1280,23 @@ export function FinanceScreen() {
                   inverted={(iouSummary?.open_count ?? 0) > 0}
                 />
               </View>
-              <Row
-                label="Owed to You"
-                value={formatPaise(iouSummary?.total_lent_outstanding_paise ?? 0)}
-                mono
-              />
-              <Row
-                label="You Owe"
-                value={formatPaise(iouSummary?.total_borrowed_outstanding_paise ?? 0)}
-                mono
-              />
-              <Row
-                label="Net Balance"
-                value={formatPaise(iouSummary?.net_paise ?? 0, { showPlus: true })}
-                mono
-              />
-            </Card>
+              <View style={styles.statsRow}>
+                <StatTile
+                  label="Owed to You"
+                  value={formatPaise(iouSummary?.total_lent_outstanding_paise ?? 0)}
+                  color={financeAccent.fg}
+                />
+                <StatTile
+                  label="You Owe"
+                  value={formatPaise(iouSummary?.total_borrowed_outstanding_paise ?? 0)}
+                  color={palette.warning}
+                />
+                <StatTile
+                  label="Net"
+                  value={formatPaise(iouSummary?.net_paise ?? 0, { showPlus: true })}
+                />
+              </View>
+            </HudCard>
 
             <View style={styles.itemsHeader}>
               <Text variant="subtitle">
@@ -973,39 +1312,62 @@ export function FinanceScreen() {
                 <Button
                   label="+ New IOU"
                   size="sm"
+                  variant="accent"
                   onPress={() => setEditorInitial({ kind: "iou" })}
                 />
               </View>
             </View>
 
             {ious.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No IOUs</Text>
-                <Text variant="muted">
-                  Track money lent to or borrowed from friends with partial settlements.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="people-outline"
+                title="No IOUs"
+                hint="Track money lent to or borrowed from friends with partial settlements."
+                action={
+                  <Button
+                    label="+ New IOU"
+                    size="sm"
+                    variant="accent"
+                    onPress={() => setEditorInitial({ kind: "iou" })}
+                  />
+                }
+              />
             ) : (
-              <ListGroup>
-                {ious.map((iou, idx) => {
-                  const remaining = Math.max(
-                    0,
-                    iou.payload.total_amount_paise - iou.payload.settled_amount_paise,
-                  );
+              <View style={styles.cardList}>
+                {ious.map((iou) => {
+                  const total = iou.payload.total_amount_paise;
+                  const settled = iou.payload.settled_amount_paise;
+                  const remaining = Math.max(0, total - settled);
+                  const pct = total > 0 ? Math.round((settled * 100) / total) : 0;
+                  const railColor =
+                    iou.payload.status === "SETTLED"
+                      ? palette.borderStrong
+                      : iou.payload.direction === "LENT"
+                        ? financeAccent.fg
+                        : palette.warning;
                   return (
-                    <ListRow
+                    <HudCard
                       key={iou.id}
-                      label={iou.payload.person_name}
-                      subtitle={`${iou.payload.direction} · ${iou.payload.status}${iou.payload.note ? ` · ${iou.payload.note}` : ""}`}
-                      value={iou.payload.status === "SETTLED" ? "Settled" : formatPaise(remaining)}
-                      mono
-                      chevron
-                      isLast={idx === ious.length - 1}
+                      accent={railColor}
                       onPress={() => setDetailTarget({ kind: "iou", item: iou })}
-                    />
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flex}>
+                          <RNText style={styles.cardTitle}>{iou.payload.person_name}</RNText>
+                          <RNText style={styles.cardSub} numberOfLines={1}>
+                            {iou.payload.direction} · {iou.payload.status}
+                            {iou.payload.note ? ` · ${iou.payload.note}` : ""}
+                          </RNText>
+                        </View>
+                        <RNText style={[styles.cardAmount, { color: railColor }, TABULAR_NUMS]}>
+                          {iou.payload.status === "SETTLED" ? "Settled" : formatPaise(remaining)}
+                        </RNText>
+                      </View>
+                      <ProgressBar pct={pct} color={railColor} height={6} />
+                    </HudCard>
                   );
                 })}
-              </ListGroup>
+              </View>
             )}
           </>
         ) : null}
@@ -1013,9 +1375,9 @@ export function FinanceScreen() {
         {tab === "tools" ? (
           <View style={styles.sectionStack}>
             {toolsBanner ? (
-              <View style={styles.infoBanner}>
+              <HudCard accent={financeAccent.fg}>
                 <RNText style={styles.infoText}>{toolsBanner}</RNText>
-              </View>
+              </HudCard>
             ) : null}
 
             <View style={styles.itemsHeader}>
@@ -1028,31 +1390,42 @@ export function FinanceScreen() {
               />
             </View>
             {rules.length === 0 ? (
-              <Card>
-                <Text variant="subtitle">No Categorization Rules</Text>
-                <Text variant="muted">
-                  Add rules to automatically categorize transactions and imports by merchant or
-                  note.
-                </Text>
-              </Card>
+              <HudEmpty
+                icon="git-branch-outline"
+                title="No Categorization Rules"
+                hint="Add rules to automatically categorize transactions and imports by merchant or note."
+              />
             ) : (
-              <ListGroup>
-                {rules.map((r, idx) => (
-                  <ListRow
+              <View style={styles.cardList}>
+                {rules.map((r) => (
+                  <HudCard
                     key={r.id}
-                    label={r.payload.name}
-                    subtitle={`Match: ${r.payload.match_merchant_contains ?? r.payload.match_note_contains ?? "Any"} → ${r.payload.set_category ?? "None"}`}
-                    value={r.payload.is_enabled ? "On" : "Off"}
-                    chevron
-                    isLast={idx === rules.length - 1}
+                    accent={r.payload.is_enabled ? financeAccent.fg : palette.borderStrong}
                     onPress={() => setDetailTarget({ kind: "rule", item: r })}
-                  />
+                  >
+                    <View style={styles.rowBetween}>
+                      <View style={styles.flex}>
+                        <RNText style={styles.cardTitle}>{r.payload.name}</RNText>
+                        <RNText style={styles.cardSub} numberOfLines={1}>
+                          Match:{" "}
+                          {r.payload.match_merchant_contains ??
+                            r.payload.match_note_contains ??
+                            "Any"}{" "}
+                          → {r.payload.set_category ?? "None"}
+                        </RNText>
+                      </View>
+                      <Badge
+                        label={r.payload.is_enabled ? "On" : "Off"}
+                        inverted={r.payload.is_enabled}
+                      />
+                    </View>
+                  </HudCard>
                 ))}
-              </ListGroup>
+              </View>
             )}
 
             <SectionLabel label="Gmail Auto-Sync" />
-            <Card>
+            <HudCard accent={gmailStatus?.connected ? financeAccent.fg : palette.borderStrong}>
               <View style={styles.rowBetween}>
                 <View style={styles.flex}>
                   <Text variant="subtitle">
@@ -1171,42 +1544,66 @@ export function FinanceScreen() {
                   }}
                 />
               )}
-            </Card>
+            </HudCard>
 
             <SectionLabel label="Import &amp; Ingestion" />
-            <ListGroup>
-              <ListRow
-                label="Import Bank CSV Statement"
-                subtitle="HDFC, Canara, SBI, ICICI, or generic CSV (SHA-256 deduplicated)"
-                chevron
+            <View style={styles.cardList}>
+              <HudCard
+                accent={financeAccent.fg}
                 onPress={() => {
                   setCsvError(null);
                   setCsvOpen(true);
                 }}
-              />
-              <ListRow
-                label="Import Bank PDF Statement"
-                subtitle="Upload PDF statement to extract & queue transactions as PENDING"
-                chevron
+              >
+                <View style={styles.rowBetween}>
+                  <View style={styles.flex}>
+                    <RNText style={styles.cardTitle}>Import Bank CSV Statement</RNText>
+                    <RNText style={styles.cardSub}>
+                      HDFC, Canara, SBI, ICICI, or generic CSV (SHA-256 deduplicated)
+                    </RNText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                </View>
+              </HudCard>
+
+              <HudCard
+                accent={financeAccent.fg}
                 onPress={() => {
                   setPdfError(null);
                   setPdfOpen(true);
                 }}
-              />
-              <ListRow
-                label="Parse Bank SMS / Email Alert"
-                subtitle="Paste a debit/credit alert to extract and queue as PENDING"
-                chevron
+              >
+                <View style={styles.rowBetween}>
+                  <View style={styles.flex}>
+                    <RNText style={styles.cardTitle}>Import Bank PDF Statement</RNText>
+                    <RNText style={styles.cardSub}>
+                      Upload PDF statement to extract &amp; queue transactions as PENDING
+                    </RNText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                </View>
+              </HudCard>
+
+              <HudCard
+                accent={financeAccent.fg}
                 onPress={() => {
                   setAlertIngestError(null);
                   setAlertIngestOpen(true);
                 }}
-              />
-              <ListRow
-                label="Check Due-Date &amp; Budget Alerts"
-                subtitle="Evaluate credit cards, EMIs, subscriptions, budgets, and IOUs"
-                chevron
-                isLast
+              >
+                <View style={styles.rowBetween}>
+                  <View style={styles.flex}>
+                    <RNText style={styles.cardTitle}>Parse Bank SMS / Email Alert</RNText>
+                    <RNText style={styles.cardSub}>
+                      Paste a debit/credit alert to extract and queue as PENDING
+                    </RNText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                </View>
+              </HudCard>
+
+              <HudCard
+                accent={palette.warning}
                 onPress={() => {
                   void runAlertCheck().then((count) => {
                     setToolsBanner(
@@ -1216,8 +1613,18 @@ export function FinanceScreen() {
                     );
                   });
                 }}
-              />
-            </ListGroup>
+              >
+                <View style={styles.rowBetween}>
+                  <View style={styles.flex}>
+                    <RNText style={styles.cardTitle}>Check Due-Date &amp; Budget Alerts</RNText>
+                    <RNText style={styles.cardSub}>
+                      Evaluate credit cards, EMIs, subscriptions, budgets, and IOUs
+                    </RNText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                </View>
+              </HudCard>
+            </View>
           </View>
         ) : null}
       </View>
@@ -1248,215 +1655,192 @@ export function FinanceScreen() {
 
       <FinanceSplitwiseModal visible={splitwiseOpen} onClose={() => setSplitwiseOpen(false)} />
 
-      <Modal
+      <BottomSheet
         visible={csvOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setCsvOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="Import Bank CSV"
-            right={
-              <Button label="Cancel" variant="ghost" size="sm" onPress={() => setCsvOpen(false)} />
-            }
+        title="Import Bank CSV"
+        subtitle="SHA-256 deduplicated & queued as PENDING"
+        onClose={() => setCsvOpen(false)}
+        tall
+        footer={
+          <Button
+            label={saving ? "Importing..." : "Parse & Import"}
+            variant="accent"
+            loading={saving}
+            disabled={!csvForm.formState.isValid || saving}
+            onPress={() => void csvForm.handleSubmit(handleRunCsvImport)()}
           />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Text variant="muted">
-              Import a CSV bank statement. Entries are deduplicated by SHA-256 hash, matched against
-              your auto-categorization rules, and queued as PENDING for quick triage.
-            </Text>
-            {accountOptions.length > 0 ? (
-              <Controller
-                control={csvForm.control}
-                name="csvAccountId"
-                render={({ field }) => (
-                  <Select
-                    label="Target Account"
-                    value={field.value}
-                    options={accountOptions}
-                    onChange={field.onChange}
-                    error={csvForm.formState.errors.csvAccountId?.message}
-                  />
-                )}
+        }
+      >
+        <Text variant="muted">
+          Import a CSV bank statement. Entries are deduplicated by SHA-256 hash, matched against
+          your auto-categorization rules, and queued as PENDING for quick triage.
+        </Text>
+        {accountOptions.length > 0 ? (
+          <Controller
+            control={csvForm.control}
+            name="csvAccountId"
+            render={({ field }) => (
+              <Select
+                label="Target Account"
+                value={field.value}
+                options={accountOptions}
+                onChange={field.onChange}
+                error={csvForm.formState.errors.csvAccountId?.message}
               />
-            ) : (
-              <Text variant="muted">Create an account first before importing a CSV.</Text>
             )}
-            <Button
-              label="Choose CSV File"
-              variant="outline"
-              onPress={() => void handlePickCsvFile()}
+          />
+        ) : (
+          <Text variant="muted">Create an account first before importing a CSV.</Text>
+        )}
+        <Button
+          label="Choose CSV File"
+          variant="outline"
+          onPress={() => void handlePickCsvFile()}
+        />
+        <Controller
+          control={csvForm.control}
+          name="csvText"
+          render={({ field }) => (
+            <Input
+              label="Or Paste CSV Content"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              multiline
+              mono
+              placeholder={"Date,Narration,Debit,Credit\n06/12/2026,UPI-SWIGGY,450.00,"}
+              error={csvForm.formState.errors.csvText?.message}
             />
-            <Controller
-              control={csvForm.control}
-              name="csvText"
-              render={({ field }) => (
-                <Input
-                  label="Or Paste CSV Content"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  multiline
-                  mono
-                  placeholder={"Date,Narration,Debit,Credit\n06/12/2026,UPI-SWIGGY,450.00,"}
-                  error={csvForm.formState.errors.csvText?.message}
-                />
-              )}
-            />
-            <ErrorBanner message={csvError} onDismiss={() => setCsvError(null)} />
-            <Button
-              label={saving ? "Importing..." : "Parse & Import"}
-              loading={saving}
-              disabled={!csvForm.formState.isValid || saving}
-              onPress={() => void csvForm.handleSubmit(handleRunCsvImport)()}
-            />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+          )}
+        />
+        <ErrorBanner message={csvError} onDismiss={() => setCsvError(null)} />
+      </BottomSheet>
 
-      <Modal
+      <BottomSheet
         visible={pdfOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setPdfOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="Import Bank PDF"
-            right={
-              <Button label="Cancel" variant="ghost" size="sm" onPress={() => setPdfOpen(false)} />
-            }
+        title="Import Bank PDF"
+        subtitle="Parsed locally on your Spine server"
+        onClose={() => setPdfOpen(false)}
+        tall
+        footer={
+          <Button
+            label={pdfBusy ? "Parsing PDF..." : "Upload & Parse PDF"}
+            variant="accent"
+            loading={pdfBusy}
+            disabled={!pdfBase64 || !pdfForm.formState.isValid || pdfBusy}
+            onPress={() => void pdfForm.handleSubmit(handleRunPdfImport)()}
           />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Text variant="muted">
-              Select a bank statement PDF. Your Spine server extracts transactions locally,
-              deduplicates by SHA-256 hash, and queues them as PENDING.
-            </Text>
-            {accountOptions.length > 0 ? (
-              <Controller
-                control={pdfForm.control}
-                name="pdfAccountId"
-                render={({ field }) => (
-                  <Select
-                    label="Target Account"
-                    value={field.value}
-                    options={accountOptions}
-                    onChange={field.onChange}
-                    error={pdfForm.formState.errors.pdfAccountId?.message}
-                  />
-                )}
+        }
+      >
+        <Text variant="muted">
+          Select a bank statement PDF. Your Spine server extracts transactions locally, deduplicates
+          by SHA-256 hash, and queues them as PENDING.
+        </Text>
+        {accountOptions.length > 0 ? (
+          <Controller
+            control={pdfForm.control}
+            name="pdfAccountId"
+            render={({ field }) => (
+              <Select
+                label="Target Account"
+                value={field.value}
+                options={accountOptions}
+                onChange={field.onChange}
+                error={pdfForm.formState.errors.pdfAccountId?.message}
               />
-            ) : (
-              <Text variant="muted">Create an account first before importing a PDF.</Text>
             )}
-            <Button
-              label={pdfFileName ? `Selected: ${pdfFileName}` : "Choose PDF Statement"}
-              variant="outline"
-              onPress={() => void handlePickPdfFile()}
+          />
+        ) : (
+          <Text variant="muted">Create an account first before importing a PDF.</Text>
+        )}
+        <Button
+          label={pdfFileName ? `Selected: ${pdfFileName}` : "Choose PDF Statement"}
+          variant="outline"
+          onPress={() => void handlePickPdfFile()}
+        />
+        <Controller
+          control={pdfForm.control}
+          name="pdfPassword"
+          render={({ field }) => (
+            <Input
+              label="PDF Password (optional)"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              secureTextEntry
+              placeholder="Leave blank if unlocked"
             />
-            <Controller
-              control={pdfForm.control}
-              name="pdfPassword"
-              render={({ field }) => (
-                <Input
-                  label="PDF Password (optional)"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  secureTextEntry
-                  placeholder="Leave blank if unlocked"
-                />
-              )}
-            />
-            <ErrorBanner message={pdfError} onDismiss={() => setPdfError(null)} />
-            <Button
-              label={pdfBusy ? "Parsing PDF..." : "Upload & Parse PDF"}
-              loading={pdfBusy}
-              disabled={!pdfBase64 || !pdfForm.formState.isValid || pdfBusy}
-              onPress={() => void pdfForm.handleSubmit(handleRunPdfImport)()}
-            />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+          )}
+        />
+        <ErrorBanner message={pdfError} onDismiss={() => setPdfError(null)} />
+      </BottomSheet>
 
-      <Modal
+      <BottomSheet
         visible={alertIngestOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setAlertIngestOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="Parse Bank Alert"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => setAlertIngestOpen(false)}
-              />
-            }
+        title="Parse Bank Alert"
+        subtitle="Extract amount, merchant & direction locally"
+        onClose={() => setAlertIngestOpen(false)}
+        tall
+        footer={
+          <Button
+            label={saving ? "Parsing..." : "Parse & Queue"}
+            variant="accent"
+            loading={saving}
+            disabled={!alertForm.formState.isValid || saving}
+            onPress={() => void alertForm.handleSubmit(handleRunAlertIngest)()}
           />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Text variant="muted">
-              Paste an Indian bank or UPI alert (HDFC, Canara, SBI, ICICI, GPay). We extract the
-              amount, merchant, and direction locally and queue it as PENDING.
-            </Text>
-            {accountOptions.length > 0 ? (
-              <Controller
-                control={alertForm.control}
-                name="alertAccountId"
-                render={({ field }) => (
-                  <Select
-                    label="Target Account"
-                    value={field.value}
-                    options={accountOptions}
-                    onChange={field.onChange}
-                    error={alertForm.formState.errors.alertAccountId?.message}
-                  />
-                )}
+        }
+      >
+        <Text variant="muted">
+          Paste an Indian bank or UPI alert (HDFC, Canara, SBI, ICICI, GPay). We extract the amount,
+          merchant, and direction locally and queue it as PENDING.
+        </Text>
+        {accountOptions.length > 0 ? (
+          <Controller
+            control={alertForm.control}
+            name="alertAccountId"
+            render={({ field }) => (
+              <Select
+                label="Target Account"
+                value={field.value}
+                options={accountOptions}
+                onChange={field.onChange}
+                error={alertForm.formState.errors.alertAccountId?.message}
               />
-            ) : (
-              <Text variant="muted">Create an account first before ingesting alerts.</Text>
             )}
-            <Controller
-              control={alertForm.control}
-              name="alertSource"
-              render={({ field }) => (
-                <Select
-                  label="Source"
-                  value={field.value}
-                  options={ALERT_SOURCE_OPTIONS}
-                  onChange={field.onChange}
-                />
-              )}
+          />
+        ) : (
+          <Text variant="muted">Create an account first before ingesting alerts.</Text>
+        )}
+        <Controller
+          control={alertForm.control}
+          name="alertSource"
+          render={({ field }) => (
+            <Select
+              label="Source"
+              value={field.value}
+              options={ALERT_SOURCE_OPTIONS}
+              onChange={field.onChange}
             />
-            <Controller
-              control={alertForm.control}
-              name="alertText"
-              render={({ field }) => (
-                <Input
-                  label="Alert Text"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  multiline
-                  placeholder="Rs. 450.00 debited from A/c XX1234 to SWIGGY@okaxis..."
-                  error={alertForm.formState.errors.alertText?.message}
-                />
-              )}
+          )}
+        />
+        <Controller
+          control={alertForm.control}
+          name="alertText"
+          render={({ field }) => (
+            <Input
+              label="Alert Text"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              multiline
+              placeholder="Rs. 450.00 debited from A/c XX1234 to SWIGGY@okaxis..."
+              error={alertForm.formState.errors.alertText?.message}
             />
-            <ErrorBanner message={alertIngestError} onDismiss={() => setAlertIngestError(null)} />
-            <Button
-              label={saving ? "Parsing..." : "Parse & Queue"}
-              loading={saving}
-              disabled={!alertForm.formState.isValid || saving}
-              onPress={() => void alertForm.handleSubmit(handleRunAlertIngest)()}
-            />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+          )}
+        />
+        <ErrorBanner message={alertIngestError} onDismiss={() => setAlertIngestError(null)} />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -1466,21 +1850,14 @@ const createStyles = (palette: ThemePalette) =>
     flex: { flex: 1 },
     container: { gap: 14 },
     sectionStack: { gap: 14 },
+    cardList: { gap: 10 },
+    statsRow: { flexDirection: "row", gap: 8 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-    iconBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 9,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     itemsHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: 8,
     },
     rowBetween: {
       flexDirection: "row",
@@ -1488,44 +1865,9 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "space-between",
       gap: 12,
     },
-    heroCard: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
-      gap: 12,
-    },
-    heroLabel: {
-      color: palette.invertedFgMuted,
-      fontSize: 11.5,
-      fontWeight: "600",
-      letterSpacing: 0.6,
-      textTransform: "uppercase",
-    },
-    heroAmount: {
-      color: palette.invertedFg,
-      fontSize: 28,
-      fontWeight: "700",
-      letterSpacing: -0.6,
-      ...TABULAR_NUMS,
-    },
-    heroDivider: {
-      height: 1,
-      backgroundColor: palette.invertedSurface,
-    },
-    heroSubLabel: {
-      color: palette.invertedFgMuted,
-      fontSize: 11.5,
-      fontWeight: "500",
-    },
-    heroSubValue: {
-      color: palette.invertedFg,
-      fontSize: 15,
-      fontWeight: "600",
-      marginTop: 2,
-      ...TABULAR_NUMS,
-    },
-    heroRightCol: {
-      alignItems: "flex-end",
-    },
+    cardTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
+    cardSub: { fontSize: 12.5, color: palette.fgMuted, marginTop: 2 },
+    cardAmount: { fontSize: 15, fontWeight: "800", color: palette.fg },
     actionsRow: {
       flexDirection: "row",
       gap: 8,
@@ -1574,22 +1916,5 @@ const createStyles = (palette: ThemePalette) =>
       height: 1,
       backgroundColor: palette.border,
     },
-    errorBanner: {
-      borderWidth: 1,
-      borderColor: palette.danger,
-      backgroundColor: palette.dangerSurface,
-      borderRadius: 10,
-      padding: 10,
-    },
-    errorText: { fontSize: 13, color: palette.danger, fontWeight: "500" },
-    infoBanner: {
-      borderWidth: 1,
-      borderColor: palette.borderStrong,
-      backgroundColor: palette.surfaceAlt,
-      borderRadius: 10,
-      padding: 10,
-    },
     infoText: { fontSize: 12.5, color: palette.fg, fontWeight: "500" },
-    modalSafe: { flex: 1, backgroundColor: palette.bg },
-    modalBody: { padding: 20, gap: 14, paddingBottom: 40 },
   });
