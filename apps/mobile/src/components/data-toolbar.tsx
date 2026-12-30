@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { type FacetGroup, buildActiveFilterChips, countActiveFilters } from "../lib/table-filter";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
-import { NavHeader, SectionLabel, SegmentedControl } from "./primitives";
+import { BottomSheet } from "./hud";
+import { SectionLabel, SegmentedControl } from "./primitives";
 import { Button, Input, MultiSelect, Select } from "./ui";
 
 export interface SortOption<F extends string = string> {
@@ -69,7 +69,7 @@ export function DataToolbar<F extends string = string>({
           <Ionicons
             name="options-outline"
             size={18}
-            color={activeFilterCount > 0 ? palette.invertedFg : palette.fg}
+            color={activeFilterCount > 0 ? palette.accentFg : palette.fg}
           />
           {activeFilterCount > 0 ? (
             <View style={styles.countDot}>
@@ -108,52 +108,16 @@ export function DataToolbar<F extends string = string>({
         </ScrollView>
       ) : null}
 
-      <Modal
+      <BottomSheet
         visible={sheetOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setSheetOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="Filter & Sort"
-            right={<Button label="Done" size="sm" onPress={() => setSheetOpen(false)} />}
-          />
-          <ScrollView contentContainerStyle={styles.modalBody}>
-            {facets.length > 0 ? <SectionLabel label="Filters" /> : null}
-            {facets.map((group) => (
-              <MultiSelect
-                key={group.id}
-                label={group.label}
-                selected={group.selected}
-                options={group.options}
-                onToggle={(value) => onToggleFacet(group.id, value)}
-              />
-            ))}
-
-            <SectionLabel label="Sorting" />
-            <Select<F>
-              label="Sort By"
-              value={sortField}
-              options={sortOptions.map((o) => ({ value: o.field, label: o.label }))}
-              onChange={(nextField) => onSortChange(nextField, sortDir)}
-            />
-
-            <View style={styles.section}>
-              <RNText style={styles.subLabel}>Order</RNText>
-              <SegmentedControl<"desc" | "asc">
-                value={sortDir}
-                onChange={(nextDir) => onSortChange(sortField, nextDir)}
-                options={[
-                  { value: "desc", label: "Newest first" },
-                  { value: "asc", label: "Oldest first" },
-                ]}
-              />
-            </View>
-
-            <View style={styles.resetWrap}>
+        title="Filter & Sort"
+        subtitle={totalActive > 0 ? `${totalActive} active` : "Narrow down what you see"}
+        onClose={() => setSheetOpen(false)}
+        footer={
+          <View style={styles.footerRow}>
+            <View style={styles.footerCell}>
               <Button
-                label="Reset All Filters"
+                label="Reset"
                 variant="outline"
                 onPress={() => {
                   onResetAll();
@@ -161,9 +125,43 @@ export function DataToolbar<F extends string = string>({
                 }}
               />
             </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+            <View style={styles.footerCell}>
+              <Button label="Apply" variant="accent" onPress={() => setSheetOpen(false)} />
+            </View>
+          </View>
+        }
+      >
+        {facets.length > 0 ? <SectionLabel label="Filters" /> : null}
+        {facets.map((group) => (
+          <MultiSelect
+            key={group.id}
+            label={group.label}
+            selected={group.selected}
+            options={group.options}
+            onToggle={(value) => onToggleFacet(group.id, value)}
+          />
+        ))}
+
+        <SectionLabel label="Sorting" />
+        <Select<F>
+          label="Sort By"
+          value={sortField}
+          options={sortOptions.map((o) => ({ value: o.field, label: o.label }))}
+          onChange={(nextField) => onSortChange(nextField, sortDir)}
+        />
+
+        <View style={styles.section}>
+          <RNText style={styles.subLabel}>Order</RNText>
+          <SegmentedControl<"desc" | "asc">
+            value={sortDir}
+            onChange={(nextDir) => onSortChange(sortField, nextDir)}
+            options={[
+              { value: "desc", label: "Newest first" },
+              { value: "asc", label: "Oldest first" },
+            ]}
+          />
+        </View>
+      </BottomSheet>
     </View>
   );
 }
@@ -174,19 +172,19 @@ const createStyles = (palette: ThemePalette) =>
     toolbarRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     searchWrap: { flex: 1 },
     iconBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: 10,
-      borderWidth: 1,
+      width: 46,
+      height: 46,
+      borderRadius: 14,
+      borderWidth: 1.5,
       borderColor: palette.border,
-      backgroundColor: palette.surface,
+      backgroundColor: palette.bgSecondary,
       alignItems: "center",
       justifyContent: "center",
       position: "relative",
     },
     iconBtnActive: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
+      backgroundColor: palette.accent,
+      borderColor: palette.accent,
     },
     countDot: {
       position: "absolute",
@@ -223,10 +221,9 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surfaceAlt,
     },
     clearChipText: { fontSize: 12, fontWeight: "600", color: palette.fgMuted },
-    modalSafe: { flex: 1, backgroundColor: palette.bg },
-    modalBody: { padding: 20, gap: 14 },
     section: { gap: 6 },
+    footerRow: { flexDirection: "row", gap: 10 },
+    footerCell: { flex: 1 },
     subLabel: { color: palette.fgMuted, fontSize: 12.5, fontWeight: "500" },
-    resetWrap: { marginTop: 8 },
     pressed: { opacity: 0.7 },
   });

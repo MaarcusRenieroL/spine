@@ -1,26 +1,28 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { TaskViewItem } from "@spine/core";
-import type { TaskPriority } from "@spine/types";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
+import { rarityForPriority } from "../hud";
 
-function priorityBorderColor(p: TaskPriority, palette: ThemePalette): string {
-  switch (p) {
-    case "P1":
-      return palette.danger;
-    case "P2":
-      return palette.fg;
-    case "P3":
-      return palette.borderStrong;
-    default:
-      return palette.border;
-  }
+function MetaChip({
+  icon,
+  label,
+  color,
+}: { icon: keyof typeof Ionicons.glyphMap; label: string; color: string }) {
+  return (
+    <View style={chipStyles.chip}>
+      <Ionicons name={icon} size={11} color={color} />
+      <RNText style={[chipStyles.text, { color }, TABULAR_NUMS]} numberOfLines={1}>
+        {label}
+      </RNText>
+    </View>
+  );
 }
 
+/** Quest-card style task row: rarity rail, orb checkbox, tier tag and meta chips. */
 export function TaskRow({
   item,
-  isLast = false,
   onToggle,
   onPress,
   onLongPress,
@@ -29,11 +31,12 @@ export function TaskRow({
   onSelectToggle,
 }: {
   item: TaskViewItem;
+  /** Retained for call-site compatibility; cards are spaced, not divided. */
   isLast?: boolean;
   onToggle: () => void;
   onPress: () => void;
   onLongPress?: () => void;
-  /** In selection mode the leading checkbox selects instead of completing, and the row stops navigating. */
+  /** In selection mode the orb selects instead of completing, and the card stops navigating. */
   selectionMode?: boolean;
   selected?: boolean;
   onSelectToggle?: () => void;
@@ -42,27 +45,32 @@ export function TaskRow({
   const styles = useThemedStyles(createStyles);
   const { payload, subtasksCount, subtasksDoneCount, isBlocked, projectTitle } = item;
   const isDone = payload.status === "DONE";
+  const rarity = rarityForPriority(payload.priority, palette.isDark);
+  const muted = palette.fgMuted;
 
-  const metaParts: string[] = [];
-  if (payload.due_date) {
-    metaParts.push(
-      payload.due_time_hhmm ? `${payload.due_date} ${payload.due_time_hhmm}` : payload.due_date,
-    );
-  }
-  if (projectTitle) metaParts.push(projectTitle);
-  if (subtasksCount > 0) metaParts.push(`${subtasksDoneCount}/${subtasksCount} sub`);
-  if (payload.estimated_mins) metaParts.push(`${payload.estimated_mins}m`);
+  const due = payload.due_date
+    ? payload.due_time_hhmm
+      ? `${payload.due_date} ${payload.due_time_hhmm}`
+      : payload.due_date
+    : null;
 
   return (
     <Pressable
       onPress={selectionMode ? onSelectToggle : onPress}
       onLongPress={selectionMode ? undefined : onLongPress}
       delayLongPress={320}
-      style={({ pressed }) => [styles.row, !isLast && styles.rowBorder, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.card,
+        selected && { borderColor: palette.accent },
+        isDone && styles.cardDone,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole={selectionMode ? "checkbox" : "button"}
       accessibilityState={selectionMode ? { checked: selected } : undefined}
       accessibilityLabel={selectionMode ? `Select ${payload.title}` : undefined}
     >
+      <View style={[styles.rail, { backgroundColor: isDone ? palette.border : rarity.color }]} />
+
       <Pressable
         onPress={(e) => {
           e.stopPropagation();
@@ -71,59 +79,58 @@ export function TaskRow({
         }}
         hitSlop={8}
         style={[
-          styles.checkbox,
-          { borderColor: priorityBorderColor(payload.priority, palette) },
-          isDone && styles.checkboxDone,
-          selected && styles.checkboxSelected,
+          styles.orb,
+          { borderColor: rarity.color, backgroundColor: isDone ? rarity.color : rarity.glow },
+          selected && { backgroundColor: palette.accent, borderColor: palette.accent },
         ]}
       >
         {selected ? (
-          <Ionicons name="checkmark" size={15} color={palette.accentFg} />
+          <Ionicons name="checkmark" size={16} color={palette.accentFg} />
         ) : isDone ? (
-          <Ionicons name="checkmark" size={15} color={palette.invertedFg} />
+          <Ionicons name="checkmark" size={16} color={palette.isDark ? "#07080A" : "#FFFFFF"} />
         ) : null}
       </Pressable>
 
       <View style={styles.body}>
         <View style={styles.titleRow}>
-          <RNText style={[styles.title, isDone && styles.titleDone]} numberOfLines={1}>
+          <RNText style={[styles.title, isDone && styles.titleDone]} numberOfLines={2}>
             {payload.title}
           </RNText>
-          {payload.priority === "P1" || payload.priority === "P2" ? (
-            <View
-              style={[
-                styles.prioBadge,
-                payload.priority === "P1" && {
-                  borderColor: palette.danger,
-                  backgroundColor: palette.dangerSurface,
-                },
-              ]}
-            >
-              <RNText
-                style={[styles.prioText, payload.priority === "P1" && { color: palette.danger }]}
-              >
-                {payload.priority}
-              </RNText>
-            </View>
-          ) : null}
-          {payload.recurrence_rule !== "NONE" ? (
-            <Ionicons name="repeat-outline" size={12} color={palette.fgMuted} />
-          ) : null}
-          {payload.is_blocking_task ? (
-            <Ionicons name="alarm-outline" size={12} color={palette.danger} />
-          ) : null}
-          {isBlocked ? (
-            <Ionicons name="git-branch-outline" size={12} color={palette.fgMuted} />
-          ) : null}
         </View>
 
-        {metaParts.length > 0 || payload.tags.length > 0 ? (
-          <RNText style={styles.meta} numberOfLines={1}>
-            {[metaParts.join(" · "), payload.tags.map((t) => `#${t}`).join(" ")]
-              .filter(Boolean)
-              .join(" · ")}
-          </RNText>
-        ) : null}
+        <View style={styles.chips}>
+          <View style={[styles.tier, { backgroundColor: rarity.glow, borderColor: rarity.color }]}>
+            <RNText style={[styles.tierText, { color: rarity.color }]}>
+              {payload.priority} · {rarity.label}
+            </RNText>
+          </View>
+          {due ? <MetaChip icon="calendar-outline" label={due} color={muted} /> : null}
+          {projectTitle ? (
+            <MetaChip icon="folder-outline" label={projectTitle} color={muted} />
+          ) : null}
+          {subtasksCount > 0 ? (
+            <MetaChip
+              icon="list-outline"
+              label={`${subtasksDoneCount}/${subtasksCount}`}
+              color={muted}
+            />
+          ) : null}
+          {payload.estimated_mins ? (
+            <MetaChip icon="time-outline" label={`${payload.estimated_mins}m`} color={muted} />
+          ) : null}
+          {payload.recurrence_rule !== "NONE" ? (
+            <MetaChip icon="repeat-outline" label="Repeats" color={muted} />
+          ) : null}
+          {payload.is_blocking_task ? (
+            <MetaChip icon="alarm-outline" label="Gate" color={palette.danger} />
+          ) : null}
+          {isBlocked ? <MetaChip icon="git-branch-outline" label="Blocked" color={muted} /> : null}
+          {payload.tags.map((t) => (
+            <RNText key={t} style={styles.tag}>
+              #{t}
+            </RNText>
+          ))}
+        </View>
       </View>
 
       {selectionMode ? null : (
@@ -133,55 +140,61 @@ export function TaskRow({
   );
 }
 
+const chipStyles = StyleSheet.create({
+  chip: { flexDirection: "row", alignItems: "center", gap: 3 },
+  text: { fontSize: 11.5, fontWeight: "600", maxWidth: 120 },
+});
+
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    row: {
+    card: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 14,
-      paddingVertical: 12,
       gap: 12,
-      backgroundColor: palette.surface,
-    },
-    rowBorder: {
-      borderBottomWidth: 1,
-      borderBottomColor: palette.border,
-    },
-    pressed: { backgroundColor: palette.surfaceAlt },
-    checkbox: {
-      width: 24,
-      height: 24,
-      borderRadius: 7,
-      borderWidth: 1.8,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: palette.surface,
-    },
-    checkboxDone: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
-    },
-    checkboxSelected: {
-      backgroundColor: palette.accent,
-      borderColor: palette.accent,
-    },
-    body: { flex: 1, gap: 3 },
-    titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    title: { fontSize: 15, fontWeight: "600", color: palette.fg, flexShrink: 1 },
-    titleDone: { color: palette.fgMuted, textDecorationLine: "line-through" },
-    prioBadge: {
-      paddingHorizontal: 5,
-      paddingVertical: 1,
-      borderRadius: 4,
+      paddingVertical: 14,
+      paddingRight: 14,
+      paddingLeft: 18,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
+      borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
+      backgroundColor: palette.surface,
+      overflow: "hidden",
     },
-    prioText: {
-      fontFamily: MONO_FONT,
-      fontSize: 9,
+    cardDone: { opacity: 0.62 },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+    rail: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
+    orb: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 2,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    body: { flex: 1, gap: 8 },
+    titleRow: { flexDirection: "row", alignItems: "center" },
+    title: {
+      flexShrink: 1,
+      fontSize: 15.5,
       fontWeight: "700",
+      letterSpacing: -0.2,
       color: palette.fg,
     },
-    meta: { fontSize: 12, color: palette.fgMuted },
+    titleDone: { color: palette.fgMuted, textDecorationLine: "line-through" },
+    chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+    tier: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    tierText: {
+      fontFamily: MONO_FONT,
+      fontSize: 9.5,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+    tag: { fontSize: 11.5, fontWeight: "600", color: palette.fgSubtle },
   });

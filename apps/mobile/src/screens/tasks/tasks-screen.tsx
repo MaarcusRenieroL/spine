@@ -26,7 +26,15 @@ import {
   toggleSelection,
 } from "../../components/bulk-actions";
 import { DataToolbar, type SortOption } from "../../components/data-toolbar";
-import { ListGroup, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
+import {
+  CellText,
+  DataTable,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+  rarityForPriority,
+} from "../../components/hud";
+import { Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { ProjectFormModal } from "../../components/tasks/project-form-modal";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
 import { TaskRow } from "../../components/tasks/task-row";
@@ -35,7 +43,6 @@ import {
   Button,
   Card,
   ErrorBanner,
-  HeroBanner,
   Input,
   LoadingState,
   Select,
@@ -44,6 +51,7 @@ import {
 } from "../../components/ui";
 import { type QuickAddTaskValues, quickAddTaskSchema } from "../../schemas/app-form-schemas";
 import { useTasksStore } from "../../state/tasks-store";
+import { useXpStore } from "../../state/xp-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
 import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
@@ -116,6 +124,13 @@ export function TasksScreen() {
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selection, setSelection] = useState<Selection>(emptySelection());
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+  const [doneSort, setDoneSort] = useState<TableSort>({ key: "completed", dir: "desc" });
+  const { summary: xpSummary, loadXp } = useXpStore();
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   const {
     control,
@@ -218,6 +233,23 @@ export function TasksScreen() {
     () => sortTaskItems(filteredUpcoming.filter(matchesTaskSearch), sortField, sortDir),
     [filteredUpcoming, matchesTaskSearch, sortField, sortDir],
   );
+
+  const sortedCompleted = useMemo(() => {
+    const list = [...completedTasks];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (doneSort.key === "title") cmp = a.payload.title.localeCompare(b.payload.title);
+      else if (doneSort.key === "priority") {
+        cmp = TASK_PRIORITY_RANK[a.payload.priority] - TASK_PRIORITY_RANK[b.payload.priority];
+      } else {
+        cmp =
+          (a.payload.completed_at_ms ?? a.record.updated_at_ms) -
+          (b.payload.completed_at_ms ?? b.record.updated_at_ms);
+      }
+      return doneSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [completedTasks, doneSort]);
 
   const visibleTodayLists = useMemo(() => {
     const apply = (list: TaskViewItem[]) =>
@@ -362,13 +394,18 @@ export function TasksScreen() {
 
       {tab === "today" ? (
         <View style={styles.stack}>
-          <HeroBanner
-            kicker="Tasks Overview"
+          <HudHero
+            kicker="Quest Board"
             title={`${views.today.length + views.overdue.length} Open Today`}
-            accentColor={getModuleAccent("tasks", palette.isDark).fg}
-            metrics={[
+            summary={xpSummary}
+            accent={getModuleAccent("tasks", palette.isDark).fg}
+            stats={[
               { label: "Due Today", value: `${views.today.length}` },
-              { label: "Overdue", value: `${views.overdue.length}` },
+              {
+                label: "Overdue",
+                value: `${views.overdue.length}`,
+                color: views.overdue.length > 0 ? palette.danger : undefined,
+              },
               { label: "Inbox", value: `${views.inbox.length}` },
             ]}
           />
@@ -437,7 +474,7 @@ export function TasksScreen() {
           {visibleTodayLists.overdue.length > 0 ? (
             <View style={styles.groupBlock}>
               <SectionLabel label={`Overdue (${visibleTodayLists.overdue.length})`} />
-              <ListGroup>
+              <View style={styles.questList}>
                 {visibleTodayLists.overdue.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
@@ -452,7 +489,7 @@ export function TasksScreen() {
                     }
                   />
                 ))}
-              </ListGroup>
+              </View>
             </View>
           ) : null}
 
@@ -463,7 +500,7 @@ export function TasksScreen() {
                 <Text variant="muted">Nothing due today. Use Quick Add above to plan.</Text>
               </Card>
             ) : (
-              <ListGroup>
+              <View style={styles.questList}>
                 {visibleTodayLists.today.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
@@ -478,14 +515,14 @@ export function TasksScreen() {
                     }
                   />
                 ))}
-              </ListGroup>
+              </View>
             )}
           </View>
 
           {visibleTodayLists.inbox.length > 0 ? (
             <View style={styles.groupBlock}>
               <SectionLabel label={`Task Inbox (${visibleTodayLists.inbox.length})`} />
-              <ListGroup>
+              <View style={styles.questList}>
                 {visibleTodayLists.inbox.map((item, idx) => (
                   <TaskRow
                     key={item.record.id}
@@ -500,7 +537,7 @@ export function TasksScreen() {
                     }
                   />
                 ))}
-              </ListGroup>
+              </View>
             </View>
           ) : null}
         </View>
@@ -525,7 +562,7 @@ export function TasksScreen() {
               <Text variant="muted">No tasks match this view.</Text>
             </Card>
           ) : (
-            <ListGroup>
+            <View style={styles.questList}>
               {visibleUpcoming.map((item, idx) => (
                 <TaskRow
                   key={item.record.id}
@@ -541,7 +578,7 @@ export function TasksScreen() {
                   }
                 />
               ))}
-            </ListGroup>
+            </View>
           )}
         </View>
       ) : null}
@@ -549,29 +586,53 @@ export function TasksScreen() {
       {tab === "done" ? (
         <View style={styles.stack}>
           <SectionLabel label={`Completed (${completedTasks.length})`} />
-          {completedTasks.length === 0 ? (
-            <Card>
-              <Text variant="muted">No completed tasks yet.</Text>
-            </Card>
-          ) : (
-            <ListGroup>
-              {completedTasks.map((item, idx) => (
-                <TaskRow
-                  key={item.record.id}
-                  item={item}
-                  isLast={idx === completedTasks.length - 1}
-                  onToggle={() => void toggleTask(item.record.id)}
-                  onPress={() => router.push(`/modules/tasks/${item.record.id}`)}
-                  onLongPress={() => startLongPressSelection(item.record.id)}
-                  selectionMode={selectionMode}
-                  selected={selection.has(item.record.id)}
-                  onSelectToggle={() =>
-                    setSelection((prev) => toggleSelection(prev, item.record.id))
-                  }
-                />
-              ))}
-            </ListGroup>
-          )}
+          <DataTable<TaskViewItem>
+            title="Quest Log"
+            rows={sortedCompleted}
+            rowKey={(item) => item.record.id}
+            onRowPress={(item) => router.push(`/modules/tasks/${item.record.id}`)}
+            density={density}
+            onDensityChange={setDensity}
+            sort={doneSort}
+            onSortChange={setDoneSort}
+            emptyLabel="No completed quests yet."
+            columns={[
+              {
+                key: "title",
+                label: "Quest",
+                sortable: true,
+                render: (item) => <CellText strike>{item.payload.title}</CellText>,
+              },
+              {
+                key: "priority",
+                label: "Tier",
+                width: 58,
+                sortable: true,
+                render: (item) => (
+                  <CellText
+                    mono
+                    color={rarityForPriority(item.payload.priority, palette.isDark).color}
+                  >
+                    {item.payload.priority}
+                  </CellText>
+                ),
+              },
+              {
+                key: "completed",
+                label: "Done",
+                width: 84,
+                align: "right",
+                sortable: true,
+                render: (item) => (
+                  <CellText mono muted>
+                    {toDateString(
+                      new Date(item.payload.completed_at_ms ?? item.record.updated_at_ms),
+                    )}
+                  </CellText>
+                ),
+              },
+            ]}
+          />
         </View>
       ) : null}
 
@@ -701,6 +762,7 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     stack: { gap: 14, paddingBottom: 24 },
+    questList: { gap: 10 },
     groupBlock: { gap: 8 },
     errorCard: { borderColor: palette.danger, backgroundColor: palette.dangerSurface },
     quickCard: { gap: 8 },
@@ -735,6 +797,6 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surfaceAlt,
       overflow: "hidden",
     },
-    progressFill: { height: "100%", backgroundColor: palette.fg, borderRadius: 3 },
+    progressFill: { height: "100%", backgroundColor: palette.accent, borderRadius: 3 },
     templateCard: { gap: 8 },
   });

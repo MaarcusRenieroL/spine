@@ -12,9 +12,9 @@ import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
+import { HudHero } from "../components/hud";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, HeroBanner, Input, Text } from "../components/ui";
-import { XpHudCard } from "../components/xp/xp-hud-card";
+import { Badge, Button, Card, Input, Text } from "../components/ui";
 import { buildDayTimeline } from "../lib/day-timeline";
 import { CAPTURE_ROUTE_LABELS, parseCapture } from "../lib/nlp-capture";
 import { useAuthStore } from "../state/auth-store";
@@ -255,27 +255,20 @@ export function TodayView({
 
   return (
     <View style={styles.container}>
-      <HeroBanner
+      <HudHero
         kicker={formatTodayDate(now)}
         title={`${greeting}, ${displayName || "Owner"}`}
-        accentColor={getModuleAccent("today", palette.isDark).fg}
-        right={
-          <View style={styles.heroSyncPill}>
-            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>
-              LVL {xpSummary?.levelInfo.level ?? 1} · {xpSummary?.availableXp ?? 0} XP
-            </RNText>
-          </View>
-        }
-        metrics={[
-          { label: "Tasks Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
+        summary={xpSummary}
+        accent={getModuleAccent("today", palette.isDark).fg}
+        stats={[
+          { label: "Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
           { label: "Habits", value: `${routineView.completionPct}%` },
-          { label: "Focus Today", value: `${focusStats.todayFocusMins}m` },
+          { label: "Focus", value: `${focusStats.todayFocusMins}m` },
+          { label: "XP Today", value: `${xpSummary?.todayXp ?? 0}` },
         ]}
       />
 
-      <XpHudCard summary={xpSummary} compact />
-
-      {/* 2x2 Cyber-Minimal Tactile Bento Grid */}
+      {/* 2x2 HUD Bento Grid */}
       <View style={styles.bentoGrid}>
         <Pressable
           onPress={() => void setFullPhoneLockdown({ enabled: !blocker?.fullPhoneLockdown })}
