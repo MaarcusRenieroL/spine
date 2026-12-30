@@ -3,9 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,8 +20,9 @@ import {
 import { useJarvisStore } from "../../state/jarvis-store";
 import { useMacPilotStore } from "../../state/mac-pilot-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea } from "../primitives";
+import { BottomSheet, HudCard } from "../hud";
 import { Badge, Button, Input, Select } from "../ui";
 
 const PROVIDER_OPTIONS: { value: JarvisProvider; label: string; subtitle: string }[] = [
@@ -189,357 +187,338 @@ export function JarvisSheet() {
     }
   }
 
+  const macAccent = getModuleAccent("mac-pilot", palette.isDark).fg;
+
+  const sheetFooter = settingsOpen ? (
+    <Button label="Back to Voice" variant="accent" onPress={() => setSettingsOpen(false)} />
+  ) : keyboardOpen ? (
+    <View style={styles.composer}>
+      <View style={styles.flex}>
+        <Input
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Type silently to Cortex..."
+          returnKeyType="send"
+          autoFocus
+          onSubmitEditing={submitDraft}
+        />
+      </View>
+      <Pressable
+        onPress={submitDraft}
+        disabled={busy || !draft.trim()}
+        style={[
+          styles.sendBtn,
+          { backgroundColor: macAccent },
+          (busy || !draft.trim()) && styles.sendBtnDisabled,
+        ]}
+      >
+        <Ionicons name="arrow-up" size={18} color={palette.accentFg} />
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.bottomCorner}>
+      <Pressable
+        onPress={() => setKeyboardOpen(true)}
+        hitSlop={10}
+        accessibilityLabel="Type instead"
+        style={styles.keyboardBtn}
+      >
+        <Ionicons name="keypad-outline" size={18} color={palette.fgMuted} />
+      </Pressable>
+    </View>
+  );
+
   return (
-    <Modal
-      visible
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={() => setOpen(false)}
+    <BottomSheet
+      visible={open}
+      title="Cortex"
+      subtitle={providerLabel}
+      onClose={() => setOpen(false)}
+      tall
+      footer={sheetFooter}
     >
-      <ModalSafeArea>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <View style={styles.container}>
-            <View style={styles.header}>
-              <View style={styles.headerLeft}>
-                <Text style={styles.headerTitle}>Cortex</Text>
-                <Badge label={providerLabel} />
+      <View style={styles.toolbarRow}>
+        <Badge label={providerLabel} tone="accent" />
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={toggleMute}
+            hitSlop={10}
+            accessibilityLabel={muted ? "Unmute Cortex" : "Mute Cortex"}
+            style={styles.toolbarPill}
+          >
+            <Ionicons
+              name={muted ? "volume-mute-outline" : "volume-high-outline"}
+              size={18}
+              color={muted ? palette.fgMuted : palette.fg}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() => setSettingsOpen((v) => !v)}
+            hitSlop={10}
+            accessibilityLabel="Cortex provider settings"
+            style={styles.toolbarPill}
+          >
+            <Ionicons
+              name={settingsOpen ? "mic-outline" : "options-outline"}
+              size={18}
+              color={palette.fg}
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      {settingsOpen ? (
+        <View style={styles.settingsBody}>
+          <Select
+            label="AI Provider"
+            value={config.provider}
+            options={PROVIDER_OPTIONS}
+            onChange={(provider) => void updateConfig({ provider })}
+          />
+
+          {config.provider === "nvidia" ? (
+            <>
+              <Input
+                label="NVIDIA NIM API Key"
+                value={config.nvidiaApiKey}
+                onChangeText={(nvidiaApiKey) => void updateConfig({ nvidiaApiKey })}
+                placeholder="nvapi-..."
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Select
+                label="NVIDIA Model"
+                value={config.nvidiaModel}
+                options={(liveModels.length > 0 ? liveModels : [...NVIDIA_DEFAULT_MODELS]).map(
+                  (m) => ({ value: m, label: m }),
+                )}
+                onChange={(nvidiaModel) => void updateConfig({ nvidiaModel })}
+              />
+              <Button
+                label={fetchingModels ? "Fetching..." : "Fetch Live Models"}
+                size="sm"
+                variant="outline"
+                loading={fetchingModels}
+                onPress={() => void handleFetchModels()}
+              />
+              {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
+            </>
+          ) : null}
+
+          {config.provider === "ollama" ? (
+            <>
+              <Input
+                label="Ollama Base URL"
+                value={config.ollamaUrl}
+                onChangeText={(ollamaUrl) => void updateConfig({ ollamaUrl })}
+                placeholder="Leave default to proxy via Remote Mac"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Select
+                label="Ollama Model"
+                value={config.ollamaModel}
+                options={(liveModels.length > 0
+                  ? liveModels
+                  : [config.ollamaModel || "llama3.2", "qwen2.5-coder:7b", "mistral"]
+                )
+                  .filter((v, i, arr) => arr.indexOf(v) === i)
+                  .map((m) => ({ value: m, label: m }))}
+                onChange={(ollamaModel) => void updateConfig({ ollamaModel })}
+              />
+              <Button
+                label={fetchingModels ? "Fetching..." : "Fetch Mac Ollama Models"}
+                size="sm"
+                variant="outline"
+                loading={fetchingModels}
+                onPress={() => void handleFetchModels()}
+              />
+              {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
+            </>
+          ) : null}
+
+          <HudCard accent={macAccent}>
+            <View style={styles.switchRow}>
+              <View style={styles.flex}>
+                <Text style={styles.switchTitle}>Auto-approve Tier 2 actions</Text>
+                <Text style={styles.switchSub}>
+                  Tier 1 reads auto-run; Tier 3 shell & AppleScript always ask.
+                </Text>
               </View>
-              <View style={styles.headerActions}>
-                <Pressable
-                  onPress={toggleMute}
-                  hitSlop={10}
-                  accessibilityLabel={muted ? "Unmute Cortex" : "Mute Cortex"}
-                >
-                  <Ionicons
-                    name={muted ? "volume-mute-outline" : "volume-high-outline"}
-                    size={20}
-                    color={muted ? palette.fgMuted : palette.fg}
-                  />
-                </Pressable>
-                <Pressable
-                  onPress={() => setSettingsOpen((v) => !v)}
-                  hitSlop={10}
-                  accessibilityLabel="Cortex provider settings"
-                >
-                  <Ionicons
-                    name={settingsOpen ? "mic-outline" : "options-outline"}
-                    size={20}
-                    color={palette.fg}
-                  />
-                </Pressable>
-                <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityLabel="Close">
-                  <Ionicons name="close" size={22} color={palette.fg} />
-                </Pressable>
-              </View>
+              <Switch
+                value={config.autoApproveTier2}
+                onValueChange={(autoApproveTier2) => void updateConfig({ autoApproveTier2 })}
+                trackColor={{ false: palette.border, true: macAccent }}
+                thumbColor={palette.bg}
+              />
+            </View>
+          </HudCard>
+
+          <Select
+            label="Cortex Voice"
+            value={config.voiceId}
+            options={[
+              { value: "", label: "System Default" },
+              ...availableVoices.map((v) => ({ value: v.id, label: v.name })),
+            ]}
+            onChange={(voiceId) => void updateConfig({ voiceId })}
+          />
+          <Button
+            label="Preview Voice"
+            size="sm"
+            variant="outline"
+            onPress={() => void speakReply("Hi, I'm Cortex. Ready whenever you are.")}
+          />
+        </View>
+      ) : (
+        <View style={styles.voiceStage}>
+          <View style={styles.orbSection}>
+            <View style={styles.orbContainer}>
+              <Animated.View
+                style={[
+                  styles.orbHalo,
+                  {
+                    borderColor: voicePhase === "listening" ? macAccent : palette.borderStrong,
+                    transform: [{ scale: pulseAnim }],
+                  },
+                ]}
+              />
+              <Pressable
+                onPress={handleOrbPress}
+                accessibilityLabel="Cortex voice button"
+                style={({ pressed }) => [
+                  styles.orbCore,
+                  {
+                    backgroundColor: voicePhase === "listening" ? macAccent : palette.invertedBg,
+                  },
+                  pressed && styles.orbPressed,
+                ]}
+              >
+                <Ionicons
+                  name={orbIcon}
+                  size={42}
+                  color={voicePhase === "listening" ? palette.accentFg : palette.invertedFg}
+                />
+              </Pressable>
             </View>
 
-            {settingsOpen ? (
-              <ScrollView contentContainerStyle={styles.settingsBody}>
-                <Select
-                  label="AI Provider"
-                  value={config.provider}
-                  options={PROVIDER_OPTIONS}
-                  onChange={(provider) => void updateConfig({ provider })}
-                />
+            <Text style={styles.statusLabel}>{statusText}</Text>
 
-                {config.provider === "nvidia" ? (
-                  <>
-                    <Input
-                      label="NVIDIA NIM API Key"
-                      value={config.nvidiaApiKey}
-                      onChangeText={(nvidiaApiKey) => void updateConfig({ nvidiaApiKey })}
-                      placeholder="nvapi-..."
-                      secureTextEntry
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <Select
-                      label="NVIDIA Model"
-                      value={config.nvidiaModel}
-                      options={(liveModels.length > 0
-                        ? liveModels
-                        : [...NVIDIA_DEFAULT_MODELS]
-                      ).map((m) => ({ value: m, label: m }))}
-                      onChange={(nvidiaModel) => void updateConfig({ nvidiaModel })}
-                    />
-                    <Button
-                      label={fetchingModels ? "Fetching..." : "Fetch Live Models"}
-                      size="sm"
-                      variant="outline"
-                      loading={fetchingModels}
-                      onPress={() => void handleFetchModels()}
-                    />
-                    {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
-                  </>
-                ) : null}
-
-                {config.provider === "ollama" ? (
-                  <>
-                    <Input
-                      label="Ollama Base URL"
-                      value={config.ollamaUrl}
-                      onChangeText={(ollamaUrl) => void updateConfig({ ollamaUrl })}
-                      placeholder="Leave default to proxy via Remote Mac"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <Select
-                      label="Ollama Model"
-                      value={config.ollamaModel}
-                      options={(liveModels.length > 0
-                        ? liveModels
-                        : [config.ollamaModel || "llama3.2", "qwen2.5-coder:7b", "mistral"]
-                      )
-                        .filter((v, i, arr) => arr.indexOf(v) === i)
-                        .map((m) => ({ value: m, label: m }))}
-                      onChange={(ollamaModel) => void updateConfig({ ollamaModel })}
-                    />
-                    <Button
-                      label={fetchingModels ? "Fetching..." : "Fetch Mac Ollama Models"}
-                      size="sm"
-                      variant="outline"
-                      loading={fetchingModels}
-                      onPress={() => void handleFetchModels()}
-                    />
-                    {modelFetchNote ? <Text style={styles.switchSub}>{modelFetchNote}</Text> : null}
-                  </>
-                ) : null}
-
-                <View style={styles.switchRow}>
-                  <View style={styles.flex}>
-                    <Text style={styles.switchTitle}>Auto-approve Tier 2 actions</Text>
-                    <Text style={styles.switchSub}>
-                      Tier 1 reads auto-run; Tier 3 shell & AppleScript always ask.
-                    </Text>
-                  </View>
-                  <Switch
-                    value={config.autoApproveTier2}
-                    onValueChange={(autoApproveTier2) => void updateConfig({ autoApproveTier2 })}
-                    trackColor={{ false: palette.border, true: palette.accent }}
-                    thumbColor={palette.bg}
-                  />
-                </View>
-
-                <Select
-                  label="Cortex Voice"
-                  value={config.voiceId}
-                  options={[
-                    { value: "", label: "System Default" },
-                    ...availableVoices.map((v) => ({ value: v.id, label: v.name })),
-                  ]}
-                  onChange={(voiceId) => void updateConfig({ voiceId })}
-                />
-                <Button
-                  label="Preview Voice"
-                  size="sm"
-                  variant="outline"
-                  onPress={() => void speakReply("Hi, I'm Cortex. Ready whenever you are.")}
-                />
-
-                <Button label="Back to Voice" onPress={() => setSettingsOpen(false)} />
-              </ScrollView>
-            ) : (
-              <View style={styles.voiceStage}>
-                <View style={styles.orbSection}>
-                  <View style={styles.orbContainer}>
-                    <Animated.View
-                      style={[
-                        styles.orbHalo,
-                        {
-                          borderColor:
-                            voicePhase === "listening" ? palette.accent : palette.borderStrong,
-                          transform: [{ scale: pulseAnim }],
-                        },
-                      ]}
-                    />
-                    <Pressable
-                      onPress={handleOrbPress}
-                      accessibilityLabel="Cortex voice button"
-                      style={({ pressed }) => [
-                        styles.orbCore,
-                        {
-                          backgroundColor:
-                            voicePhase === "listening" ? palette.accent : palette.invertedBg,
-                        },
-                        pressed && styles.orbPressed,
-                      ]}
-                    >
-                      <Ionicons name={orbIcon} size={42} color={palette.invertedFg} />
-                    </Pressable>
-                  </View>
-
-                  <Text style={styles.statusLabel}>{statusText}</Text>
-
-                  {lastError ? <Text style={styles.errorText}>{lastError}</Text> : null}
-                </View>
-
-                <ScrollView
-                  style={styles.resultScroll}
-                  contentContainerStyle={styles.resultContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {liveTranscript || latestUser ? (
-                    <Text style={styles.transcriptText} numberOfLines={3}>
-                      “{liveTranscript || latestUser?.content}”
-                    </Text>
-                  ) : (
-                    <Text style={styles.hintText}>
-                      Try “Start focus 25 minutes”, “Find notes on my Mac”, or “Add task review PR”.
-                    </Text>
-                  )}
-
-                  {latestBot ? (
-                    <View style={styles.replyBox}>
-                      <Text style={styles.replyText}>
-                        {latestBot.toolOutput || latestBot.content}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {pendingApproval ? (
-                    <View style={styles.actionCard}>
-                      <Text style={styles.actionTier}>
-                        {pendingApproval.toolTierLabel ?? "Approval Required"}
-                      </Text>
-                      {pendingApproval.toolTierReason ? (
-                        <Text style={styles.actionReason}>{pendingApproval.toolTierReason}</Text>
-                      ) : null}
-                      <View style={styles.approvalButtons}>
-                        <View style={styles.flex}>
-                          <Button
-                            label="Approve"
-                            size="sm"
-                            onPress={() => void approvePendingTool(pendingApproval.id)}
-                          />
-                        </View>
-                        <View style={styles.flex}>
-                          <Button
-                            label="Deny"
-                            size="sm"
-                            variant="secondary"
-                            onPress={() => denyPendingTool(pendingApproval.id)}
-                          />
-                        </View>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {latestBot?.files && latestBot.files.length > 0 ? (
-                    <View style={styles.actionCard}>
-                      <Text style={styles.actionTier}>Mac Files</Text>
-                      {latestBot.files.map((file) => (
-                        <View key={file.path} style={styles.fileRow}>
-                          <Ionicons
-                            name={file.isDir ? "folder-outline" : "document-outline"}
-                            size={15}
-                            color={palette.fgMuted}
-                          />
-                          <Text style={styles.fileName} numberOfLines={1}>
-                            {file.name}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {latestBot?.agentOutput ? (
-                    <View style={styles.actionCard}>
-                      <Text style={styles.actionTier}>Agent Output</Text>
-                      <Text style={styles.agentLog}>{latestBot.agentOutput}</Text>
-                    </View>
-                  ) : null}
-                </ScrollView>
-
-                {keyboardOpen ? (
-                  <View style={styles.composer}>
-                    <View style={styles.flex}>
-                      <Input
-                        value={draft}
-                        onChangeText={setDraft}
-                        placeholder="Type silently to Cortex..."
-                        returnKeyType="send"
-                        autoFocus
-                        onSubmitEditing={submitDraft}
-                      />
-                    </View>
-                    <Pressable
-                      onPress={submitDraft}
-                      disabled={busy || !draft.trim()}
-                      style={[
-                        styles.sendBtn,
-                        { backgroundColor: palette.invertedBg },
-                        (busy || !draft.trim()) && styles.sendBtnDisabled,
-                      ]}
-                    >
-                      <Ionicons name="arrow-up" size={18} color={palette.invertedFg} />
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={styles.bottomCorner}>
-                    <Pressable
-                      onPress={() => setKeyboardOpen(true)}
-                      hitSlop={10}
-                      accessibilityLabel="Type instead"
-                      style={styles.keyboardBtn}
-                    >
-                      <Ionicons name="keypad-outline" size={18} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
+            {lastError ? <Text style={styles.errorText}>{lastError}</Text> : null}
           </View>
-        </KeyboardAvoidingView>
-      </ModalSafeArea>
-    </Modal>
+
+          <ScrollView
+            style={styles.resultScroll}
+            contentContainerStyle={styles.resultContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {liveTranscript || latestUser ? (
+              <Text style={styles.transcriptText} numberOfLines={3}>
+                “{liveTranscript || latestUser?.content}”
+              </Text>
+            ) : (
+              <Text style={styles.hintText}>
+                Try “Start focus 25 minutes”, “Find notes on my Mac”, or “Add task review PR”.
+              </Text>
+            )}
+
+            {latestBot ? (
+              <HudCard accent={macAccent}>
+                <Text style={styles.replyText}>{latestBot.toolOutput || latestBot.content}</Text>
+              </HudCard>
+            ) : null}
+
+            {pendingApproval ? (
+              <HudCard accent={palette.warning}>
+                <Text style={styles.actionTier}>
+                  {pendingApproval.toolTierLabel ?? "Approval Required"}
+                </Text>
+                {pendingApproval.toolTierReason ? (
+                  <Text style={styles.actionReason}>{pendingApproval.toolTierReason}</Text>
+                ) : null}
+                <View style={styles.approvalButtons}>
+                  <View style={styles.flex}>
+                    <Button
+                      label="Approve"
+                      size="sm"
+                      variant="accent"
+                      onPress={() => void approvePendingTool(pendingApproval.id)}
+                    />
+                  </View>
+                  <View style={styles.flex}>
+                    <Button
+                      label="Deny"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => denyPendingTool(pendingApproval.id)}
+                    />
+                  </View>
+                </View>
+              </HudCard>
+            ) : null}
+
+            {latestBot?.files && latestBot.files.length > 0 ? (
+              <HudCard accent={macAccent}>
+                <Text style={styles.actionTier}>Mac Files</Text>
+                {latestBot.files.map((file) => (
+                  <View key={file.path} style={styles.fileRow}>
+                    <Ionicons
+                      name={file.isDir ? "folder-outline" : "document-outline"}
+                      size={15}
+                      color={palette.fgMuted}
+                    />
+                    <Text style={styles.fileName} numberOfLines={1}>
+                      {file.name}
+                    </Text>
+                  </View>
+                ))}
+              </HudCard>
+            ) : null}
+
+            {latestBot?.agentOutput ? (
+              <HudCard>
+                <Text style={styles.actionTier}>Agent Output</Text>
+                <Text style={styles.agentLog}>{latestBot.agentOutput}</Text>
+              </HudCard>
+            ) : null}
+          </ScrollView>
+        </View>
+      )}
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    container: {
-      flex: 1,
-      backgroundColor: palette.bg,
-    },
-    header: {
+    toolbarRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 18,
-      paddingVertical: 12,
     },
-    headerLeft: {
-      flexDirection: "row",
+    toolbarPill: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
       alignItems: "center",
-      gap: 8,
-    },
-    headerTitle: {
-      color: palette.fg,
-      fontSize: 18,
-      fontWeight: "700",
+      justifyContent: "center",
     },
     headerActions: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 16,
+      gap: 10,
     },
     settingsBody: {
-      padding: 18,
       gap: 14,
     },
     switchRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      backgroundColor: palette.surface,
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 12,
-      padding: 14,
     },
     switchTitle: {
       color: palette.fg,

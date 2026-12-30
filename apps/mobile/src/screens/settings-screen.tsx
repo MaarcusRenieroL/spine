@@ -5,31 +5,22 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
+import type { ComponentProps } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  AppState,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { AppState, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { openUnknownSourcesSettings } from "../../modules/spine-system-hooks";
+import { BottomSheet, HudCard, HudHero } from "../components/hud";
 import {
   ListGroup,
   ListRow,
-  ModalSafeArea,
   NavHeader,
   Screen,
   SectionLabel,
   SwitchRow,
 } from "../components/primitives";
-import { Button, Card, ErrorBanner, HeroBanner, Input, Select, Text } from "../components/ui";
+import { Button, Card, ErrorBanner, Input, Select, Text } from "../components/ui";
 import { currentAppBuild } from "../lib/app-build";
 import { type AppRelease, fetchLatestRelease, isUpdateAvailable } from "../lib/app-update";
 import {
@@ -64,11 +55,108 @@ import { useOnboardingStore } from "../state/onboarding-store";
 import { useSyncStore } from "../state/sync-store";
 import { useThemeStore } from "../state/theme-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
+import { useXpStore } from "../state/xp-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import { FONT_LIST, FONT_PRESETS } from "../theme/fonts";
-import { getModuleAccent } from "../theme/module-accents";
+import { type ModuleAccent, getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 import { THEME_LIST } from "../theme/themes";
+
+type IoniconName = ComponentProps<typeof Ionicons>["name"];
+
+function SettingsRow({
+  icon,
+  accent,
+  label,
+  subtitle,
+  value,
+  chevron = false,
+  mono = false,
+  isLast = false,
+  onPress,
+}: {
+  icon: IoniconName;
+  accent: ModuleAccent;
+  label: string;
+  subtitle?: string;
+  value?: string;
+  chevron?: boolean;
+  mono?: boolean;
+  isLast?: boolean;
+  onPress?: () => void;
+}) {
+  const palette = useThemePalette();
+  const content = (
+    <View
+      style={[
+        rowStyles.row,
+        !isLast && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: palette.border,
+        },
+      ]}
+    >
+      <View
+        style={[rowStyles.squircle, { backgroundColor: accent.bg, borderColor: accent.border }]}
+      >
+        <Ionicons name={icon} size={18} color={accent.fg} />
+      </View>
+      <View style={rowStyles.copy}>
+        <RNText style={[rowStyles.label, { color: palette.fg }]} numberOfLines={1}>
+          {label}
+        </RNText>
+        {subtitle ? (
+          <RNText style={[rowStyles.subtitle, { color: palette.fgMuted }]} numberOfLines={1}>
+            {subtitle}
+          </RNText>
+        ) : null}
+      </View>
+      {value ? (
+        <RNText
+          style={[
+            rowStyles.value,
+            { color: palette.fgMuted },
+            mono && { fontFamily: MONO_FONT, fontSize: 12 },
+            TABULAR_NUMS,
+          ]}
+          numberOfLines={1}
+        >
+          {value}
+        </RNText>
+      ) : null}
+      {chevron ? <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} /> : null}
+    </View>
+  );
+
+  if (!onPress) return content;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [pressed && { opacity: 0.72 }]}>
+      {content}
+    </Pressable>
+  );
+}
+
+const rowStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  squircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  copy: { flex: 1, gap: 2, minWidth: 0 },
+  label: { fontSize: 15, fontWeight: "700", letterSpacing: -0.2 },
+  subtitle: { fontSize: 12.5 },
+  value: { fontSize: 13, fontWeight: "600", maxWidth: 120 },
+});
 
 const AGENT_CHOICES: Array<{ value: string; label: string }> = [
   { value: "auto", label: "Auto" },
@@ -183,6 +271,11 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
   const installStateRef = useRef<UpdateInstallState>(installState);
   installStateRef.current = installState;
   const currentBuild = currentAppBuild();
+  const { summary: xpSummary, loadXp } = useXpStore();
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   useEffect(() => {
     void getNotificationPermissionStatus().then(setNotifPerm);
@@ -311,37 +404,49 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
 
       {!section ? (
         <>
-          <HeroBanner
+          <HudHero
             kicker={serverReachable ? "Owner · Connected" : "Owner · Offline"}
             title={displayName || "Owner"}
-            subtitle={email}
-            accentColor={getModuleAccent("settings", palette.isDark).fg}
-            metrics={[
-              { label: "2FA", value: twoFactorEnabled ? "On" : "Off" },
-              { label: "Biometrics", value: biometricEnabled ? "On" : "Off" },
+            summary={xpSummary}
+            accent={getModuleAccent("settings", palette.isDark).fg}
+            stats={[
+              {
+                label: "2FA",
+                value: twoFactorEnabled ? "On" : "Off",
+                color: twoFactorEnabled ? palette.accent : palette.fgMuted,
+              },
+              {
+                label: "Biometrics",
+                value: biometricEnabled ? "On" : "Off",
+                color: biometricEnabled ? palette.accent : palette.fgMuted,
+              },
               { label: "Modules", value: `${enabledModules.length}` },
             ]}
           />
 
           <SectionLabel label="Preferences & System" />
-          <ListGroup>
-            <ListRow
+          <HudCard style={styles.groupCard}>
+            <SettingsRow
+              icon="color-palette-outline"
+              accent={getModuleAccent("reviews", palette.isDark)}
               label="Appearance & Fonts"
-              subtitle={`${palette.subtitle}`}
+              subtitle={palette.subtitle}
               value={FONT_PRESETS[fontId].name}
-              left={<Ionicons name="color-palette-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/appearance")}
             />
-            <ListRow
+            <SettingsRow
+              icon="terminal-outline"
+              accent={getModuleAccent("mac-pilot", palette.isDark)}
               label="Remote Mac Companion"
               subtitle={savedDaemonUrl ? "Daemon URL configured" : "Not configured"}
               value={macWsConnected ? "Online" : savedDaemonUrl ? "Offline" : "Setup"}
-              left={<Ionicons name="terminal-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/remote-mac")}
             />
-            <ListRow
+            <SettingsRow
+              icon="sparkles-outline"
+              accent={getModuleAccent("knowledge", palette.isDark)}
               label="Cortex & AI"
               subtitle="Voice, NVIDIA NIM, Ollama & 3-tier approvals"
               value={
@@ -351,13 +456,14 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
                     ? "Ollama"
                     : "Offline"
               }
-              left={<Ionicons name="sparkles-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/jarvis")}
             />
-            <ListRow
+            <SettingsRow
+              icon="cloud-done-outline"
+              accent={getModuleAccent("tasks", palette.isDark)}
               label="Account & Sync"
-              subtitle={serverReachable ? "Connected" : "Offline"}
+              subtitle={serverReachable ? email : `${email} · Offline`}
               value={
                 syncStatus === "syncing"
                   ? "Syncing..."
@@ -365,28 +471,29 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
                     ? `${pendingCount} pending`
                     : "Synced"
               }
-              left={<Ionicons name="cloud-done-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/account")}
             />
-            <ListRow
+            <SettingsRow
+              icon="notifications-outline"
+              accent={getModuleAccent("automations", palette.isDark)}
               label="Notifications"
               subtitle="Reminders & Blocking Alert schedule"
               value={notifPerm}
-              left={<Ionicons name="notifications-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/notifications")}
             />
-            <ListRow
+            <SettingsRow
+              icon="archive-outline"
+              accent={getModuleAccent("vault", palette.isDark)}
               label="Backup & Recovery"
               subtitle=".spinebackup encrypted local archive"
               value={vaultDek ? "Ready" : "Locked"}
-              left={<Ionicons name="archive-outline" size={18} color={palette.fgMuted} />}
               chevron
               isLast
               onPress={() => router.push("/settings/backup")}
             />
-          </ListGroup>
+          </HudCard>
         </>
       ) : null}
 
@@ -935,49 +1042,54 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
       {!section ? (
         <>
           <SectionLabel label="Security & Zero-Knowledge Vault" />
-          <Card>
-            <SwitchRow
-              label="Face ID Unlock"
-              description="Use biometrics on this device"
-              value={biometricEnabled}
-              onValueChange={(val) => void updateSettings({ biometric_enabled: val })}
-            />
-          </Card>
-          <ListGroup>
-            <ListRow
+          <HudCard style={styles.groupCard}>
+            <View style={styles.switchWrap}>
+              <SwitchRow
+                label="Face ID Unlock"
+                description="Use biometrics on this device"
+                value={biometricEnabled}
+                onValueChange={(val) => void updateSettings({ biometric_enabled: val })}
+              />
+            </View>
+            <SettingsRow
+              icon="key-outline"
+              accent={getModuleAccent("vault", palette.isDark)}
               label="Two-Factor Auth"
               value={twoFactorEnabled ? "Enabled" : "Off"}
-              left={<Ionicons name="key-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/two-factor")}
             />
-            <ListRow
+            <SettingsRow
+              icon="shield-checkmark-outline"
+              accent={getModuleAccent("vault", palette.isDark)}
               label="Vault Master Password"
               subtitle="Zero-knowledge DEK & 24-word recovery"
-              left={<Ionicons name="shield-checkmark-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/vault")}
             />
-            <ListRow
+            <SettingsRow
+              icon="lock-closed-outline"
+              accent={getModuleAccent("settings", palette.isDark)}
               label="Change Password"
-              left={<Ionicons name="lock-closed-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/password")}
             />
-            <ListRow
+            <SettingsRow
+              icon="refresh-circle-outline"
+              accent={getModuleAccent("settings", palette.isDark)}
               label="Change Master Password"
-              left={<Ionicons name="refresh-circle-outline" size={18} color={palette.fgMuted} />}
               chevron
               onPress={() => router.push("/settings/master-password")}
             />
-            <ListRow
+            <SettingsRow
+              icon="phone-portrait-outline"
+              accent={getModuleAccent("today", palette.isDark)}
               label="Active Sessions"
-              left={<Ionicons name="phone-portrait-outline" size={18} color={palette.fgMuted} />}
               chevron
               isLast
               onPress={() => router.push("/settings/sessions")}
             />
-          </ListGroup>
+          </HudCard>
         </>
       ) : null}
 
@@ -1084,134 +1196,96 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
         </View>
       ) : null}
 
-      <Modal
+      <BottomSheet
         visible={editingName}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setEditingName(false)}
-      >
-        <ModalSafeArea style={styles.modalSafe}>
-          <NavHeader
-            title="Display Name"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => setEditingName(false)}
-              />
-            }
+        title="Display Name"
+        subtitle="Update the owner name shown across Spine."
+        onClose={() => setEditingName(false)}
+        footer={
+          <Button
+            label={loading ? "Saving..." : "Save"}
+            variant="accent"
+            loading={loading}
+            disabled={!isNameValid || loading}
+            onPress={() => void handleNameSubmit(onSaveName)()}
           />
-          <KeyboardAvoidingView
-            style={styles.flex}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-          >
-            <ScrollView
-              contentContainerStyle={styles.modalBody}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Card>
-                <Controller
-                  control={nameControl}
-                  name="displayName"
-                  render={({ field }) => (
-                    <Input
-                      label="Name"
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      editable={!loading}
-                      placeholder="Your name"
-                      error={nameErrors.displayName?.message}
-                    />
-                  )}
-                />
-                <Button
-                  label={loading ? "Saving..." : "Save"}
-                  loading={loading}
-                  disabled={!isNameValid || loading}
-                  onPress={() => void handleNameSubmit(onSaveName)()}
-                />
-              </Card>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </ModalSafeArea>
-      </Modal>
-
-      <Modal
-        visible={confirmDelete}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setConfirmDelete(false)}
+        }
       >
-        <ModalSafeArea style={styles.modalSafe}>
-          <NavHeader
-            title="Delete Account"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => {
-                  clearError();
+        <Controller
+          control={nameControl}
+          name="displayName"
+          render={({ field }) => (
+            <Input
+              label="Name"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              editable={!loading}
+              placeholder="Your name"
+              error={nameErrors.displayName?.message}
+            />
+          )}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={confirmDelete}
+        title="Delete Account"
+        subtitle="This permanently removes your owner account, sessions, and 2FA configuration."
+        onClose={() => {
+          clearError();
+          resetDeleteForm({ password: "" });
+          setConfirmDelete(false);
+        }}
+        footer={
+          <>
+            <Button
+              label={loading ? "Deleting..." : "Delete Permanently"}
+              variant="accent"
+              loading={loading}
+              disabled={!isDeleteValid || loading}
+              onPress={handleDeleteSubmit(async (vals) => {
+                const ok = await deleteAccount(vals.password);
+                if (ok) {
                   resetDeleteForm({ password: "" });
                   setConfirmDelete(false);
-                }}
-              />
-            }
-          />
-          <KeyboardAvoidingView
-            style={styles.flex}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-          >
-            <ScrollView
-              contentContainerStyle={styles.modalBody}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Card>
-                <Text variant="subtitle">Delete your Spine account?</Text>
-                <Text variant="muted">
-                  This permanently removes your owner account, sessions, and 2FA configuration from
-                  the server. Enter your current password to confirm.
-                </Text>
-                <ErrorBanner message={apiError} onDismiss={clearError} />
-                <Controller
-                  control={deleteControl}
-                  name="password"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <Input
-                      label="Current Password"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      editable={!loading}
-                      placeholder="Enter your password"
-                      secureTextEntry
-                      error={
-                        deleteTouched.password || isDeleteSubmitted
-                          ? deleteErrors.password?.message
-                          : undefined
-                      }
-                    />
-                  )}
-                />
-                <Button
-                  label={loading ? "Deleting..." : "Delete Permanently"}
-                  loading={loading}
-                  disabled={!isDeleteValid || loading}
-                  onPress={handleDeleteSubmit(async (vals) => {
-                    const ok = await deleteAccount(vals.password);
-                    if (ok) {
-                      resetDeleteForm({ password: "" });
-                      setConfirmDelete(false);
-                    }
-                  })}
-                />
-              </Card>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </ModalSafeArea>
-      </Modal>
+                }
+              })}
+            />
+            <Button
+              label="Cancel"
+              variant="outline"
+              onPress={() => {
+                clearError();
+                resetDeleteForm({ password: "" });
+                setConfirmDelete(false);
+              }}
+            />
+          </>
+        }
+      >
+        <ErrorBanner message={apiError} onDismiss={clearError} />
+        <Controller
+          control={deleteControl}
+          name="password"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Current Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              editable={!loading}
+              placeholder="Enter your password"
+              secureTextEntry
+              error={
+                deleteTouched.password || isDeleteSubmitted
+                  ? deleteErrors.password?.message
+                  : undefined
+              }
+            />
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -1219,6 +1293,16 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
+    groupCard: {
+      padding: 0,
+      gap: 0,
+    },
+    switchWrap: {
+      paddingHorizontal: 16,
+      paddingVertical: 6,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: palette.border,
+    },
     pressed: { opacity: 0.75 },
     themeTopRow: {
       flexDirection: "row",

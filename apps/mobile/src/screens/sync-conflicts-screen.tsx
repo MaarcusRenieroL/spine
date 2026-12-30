@@ -2,10 +2,13 @@ import type { SyncConflictResolution } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard, HudEmpty, HudHero } from "../components/hud";
 import { NavHeader, Screen } from "../components/primitives";
-import { Badge, Button, Card, ErrorBanner, Text } from "../components/ui";
+import { Badge, Button, ErrorBanner, Text } from "../components/ui";
 import { useSyncStore } from "../state/sync-store";
-import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import { useXpStore } from "../state/xp-store";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 function formatTimestamp(ms: number): string {
@@ -33,15 +36,19 @@ function isEncryptedEntity(entityType: string): boolean {
 }
 
 export function SyncConflictsScreen() {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { conflicts, conflictsLoading, lastError, loadConflicts, resolveConflict } = useSyncStore();
+  const { summary: xpSummary, loadXp } = useXpStore();
 
   const [activeAction, setActiveAction] = useState<string | null>(null);
+  const accent = getModuleAccent("today", palette.isDark).fg;
 
   useEffect(() => {
     void loadConflicts();
-  }, [loadConflicts]);
+    void loadXp();
+  }, [loadConflicts, loadXp]);
 
   async function handleResolve(conflictId: string, strategy: SyncConflictResolution) {
     setActiveAction(`${conflictId}:${strategy}`);
@@ -67,13 +74,30 @@ export function SyncConflictsScreen() {
     ]);
   }
 
+  const encryptedCount = conflicts.filter((c) => isEncryptedEntity(c.entity_type)).length;
+
   return (
     <Screen
       refreshing={conflictsLoading}
       onRefresh={() => void loadConflicts()}
       header={<NavHeader title="Sync Conflicts" onBack={() => router.back()} />}
     >
-      <Card>
+      <HudHero
+        kicker="Delta Sync"
+        title={conflicts.length === 0 ? "All Synced" : `${conflicts.length} Conflicts`}
+        summary={xpSummary}
+        accent={conflicts.length > 0 ? palette.danger : accent}
+        stats={[
+          {
+            label: "Unresolved",
+            value: `${conflicts.length}`,
+            color: conflicts.length > 0 ? palette.danger : accent,
+          },
+          { label: "Encrypted", value: `${encryptedCount}` },
+        ]}
+      />
+
+      <HudCard accent={accent}>
         <Text variant="subtitle">Review before discarding an edit</Text>
         <Text variant="muted">
           A conflict means the same record changed on another device. The server version is already
@@ -83,33 +107,34 @@ export function SyncConflictsScreen() {
           Encrypted Vault records are opaque ciphertext, so merging them is equivalent to keeping
           local values. Choose one side deliberately.
         </Text>
-      </Card>
+      </HudCard>
 
       <ErrorBanner message={lastError} />
 
       {conflictsLoading ? (
-        <Card>
+        <HudCard>
           <Text variant="muted">Loading conflicts...</Text>
-        </Card>
+        </HudCard>
       ) : conflicts.length === 0 ? (
-        <Card>
-          <Text variant="subtitle">No unresolved conflicts</Text>
-          <Text variant="muted">
-            Every synced record currently agrees with the server. Conflicts appear here after a
-            conflicting edit is detected.
-          </Text>
-          <Button label="Refresh" variant="outline" onPress={() => void loadConflicts()} />
-        </Card>
+        <HudEmpty
+          icon="checkmark-done-outline"
+          title="No unresolved conflicts"
+          hint="Every synced record currently agrees with the server. Conflicts appear here after a conflicting edit is detected."
+          action={<Button label="Refresh" variant="outline" onPress={() => void loadConflicts()} />}
+        />
       ) : (
         conflicts.map((conflict) => {
           const encrypted = isEncryptedEntity(conflict.entity_type);
           return (
-            <Card key={conflict.id}>
+            <HudCard key={conflict.id} accent={palette.danger}>
               <View style={styles.rowBetween}>
                 <Text variant="subtitle">{conflict.entity_type}</Text>
-                <Badge label={conflict.field_name === "*" ? "Whole item" : conflict.field_name} />
+                <Badge
+                  label={conflict.field_name === "*" ? "Whole item" : conflict.field_name}
+                  tone={encrypted ? "warning" : "default"}
+                />
               </View>
-              <Text variant="muted">
+              <Text variant="muted" style={TABULAR_NUMS}>
                 Detected {formatTimestamp(conflict.detected_at_ms)}
                 {conflict.server_version !== null
                   ? ` · server version ${conflict.server_version}`
@@ -145,6 +170,7 @@ export function SyncConflictsScreen() {
               />
               <Button
                 label="Keep My Local Version"
+                variant="accent"
                 loading={activeAction === `${conflict.id}:keep-local`}
                 disabled={activeAction !== null}
                 onPress={() => confirmResolve(conflict.id, "keep-local")}
@@ -156,7 +182,7 @@ export function SyncConflictsScreen() {
                 disabled={activeAction !== null}
                 onPress={() => void handleResolve(conflict.id, "merge")}
               />
-            </Card>
+            </HudCard>
           );
         })
       )}

@@ -4,11 +4,13 @@ import type { BookmarkFlashcard, BookmarkHighlight, BookmarkStatus } from "@spin
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
+import { HudCard, StatTile } from "../../components/hud";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { NavHeader, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
 import { Badge, Button, Card, LoadingState, Text } from "../../components/ui";
 import { useKnowledgeStore } from "../../state/knowledge-store";
-import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 function addDaysIso(days: number): string {
@@ -21,6 +23,7 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
 
   const bookmarks = useKnowledgeStore((s) => s.bookmarks);
   const loading = useKnowledgeStore((s) => s.loading);
@@ -131,7 +134,7 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
       }
     >
       <View style={styles.stack}>
-        <Card style={styles.headerCard}>
+        <HudCard accent={knowledgeAccent.fg} style={styles.headerCard}>
           <RNText style={styles.title}>{bookmark.title}</RNText>
           <RNText style={styles.url} numberOfLines={2}>
             {bookmark.url}
@@ -143,15 +146,32 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
                   ? `Resurface ${bookmark.nextResurfaceDate}`
                   : "No resurface set"
               }
+              tone={bookmark.nextResurfaceDate ? "accent" : "default"}
             />
             <Pressable
               onPress={() => void updateBookmark(bookmark.id, { nextResurfaceDate: addDaysIso(7) })}
               hitSlop={6}
             >
-              <RNText style={styles.inlineLink}>+7d Resurface</RNText>
+              <RNText style={[styles.inlineLink, { color: knowledgeAccent.fg }]}>
+                +7d Resurface
+              </RNText>
             </Pressable>
           </View>
-        </Card>
+        </HudCard>
+
+        <View style={styles.statsRow}>
+          <StatTile
+            label="Highlights"
+            value={`${bookmark.highlights.length}`}
+            icon="sparkles-outline"
+            color={knowledgeAccent.fg}
+          />
+          <StatTile
+            label="Flashcards"
+            value={`${bookmark.flashcards.length}`}
+            icon="albums-outline"
+          />
+        </View>
 
         <SegmentedControl<BookmarkStatus>
           value={bookmark.status}
@@ -166,10 +186,12 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
         <View style={styles.rowBetween}>
           <SectionLabel label="Offline Reader Snapshot" />
           <Pressable onPress={() => setEditingSnapshot((v) => !v)} hitSlop={6}>
-            <RNText style={styles.inlineLink}>{editingSnapshot ? "Done" : "Edit"}</RNText>
+            <RNText style={[styles.inlineLink, { color: knowledgeAccent.fg }]}>
+              {editingSnapshot ? "Done" : "Edit"}
+            </RNText>
           </Pressable>
         </View>
-        <Card>
+        <HudCard>
           {editingSnapshot ? (
             <TextInput
               value={bookmark.readerSnapshotMd}
@@ -184,10 +206,10 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
               markdown={bookmark.readerSnapshotMd || "*No offline snapshot saved yet.*"}
             />
           )}
-        </Card>
+        </HudCard>
 
         <SectionLabel label={`Progressive Highlights (${bookmark.highlights.length})`} />
-        <Card style={styles.sectionCard}>
+        <HudCard accent={knowledgeAccent.fg} style={styles.sectionCard}>
           <TextInput
             value={highlightQuote}
             onChangeText={setHighlightQuote}
@@ -204,11 +226,11 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
               placeholderTextColor={palette.fgSubtle}
               style={[styles.inputBox, styles.flex]}
             />
-            <Button label="Save" size="sm" onPress={handleAddHighlight} />
+            <Button label="Save" size="sm" variant="accent" onPress={handleAddHighlight} />
           </View>
           {bookmark.highlights.map((hl) => (
             <View key={hl.id} style={styles.highlightRow}>
-              <View style={styles.highlightBar} />
+              <View style={[styles.highlightBar, { backgroundColor: knowledgeAccent.fg }]} />
               <View style={styles.flex}>
                 <RNText style={styles.highlightQuote}>{hl.quote}</RNText>
                 {hl.note ? <RNText style={styles.highlightNote}>{hl.note}</RNText> : null}
@@ -225,10 +247,10 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
               </Pressable>
             </View>
           ))}
-        </Card>
+        </HudCard>
 
         <SectionLabel label={`Inline Flashcards (${bookmark.flashcards.length})`} />
-        <Card style={styles.sectionCard}>
+        <HudCard accent={knowledgeAccent.fg} style={styles.sectionCard}>
           <TextInput
             value={cardFront}
             onChangeText={setCardFront}
@@ -244,30 +266,34 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
               placeholderTextColor={palette.fgSubtle}
               style={[styles.inputBox, styles.flex]}
             />
-            <Button label="Add" size="sm" onPress={handleAddFlashcard} />
+            <Button label="Add" size="sm" variant="accent" onPress={handleAddFlashcard} />
           </View>
           {bookmark.flashcards.map((fc) => {
             const flipped = flippedIds.has(fc.id);
             return (
-              <Card key={fc.id} style={styles.flashcard}>
-                <Pressable
-                  onPress={() =>
-                    setFlippedIds((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(fc.id)) next.delete(fc.id);
-                      else next.add(fc.id);
-                      return next;
-                    })
-                  }
-                >
-                  <View style={styles.rowBetween}>
-                    <Badge label={flipped ? "Answer" : "Prompt"} inverted={flipped} />
-                    <RNText style={styles.fcInterval}>
-                      {fc.interval_days}d · {fc.next_review_date ?? "today"}
-                    </RNText>
-                  </View>
-                  <RNText style={styles.fcBody}>{flipped ? fc.back : fc.front}</RNText>
-                </Pressable>
+              <HudCard
+                key={fc.id}
+                accent={flipped ? palette.success : knowledgeAccent.fg}
+                onPress={() =>
+                  setFlippedIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(fc.id)) next.delete(fc.id);
+                    else next.add(fc.id);
+                    return next;
+                  })
+                }
+                style={styles.flashcard}
+              >
+                <View style={styles.rowBetween}>
+                  <Badge
+                    label={flipped ? "Answer" : "Prompt"}
+                    tone={flipped ? "success" : "accent"}
+                  />
+                  <RNText style={styles.fcInterval}>
+                    {fc.interval_days}d · {fc.next_review_date ?? "today"}
+                  </RNText>
+                </View>
+                <RNText style={styles.fcBody}>{flipped ? fc.back : fc.front}</RNText>
                 {flipped ? (
                   <View style={styles.fcActions}>
                     <Button
@@ -276,7 +302,12 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
                       variant="outline"
                       onPress={() => handleReviewCard(fc.id, 0)}
                     />
-                    <Button label="Good" size="sm" onPress={() => handleReviewCard(fc.id, 2)} />
+                    <Button
+                      label="Good"
+                      size="sm"
+                      variant="accent"
+                      onPress={() => handleReviewCard(fc.id, 2)}
+                    />
                     <Button
                       label="Easy"
                       size="sm"
@@ -285,10 +316,10 @@ export function BookmarkDetailScreen({ bookmarkId }: { bookmarkId: string }) {
                     />
                   </View>
                 ) : null}
-              </Card>
+              </HudCard>
             );
           })}
-        </Card>
+        </HudCard>
       </View>
     </Screen>
   );
@@ -298,6 +329,7 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     flex: { flex: 1 },
     stack: { gap: 14 },
+    statsRow: { flexDirection: "row", gap: 10 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 6 },
     iconBtn: {
       width: 32,
@@ -316,16 +348,16 @@ const createStyles = (palette: ThemePalette) =>
       marginTop: 4,
     },
     rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    inlineLink: { fontSize: 13, fontWeight: "700", color: palette.accent },
+    inlineLink: { fontSize: 13, fontWeight: "700" },
     snapshotInput: { minHeight: 140, fontSize: 13.5, color: palette.fg, lineHeight: 20 },
     sectionCard: { gap: 10 },
     inputBox: {
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      borderRadius: 9,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
       fontSize: 13.5,
       color: palette.fg,
     },
@@ -334,13 +366,17 @@ const createStyles = (palette: ThemePalette) =>
     highlightBar: {
       width: 3,
       alignSelf: "stretch",
-      backgroundColor: palette.accent,
       borderRadius: 2,
     },
     highlightQuote: { fontSize: 13.5, color: palette.fg, lineHeight: 19 },
     highlightNote: { fontSize: 12, color: palette.fgMuted, marginTop: 2, fontStyle: "italic" },
-    flashcard: { gap: 10, backgroundColor: palette.surfaceAlt },
-    fcInterval: { fontSize: 11.5, color: palette.fgMuted, ...TABULAR_NUMS },
-    fcBody: { fontSize: 14.5, fontWeight: "600", color: palette.fg, marginTop: 6, lineHeight: 20 },
+    flashcard: { gap: 10, backgroundColor: palette.bgSecondary },
+    fcInterval: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      color: palette.fgMuted,
+      ...TABULAR_NUMS,
+    },
+    fcBody: { fontSize: 14.5, fontWeight: "600", color: palette.fg, marginTop: 2, lineHeight: 20 },
     fcActions: { flexDirection: "row", gap: 8 },
   });

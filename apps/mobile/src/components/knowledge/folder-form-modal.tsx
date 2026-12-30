@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import type { IoniconName } from "../../lib/modules";
 import {
@@ -11,8 +11,10 @@ import {
   getFolderPath,
 } from "../../state/knowledge-store";
 import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, SectionLabel } from "../primitives";
+import { BottomSheet } from "../hud";
+import { SectionLabel } from "../primitives";
 import { Button, Input, Select, type SelectOption, Text } from "../ui";
 
 const FOLDER_ICONS: readonly IoniconName[] = [
@@ -53,6 +55,7 @@ export function FolderFormModal({
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
 
   const form = useForm<FolderFormValues>({
     resolver: zodResolver(folderSchema),
@@ -88,127 +91,112 @@ export function FolderFormModal({
     return opts;
   }, [folders, editingFolder]);
 
+  const handleSave = form.handleSubmit((values) => {
+    onSave({
+      name: values.name.trim(),
+      parentId: values.parentId ? values.parentId : null,
+      icon: values.icon as IoniconName,
+    });
+    onClose();
+  });
+
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      title={editingFolder ? "Edit Folder" : "New Folder"}
+      subtitle="Organize notes into nested hierarchies"
+      onClose={onClose}
+      footer={
+        <Button
+          label={editingFolder ? "Save Changes" : "Create Folder"}
+          variant="accent"
+          onPress={() => void handleSave()}
+        />
+      }
     >
-      <ModalSafeArea style={styles.root}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <Text variant="muted">Cancel</Text>
-          </Pressable>
-          <Text variant="subtitle">{editingFolder ? "Edit Folder" : "New Folder"}</Text>
-          <Button
-            label="Save"
-            size="sm"
-            onPress={() =>
-              void form.handleSubmit((values) => {
-                onSave({
-                  name: values.name.trim(),
-                  parentId: values.parentId ? values.parentId : null,
-                  icon: values.icon as IoniconName,
-                });
-                onClose();
-              })()
-            }
+      <Controller
+        control={form.control}
+        name="name"
+        render={({ field }) => (
+          <Input
+            label="Folder Name"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            placeholder="e.g. Architecture"
+            error={form.formState.errors.name?.message}
           />
-        </View>
+        )}
+      />
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Controller
-            control={form.control}
-            name="name"
-            render={({ field }) => (
-              <Input
-                label="Folder Name"
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-                placeholder="e.g. Architecture"
-                error={form.formState.errors.name?.message}
-              />
-            )}
+      <Controller
+        control={form.control}
+        name="parentId"
+        render={({ field }) => (
+          <Select
+            label="Parent Folder"
+            value={field.value}
+            options={parentOptions}
+            onChange={field.onChange}
           />
+        )}
+      />
 
-          <Controller
-            control={form.control}
-            name="parentId"
-            render={({ field }) => (
-              <Select
-                label="Parent Folder"
-                value={field.value}
-                options={parentOptions}
-                onChange={field.onChange}
-              />
-            )}
-          />
-
-          <View style={styles.iconSection}>
-            <SectionLabel label="Icon" />
-            <Controller
-              control={form.control}
-              name="icon"
-              render={({ field }) => (
-                <View style={styles.iconGrid}>
-                  {FOLDER_ICONS.map((iconName) => {
-                    const active = field.value === iconName;
-                    return (
-                      <Pressable
-                        key={iconName}
-                        onPress={() => field.onChange(iconName)}
-                        style={[styles.iconChip, active && styles.iconChipActive]}
-                      >
-                        <Ionicons
-                          name={iconName}
-                          size={20}
-                          color={active ? palette.invertedFg : palette.fg}
-                        />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-            />
-          </View>
-
-          {editingFolder && onDelete ? (
-            <View style={styles.deleteWrap}>
-              <Button
-                label="Delete Folder"
-                variant="outline"
-                onPress={() => {
-                  onDelete(editingFolder.id);
-                  onClose();
-                }}
-              />
-              <Text variant="caption">
-                Child folders and notes inside will move up to the parent folder safely.
-              </Text>
+      <View style={styles.iconSection}>
+        <SectionLabel label="Icon" />
+        <Controller
+          control={form.control}
+          name="icon"
+          render={({ field }) => (
+            <View style={styles.iconGrid}>
+              {FOLDER_ICONS.map((iconName) => {
+                const active = field.value === iconName;
+                return (
+                  <Pressable
+                    key={iconName}
+                    onPress={() => field.onChange(iconName)}
+                    style={[
+                      styles.iconChip,
+                      active && {
+                        backgroundColor: knowledgeAccent.bg,
+                        borderColor: knowledgeAccent.fg,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={iconName}
+                      size={20}
+                      color={active ? knowledgeAccent.fg : palette.fg}
+                    />
+                  </Pressable>
+                );
+              })}
             </View>
-          ) : null}
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+          )}
+        />
+      </View>
+
+      {editingFolder && onDelete ? (
+        <View style={styles.deleteWrap}>
+          <Button
+            label="Delete Folder"
+            variant="danger"
+            onPress={() => {
+              onDelete(editingFolder.id);
+              onClose();
+            }}
+          />
+          <Text variant="caption">
+            Child folders and notes inside will move up to the parent folder safely.
+          </Text>
+        </View>
+      ) : null}
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: palette.bg },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    body: { padding: 16, gap: 16 },
     iconSection: { gap: 8 },
     iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     iconChip: {
@@ -221,9 +209,5 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    iconChipActive: {
-      backgroundColor: palette.invertedBg,
-      borderColor: palette.invertedBg,
-    },
-    deleteWrap: { marginTop: 12, gap: 8 },
+    deleteWrap: { marginTop: 6, gap: 8 },
   });

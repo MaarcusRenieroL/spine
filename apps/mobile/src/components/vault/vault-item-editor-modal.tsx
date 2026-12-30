@@ -4,7 +4,7 @@ import type { VaultItemSecret } from "@spine/types";
 import * as Clipboard from "expo-clipboard";
 import { type ComponentProps, useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   type VaultItemEditorValues,
   vaultItemEditorSchema,
@@ -12,7 +12,8 @@ import {
 import { useVaultStore } from "../../state/vault-store";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
+import { BottomSheet } from "../hud";
+import { SwitchRow } from "../primitives";
 import { Button, DatePicker, Input, Select, type SelectOption } from "../ui";
 import { VAULT_TYPE_OPTIONS, formatMsToDateInput, parseExpiryDateToMs } from "./vault-metadata";
 
@@ -290,285 +291,271 @@ export function VaultItemEditorModal({
   }
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <ModalSafeArea style={styles.safe}>
-        <NavHeader
-          title={editingItem ? "Edit Vault Item" : "New Vault Item"}
-          right={<Button label="Cancel" variant="ghost" size="sm" onPress={onClose} />}
+      tall
+      title={editingItem ? "Edit Vault Item" : "New Vault Item"}
+      subtitle="Encrypted locally with your 256-bit DEK."
+      onClose={onClose}
+      footer={
+        <Button
+          label={saving ? "Encrypting & Saving..." : editingItem ? "Save Changes" : "Save to Vault"}
+          variant="accent"
+          loading={saving}
+          disabled={saving}
+          onPress={() => void handleSubmit(onSubmit)()}
         />
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      }
+    >
+      <Controller
+        control={control}
+        name="itemType"
+        render={({ field }) => (
+          <Select
+            label="Item Type"
+            value={field.value}
+            options={VAULT_TYPE_OPTIONS}
+            onChange={field.onChange}
+          />
+        )}
+      />
+      {fieldInput("title", "Title", { placeholder: "e.g. GitHub, HDFC Card, Aadhaar" })}
+
+      {itemType === "LOGIN" ? (
+        <>
+          {fieldInput("username", "Username", { placeholder: "username" })}
+          {fieldInput("email", "Email", {
+            placeholder: "you@example.com",
+            keyboardType: "email-address",
+          })}
+          {fieldInput("password", "Password", {
+            placeholder: "Enter or generate password",
+            secureTextEntry: true,
+          })}
+          <Button
+            label="Generate Strong Password"
+            variant="outline"
+            size="sm"
+            onPress={() =>
+              setValue("password", generatePassword({ length: 20 }), { shouldValidate: true })
+            }
+          />
+          {fieldInput("urlsText", "Website URLs (comma-separated)", {
+            placeholder: "https://github.com",
+          })}
+          <View style={[styles.row, { alignItems: "flex-end" }]}>
+            <View style={styles.flex}>
+              {fieldInput("totpSecret", "TOTP Secret or otpauth:// URI", {
+                placeholder: "JBSWY3DPEHPK3PXP or otpauth://totp/...",
+                mono: true,
+              })}
+            </View>
+            <View style={{ paddingBottom: 2 }}>
+              <Button
+                label="Paste"
+                variant="outline"
+                size="sm"
+                onPress={() => {
+                  void Clipboard.getStringAsync().then((text) => {
+                    const trimmed = text.trim();
+                    if (trimmed) setValue("totpSecret", trimmed, { shouldValidate: true });
+                  });
+                }}
+              />
+            </View>
+          </View>
           <Controller
             control={control}
-            name="itemType"
+            name="rotationDays"
             render={({ field }) => (
               <Select
-                label="Item Type"
+                label="Password Rotation Schedule"
                 value={field.value}
-                options={VAULT_TYPE_OPTIONS}
+                options={ROTATION_OPTIONS}
                 onChange={field.onChange}
               />
             )}
           />
-          {fieldInput("title", "Title", { placeholder: "e.g. GitHub, HDFC Card, Aadhaar" })}
+        </>
+      ) : null}
 
-          {itemType === "LOGIN" ? (
-            <>
-              {fieldInput("username", "Username", { placeholder: "username" })}
-              {fieldInput("email", "Email", {
-                placeholder: "you@example.com",
-                keyboardType: "email-address",
-              })}
-              {fieldInput("password", "Password", {
-                placeholder: "Enter or generate password",
+      {itemType === "CARD" ? (
+        <>
+          {fieldInput("cardholderName", "Cardholder Name")}
+          {fieldInput("cardNumber", "Card Number", {
+            keyboardType: "number-pad",
+            mono: true,
+          })}
+          {fieldInput("cardBrand", "Brand", { placeholder: "Visa / Mastercard / RuPay" })}
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              {fieldInput("expMonth", "Exp Month (MM)", { keyboardType: "number-pad" })}
+            </View>
+            <View style={styles.flex}>
+              {fieldInput("expYear", "Exp Year (YYYY)", { keyboardType: "number-pad" })}
+            </View>
+          </View>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              {fieldInput("cvv", "CVV", {
                 secureTextEntry: true,
-              })}
-              <Button
-                label="Generate Strong Password"
-                variant="outline"
-                size="sm"
-                onPress={() =>
-                  setValue("password", generatePassword({ length: 20 }), { shouldValidate: true })
-                }
-              />
-              {fieldInput("urlsText", "Website URLs (comma-separated)", {
-                placeholder: "https://github.com",
-              })}
-              <View style={[styles.row, { alignItems: "flex-end" }]}>
-                <View style={styles.flex}>
-                  {fieldInput("totpSecret", "TOTP Secret or otpauth:// URI", {
-                    placeholder: "JBSWY3DPEHPK3PXP or otpauth://totp/...",
-                    mono: true,
-                  })}
-                </View>
-                <View style={{ paddingBottom: 2 }}>
-                  <Button
-                    label="Paste"
-                    variant="outline"
-                    size="sm"
-                    onPress={() => {
-                      void Clipboard.getStringAsync().then((text) => {
-                        const trimmed = text.trim();
-                        if (trimmed) setValue("totpSecret", trimmed, { shouldValidate: true });
-                      });
-                    }}
-                  />
-                </View>
-              </View>
-              <Controller
-                control={control}
-                name="rotationDays"
-                render={({ field }) => (
-                  <Select
-                    label="Password Rotation Schedule"
-                    value={field.value}
-                    options={ROTATION_OPTIONS}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-            </>
-          ) : null}
-
-          {itemType === "CARD" ? (
-            <>
-              {fieldInput("cardholderName", "Cardholder Name")}
-              {fieldInput("cardNumber", "Card Number", {
                 keyboardType: "number-pad",
-                mono: true,
               })}
-              {fieldInput("cardBrand", "Brand", { placeholder: "Visa / Mastercard / RuPay" })}
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  {fieldInput("expMonth", "Exp Month (MM)", { keyboardType: "number-pad" })}
-                </View>
-                <View style={styles.flex}>
-                  {fieldInput("expYear", "Exp Year (YYYY)", { keyboardType: "number-pad" })}
-                </View>
-              </View>
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  {fieldInput("cvv", "CVV", {
-                    secureTextEntry: true,
-                    keyboardType: "number-pad",
-                  })}
-                </View>
-                <View style={styles.flex}>
-                  {fieldInput("pin", "PIN", {
-                    secureTextEntry: true,
-                    keyboardType: "number-pad",
-                  })}
-                </View>
-              </View>
-            </>
-          ) : null}
-
-          {itemType === "BANK_ACCOUNT" ? (
-            <>
-              {fieldInput("bankName", "Bank Name", { placeholder: "HDFC / SBI / ICICI" })}
-              {fieldInput("accountNumber", "Account Number", { mono: true })}
-              {fieldInput("ifsc", "IFSC Code", { mono: true })}
-              {fieldInput("upiId", "UPI ID", { placeholder: "name@bank" })}
-              {fieldInput("customerId", "Customer ID", { mono: true })}
-            </>
-          ) : null}
-
-          {itemType === "IDENTITY" ? (
-            <>
-              {fieldInput("fullName", "Full Name")}
-              {fieldInput("email", "Email", { keyboardType: "email-address" })}
-              {fieldInput("phone", "Phone", { keyboardType: "phone-pad" })}
-              <Controller
-                control={control}
-                name="dob"
-                render={({ field }) => (
-                  <DatePicker
-                    label="Date of Birth"
-                    value={field.value}
-                    onChange={field.onChange}
-                    clearable
-                  />
-                )}
-              />
-              {fieldInput("address", "Address", { multiline: true })}
-            </>
-          ) : null}
-
-          {itemType === "DEV_SECRET" ? (
-            <>
-              {fieldInput("secretKind", "Kind", { placeholder: "API Key / SSH Key / .env / DB" })}
-              {fieldInput("host", "Host / Environment", { placeholder: "prod-db.internal" })}
-              {fieldInput("secretValue", "Secret Value", { multiline: true, mono: true })}
-              {fieldInput("publicKey", "Public Key (optional)", { multiline: true, mono: true })}
-            </>
-          ) : null}
-
-          {itemType === "WIFI" ? (
-            <>
-              {fieldInput("ssid", "Network Name (SSID)")}
-              <Controller
-                control={control}
-                name="wifiSecurity"
-                render={({ field }) => (
-                  <Select
-                    label="Security"
-                    value={field.value}
-                    options={WIFI_SECURITY_OPTIONS}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              {wifiSecurity !== "nopass"
-                ? fieldInput("wifiPassword", "Wi-Fi Password", { secureTextEntry: true })
-                : null}
-            </>
-          ) : null}
-
-          {itemType === "DOCUMENT" ? (
-            <>
-              {fieldInput("documentKind", "Document Kind", {
-                placeholder: "Aadhaar / PAN / Passport / DL",
+            </View>
+            <View style={styles.flex}>
+              {fieldInput("pin", "PIN", {
+                secureTextEntry: true,
+                keyboardType: "number-pad",
               })}
-              {fieldInput("documentNumber", "Document Number", { mono: true })}
-              {fieldInput("issuer", "Issuer", { placeholder: "UIDAI / Gov of India" })}
-              <Controller
-                control={control}
-                name="issuedDate"
-                render={({ field }) => (
-                  <DatePicker
-                    label="Issued Date"
-                    value={field.value}
-                    onChange={field.onChange}
-                    clearable
-                  />
-                )}
-              />
-            </>
-          ) : null}
+            </View>
+          </View>
+        </>
+      ) : null}
 
-          {itemType === "RECOVERY_CODES" ? (
-            <>
-              {fieldInput("serviceName", "Service Name")}
-              {fieldInput("recoveryCodesText", "Recovery Codes (one per line)", {
-                multiline: true,
-                mono: true,
-              })}
-            </>
-          ) : null}
+      {itemType === "BANK_ACCOUNT" ? (
+        <>
+          {fieldInput("bankName", "Bank Name", { placeholder: "HDFC / SBI / ICICI" })}
+          {fieldInput("accountNumber", "Account Number", { mono: true })}
+          {fieldInput("ifsc", "IFSC Code", { mono: true })}
+          {fieldInput("upiId", "UPI ID", { placeholder: "name@bank" })}
+          {fieldInput("customerId", "Customer ID", { mono: true })}
+        </>
+      ) : null}
 
-          {itemType === "PASSKEY" ? (
-            <>
-              {fieldInput("rpId", "Relying Party (Domain)", { placeholder: "github.com" })}
-              {fieldInput("username", "Username")}
-              {fieldInput("credentialId", "Credential ID", { mono: true })}
-              {fieldInput("userHandle", "User Handle", { mono: true })}
-            </>
-          ) : null}
-
+      {itemType === "IDENTITY" ? (
+        <>
+          {fieldInput("fullName", "Full Name")}
+          {fieldInput("email", "Email", { keyboardType: "email-address" })}
+          {fieldInput("phone", "Phone", { keyboardType: "phone-pad" })}
           <Controller
             control={control}
-            name="expiryInput"
+            name="dob"
             render={({ field }) => (
               <DatePicker
-                label="Expiry Date (optional)"
+                label="Date of Birth"
                 value={field.value}
                 onChange={field.onChange}
                 clearable
               />
             )}
           />
-          {fieldInput("vaultName", "Vault Folder", { placeholder: "Personal" })}
-          {fieldInput("tagsText", "Tags (comma-separated)", { placeholder: "banking, work" })}
-          {fieldInput("notes", "Notes", { multiline: true, placeholder: "Additional notes..." })}
+          {fieldInput("address", "Address", { multiline: true })}
+        </>
+      ) : null}
 
+      {itemType === "DEV_SECRET" ? (
+        <>
+          {fieldInput("secretKind", "Kind", { placeholder: "API Key / SSH Key / .env / DB" })}
+          {fieldInput("host", "Host / Environment", { placeholder: "prod-db.internal" })}
+          {fieldInput("secretValue", "Secret Value", { multiline: true, mono: true })}
+          {fieldInput("publicKey", "Public Key (optional)", { multiline: true, mono: true })}
+        </>
+      ) : null}
+
+      {itemType === "WIFI" ? (
+        <>
+          {fieldInput("ssid", "Network Name (SSID)")}
           <Controller
             control={control}
-            name="isFavorite"
+            name="wifiSecurity"
             render={({ field }) => (
-              <SwitchRow
-                bordered
-                label="Favorite"
+              <Select
+                label="Security"
                 value={field.value}
-                onValueChange={field.onChange}
+                options={WIFI_SECURITY_OPTIONS}
+                onChange={field.onChange}
               />
             )}
           />
+          {wifiSecurity !== "nopass"
+            ? fieldInput("wifiPassword", "Wi-Fi Password", { secureTextEntry: true })
+            : null}
+        </>
+      ) : null}
+
+      {itemType === "DOCUMENT" ? (
+        <>
+          {fieldInput("documentKind", "Document Kind", {
+            placeholder: "Aadhaar / PAN / Passport / DL",
+          })}
+          {fieldInput("documentNumber", "Document Number", { mono: true })}
+          {fieldInput("issuer", "Issuer", { placeholder: "UIDAI / Gov of India" })}
           <Controller
             control={control}
-            name="travelHidden"
+            name="issuedDate"
             render={({ field }) => (
-              <SwitchRow
-                bordered
-                label="Hide in Travel Mode"
-                description="Temporarily hide this item when Travel Mode is enabled"
+              <DatePicker
+                label="Issued Date"
                 value={field.value}
-                onValueChange={field.onChange}
+                onChange={field.onChange}
+                clearable
               />
             )}
           />
+        </>
+      ) : null}
 
-          <Button
-            label={
-              saving ? "Encrypting & Saving..." : editingItem ? "Save Changes" : "Save to Vault"
-            }
-            loading={saving}
-            disabled={saving}
-            onPress={() => void handleSubmit(onSubmit)()}
+      {itemType === "RECOVERY_CODES" ? (
+        <>
+          {fieldInput("serviceName", "Service Name")}
+          {fieldInput("recoveryCodesText", "Recovery Codes (one per line)", {
+            multiline: true,
+            mono: true,
+          })}
+        </>
+      ) : null}
+
+      {itemType === "PASSKEY" ? (
+        <>
+          {fieldInput("rpId", "Relying Party (Domain)", { placeholder: "github.com" })}
+          {fieldInput("username", "Username")}
+          {fieldInput("credentialId", "Credential ID", { mono: true })}
+          {fieldInput("userHandle", "User Handle", { mono: true })}
+        </>
+      ) : null}
+
+      <Controller
+        control={control}
+        name="expiryInput"
+        render={({ field }) => (
+          <DatePicker
+            label="Expiry Date (optional)"
+            value={field.value}
+            onChange={field.onChange}
+            clearable
           />
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+        )}
+      />
+      {fieldInput("vaultName", "Vault Folder", { placeholder: "Personal" })}
+      {fieldInput("tagsText", "Tags (comma-separated)", { placeholder: "banking, work" })}
+      {fieldInput("notes", "Notes", { multiline: true, placeholder: "Additional notes..." })}
+
+      <Controller
+        control={control}
+        name="isFavorite"
+        render={({ field }) => (
+          <SwitchRow bordered label="Favorite" value={field.value} onValueChange={field.onChange} />
+        )}
+      />
+      <Controller
+        control={control}
+        name="travelHidden"
+        render={({ field }) => (
+          <SwitchRow
+            bordered
+            label="Hide in Travel Mode"
+            description="Temporarily hide this item when Travel Mode is enabled"
+            value={field.value}
+            onValueChange={field.onChange}
+          />
+        )}
+      />
+    </BottomSheet>
   );
 }
 
-const createStyles = (palette: ThemePalette) =>
+const createStyles = (_palette: ThemePalette) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: palette.bg },
-    body: { padding: 20, gap: 14, paddingBottom: 44 },
     row: { flexDirection: "row", gap: 10 },
     flex: { flex: 1 },
   });

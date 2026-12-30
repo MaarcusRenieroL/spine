@@ -11,23 +11,15 @@ import {
 import type { GoalAutoSource, GoalMode } from "@spine/types";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { useFinanceStore } from "../../state/finance-store";
 import { useHabitsStore } from "../../state/habits-store";
 import { useTasksStore } from "../../state/tasks-store";
 import { useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
+import { BottomSheet } from "../hud";
+import { SwitchRow } from "../primitives";
 import { Button, DatePicker, Input, MarkdownEditor, Select, type SelectOption } from "../ui";
 
 const GoalFormSchema = z.object({
@@ -207,273 +199,266 @@ export function GoalFormModal({
   });
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
+      tall
+      title={editingGoal ? "Edit Campaign" : "New Campaign"}
+      subtitle="Define your target, milestones, and anti-goals."
+      onClose={onClose}
+      footer={
+        <Button
+          label={saving ? "Saving..." : editingGoal ? "Save Changes" : "Create Goal"}
+          variant="accent"
+          loading={saving}
+          onPress={() => void onSubmit()}
+        />
+      }
     >
-      <ModalSafeArea style={styles.root}>
-        <NavHeader title={editingGoal ? "Edit Goal" : "New Goal"} onBack={onClose} />
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <>
+        <Controller
+          control={control}
+          name="title"
+          render={({ field: { value, onChange } }) => (
+            <Input
+              label="Goal Title"
+              value={value}
+              onChangeText={onChange}
+              placeholder="Ship v1, Build emergency runway..."
+              error={errors.title?.message}
+            />
+          )}
+        />
+
+        <View style={styles.row}>
+          <View style={styles.half}>
             <Controller
               control={control}
-              name="title"
+              name="mode"
               render={({ field: { value, onChange } }) => (
-                <Input
-                  label="Goal Title"
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Ship v1, Build emergency runway..."
-                  error={errors.title?.message}
-                />
+                <Select label="Mode" value={value} onChange={onChange} options={MODE_OPTIONS} />
               )}
             />
-
-            <View style={styles.row}>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="mode"
-                  render={({ field: { value, onChange } }) => (
-                    <Select label="Mode" value={value} onChange={onChange} options={MODE_OPTIONS} />
-                  )}
-                />
-              </View>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="category"
-                  render={({ field: { value, onChange } }) => (
-                    <Select
-                      label="Category"
-                      value={value}
-                      onChange={onChange}
-                      options={CATEGORY_OPTIONS}
-                    />
-                  )}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="start_date"
-                  render={({ field: { value, onChange } }) => (
-                    <DatePicker
-                      label="Start Date"
-                      value={value}
-                      onChange={(d) => onChange(d ?? today)}
-                    />
-                  )}
-                />
-              </View>
-              <View style={styles.half}>
-                <Controller
-                  control={control}
-                  name="target_date"
-                  render={({ field: { value, onChange } }) => (
-                    <DatePicker
-                      label="Target Date"
-                      value={value}
-                      onChange={(d) => onChange(d ?? defaultTarget)}
-                    />
-                  )}
-                />
-              </View>
-            </View>
-
+          </View>
+          <View style={styles.half}>
             <Controller
               control={control}
-              name="auto_source"
+              name="category"
               render={({ field: { value, onChange } }) => (
                 <Select
-                  label="Progress Source"
+                  label="Category"
                   value={value}
-                  onChange={(next) => {
-                    onChange(next);
-                    setValue("linked_entity_id", "");
-                    if (next === "FINANCE_NET_WORTH" || next === "FINANCE_ACCOUNT") {
-                      setValue("is_currency_paise", true);
-                    }
-                  }}
-                  options={AUTO_SOURCE_OPTIONS}
+                  onChange={onChange}
+                  options={CATEGORY_OPTIONS}
                 />
               )}
             />
+          </View>
+        </View>
 
-            {linkedEntityOptions.length > 0 ? (
+        <View style={styles.row}>
+          <View style={styles.half}>
+            <Controller
+              control={control}
+              name="start_date"
+              render={({ field: { value, onChange } }) => (
+                <DatePicker
+                  label="Start Date"
+                  value={value}
+                  onChange={(d) => onChange(d ?? today)}
+                />
+              )}
+            />
+          </View>
+          <View style={styles.half}>
+            <Controller
+              control={control}
+              name="target_date"
+              render={({ field: { value, onChange } }) => (
+                <DatePicker
+                  label="Target Date"
+                  value={value}
+                  onChange={(d) => onChange(d ?? defaultTarget)}
+                />
+              )}
+            />
+          </View>
+        </View>
+
+        <Controller
+          control={control}
+          name="auto_source"
+          render={({ field: { value, onChange } }) => (
+            <Select
+              label="Progress Source"
+              value={value}
+              onChange={(next) => {
+                onChange(next);
+                setValue("linked_entity_id", "");
+                if (next === "FINANCE_NET_WORTH" || next === "FINANCE_ACCOUNT") {
+                  setValue("is_currency_paise", true);
+                }
+              }}
+              options={AUTO_SOURCE_OPTIONS}
+            />
+          )}
+        />
+
+        {linkedEntityOptions.length > 0 ? (
+          <Controller
+            control={control}
+            name="linked_entity_id"
+            render={({ field: { value, onChange } }) => (
+              <Select
+                label="Linked Item"
+                value={value}
+                onChange={onChange}
+                options={linkedEntityOptions}
+                placeholder="Select item to sync..."
+              />
+            )}
+          />
+        ) : null}
+
+        {mode === "MILESTONE" ? (
+          <View style={styles.sectionBox}>
+            <RNText style={styles.sectionLabel}>Milestones</RNText>
+            <View style={styles.inlineAddRow}>
+              <View style={styles.flex}>
+                <Input
+                  value={milestoneInput}
+                  onChangeText={setMilestoneInput}
+                  placeholder="Add milestone..."
+                />
+              </View>
+              <Button
+                label="Add"
+                size="sm"
+                onPress={() => {
+                  const trimmed = milestoneInput.trim();
+                  if (!trimmed) return;
+                  setMilestones((prev) => [...prev, { title: trimmed, completed: false }]);
+                  setMilestoneInput("");
+                }}
+              />
+            </View>
+            {milestones.map((m, idx) => (
+              <View key={m.id ?? `m-${idx}`} style={styles.chipRow}>
+                <RNText style={styles.chipText}>• {m.title}</RNText>
+                <Pressable
+                  onPress={() => setMilestones((prev) => prev.filter((_, i) => i !== idx))}
+                >
+                  <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            <Controller
+              control={control}
+              name="is_currency_paise"
+              render={({ field: { value, onChange } }) => (
+                <SwitchRow
+                  bordered
+                  label="INR Currency Target (₹)"
+                  description="Stored as exact integer paise"
+                  value={value}
+                  onValueChange={onChange}
+                />
+              )}
+            />
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Controller
+                  control={control}
+                  name="current_value_str"
+                  render={({ field: { value, onChange } }) => (
+                    <Input
+                      label={isCurrency ? "Current (₹)" : "Current"}
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="numeric"
+                    />
+                  )}
+                />
+              </View>
+              <View style={styles.half}>
+                <Controller
+                  control={control}
+                  name="target_value_str"
+                  render={({ field: { value, onChange } }) => (
+                    <Input
+                      label={isCurrency ? "Target (₹)" : "Target"}
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="numeric"
+                    />
+                  )}
+                />
+              </View>
+            </View>
+            {!isCurrency ? (
               <Controller
                 control={control}
-                name="linked_entity_id"
+                name="unit"
                 render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Linked Item"
+                  <Input
+                    label="Unit"
                     value={value}
-                    onChange={onChange}
-                    options={linkedEntityOptions}
-                    placeholder="Select item to sync..."
+                    onChangeText={onChange}
+                    placeholder="sessions, kg, km..."
                   />
                 )}
               />
             ) : null}
+          </>
+        )}
 
-            {mode === "MILESTONE" ? (
-              <View style={styles.sectionBox}>
-                <RNText style={styles.sectionLabel}>Milestones</RNText>
-                <View style={styles.inlineAddRow}>
-                  <View style={styles.flex}>
-                    <Input
-                      value={milestoneInput}
-                      onChangeText={setMilestoneInput}
-                      placeholder="Add milestone..."
-                    />
-                  </View>
-                  <Button
-                    label="Add"
-                    size="sm"
-                    onPress={() => {
-                      const trimmed = milestoneInput.trim();
-                      if (!trimmed) return;
-                      setMilestones((prev) => [...prev, { title: trimmed, completed: false }]);
-                      setMilestoneInput("");
-                    }}
-                  />
-                </View>
-                {milestones.map((m, idx) => (
-                  <View key={m.id ?? `m-${idx}`} style={styles.chipRow}>
-                    <RNText style={styles.chipText}>• {m.title}</RNText>
-                    <Pressable
-                      onPress={() => setMilestones((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <>
-                <Controller
-                  control={control}
-                  name="is_currency_paise"
-                  render={({ field: { value, onChange } }) => (
-                    <SwitchRow
-                      bordered
-                      label="INR Currency Target (₹)"
-                      description="Stored as exact integer paise"
-                      value={value}
-                      onValueChange={onChange}
-                    />
-                  )}
-                />
-                <View style={styles.row}>
-                  <View style={styles.half}>
-                    <Controller
-                      control={control}
-                      name="current_value_str"
-                      render={({ field: { value, onChange } }) => (
-                        <Input
-                          label={isCurrency ? "Current (₹)" : "Current"}
-                          value={value}
-                          onChangeText={onChange}
-                          keyboardType="numeric"
-                        />
-                      )}
-                    />
-                  </View>
-                  <View style={styles.half}>
-                    <Controller
-                      control={control}
-                      name="target_value_str"
-                      render={({ field: { value, onChange } }) => (
-                        <Input
-                          label={isCurrency ? "Target (₹)" : "Target"}
-                          value={value}
-                          onChangeText={onChange}
-                          keyboardType="numeric"
-                        />
-                      )}
-                    />
-                  </View>
-                </View>
-                {!isCurrency ? (
-                  <Controller
-                    control={control}
-                    name="unit"
-                    render={({ field: { value, onChange } }) => (
-                      <Input
-                        label="Unit"
-                        value={value}
-                        onChangeText={onChange}
-                        placeholder="sessions, kg, km..."
-                      />
-                    )}
-                  />
-                ) : null}
-              </>
-            )}
-
-            <Controller
-              control={control}
-              name="why_md"
-              render={({ field: { value, onChange } }) => (
-                <MarkdownEditor
-                  label="Why This Matters"
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Why are you pursuing this goal?"
-                />
-              )}
+        <Controller
+          control={control}
+          name="why_md"
+          render={({ field: { value, onChange } }) => (
+            <MarkdownEditor
+              label="Why This Matters"
+              value={value}
+              onChangeText={onChange}
+              placeholder="Why are you pursuing this goal?"
             />
+          )}
+        />
 
-            <View style={styles.sectionBox}>
-              <RNText style={styles.sectionLabel}>Anti-Goals (What you won't sacrifice)</RNText>
-              <View style={styles.inlineAddRow}>
-                <View style={styles.flex}>
-                  <Input
-                    value={antiInput}
-                    onChangeText={setAntiInput}
-                    placeholder="e.g. Never sacrifice sleep..."
-                  />
-                </View>
-                <Button
-                  label="Add"
-                  size="sm"
-                  onPress={() => {
-                    const trimmed = antiInput.trim();
-                    if (!trimmed) return;
-                    setAntiGoals((prev) => [...prev, trimmed]);
-                    setAntiInput("");
-                  }}
-                />
-              </View>
-              {antiGoals.map((ag, idx) => (
-                <View key={`ag-${ag}`} style={styles.chipRow}>
-                  <RNText style={styles.chipText}>✕ {ag}</RNText>
-                  <Pressable
-                    onPress={() => setAntiGoals((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
-                  </Pressable>
-                </View>
-              ))}
+        <View style={styles.sectionBox}>
+          <RNText style={styles.sectionLabel}>Anti-Goals (What you won't sacrifice)</RNText>
+          <View style={styles.inlineAddRow}>
+            <View style={styles.flex}>
+              <Input
+                value={antiInput}
+                onChangeText={setAntiInput}
+                placeholder="e.g. Never sacrifice sleep..."
+              />
             </View>
-
             <Button
-              label={saving ? "Saving..." : editingGoal ? "Save Changes" : "Create Goal"}
-              loading={saving}
-              onPress={() => void onSubmit()}
+              label="Add"
+              size="sm"
+              onPress={() => {
+                const trimmed = antiInput.trim();
+                if (!trimmed) return;
+                setAntiGoals((prev) => [...prev, trimmed]);
+                setAntiInput("");
+              }}
             />
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </ModalSafeArea>
-    </Modal>
+          </View>
+          {antiGoals.map((ag, idx) => (
+            <View key={`ag-${ag}`} style={styles.chipRow}>
+              <RNText style={styles.chipText}>✕ {ag}</RNText>
+              <Pressable onPress={() => setAntiGoals((prev) => prev.filter((_, i) => i !== idx))}>
+                <Ionicons name="close-circle-outline" size={18} color={palette.fgMuted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      </>
+    </BottomSheet>
   );
 }
 

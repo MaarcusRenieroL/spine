@@ -69,6 +69,10 @@ const createStyles = (palette: ThemePalette) =>
     },
     segmentActive: {
       backgroundColor: palette.accent,
+      shadowColor: palette.accent,
+      shadowOpacity: 0.75,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 0 },
     },
     segmentInactive: {
       backgroundColor: palette.border,

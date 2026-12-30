@@ -7,24 +7,11 @@ import type {
 } from "@spine/types";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  Alert,
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DataToolbar } from "../components/data-toolbar";
-import {
-  ListGroup,
-  ListRow,
-  ModalSafeArea,
-  NavHeader,
-  SectionLabel,
-} from "../components/primitives";
-import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
+import { BottomSheet, HudCard, HudEmpty, HudHero } from "../components/hud";
+import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
+import { Badge, Button, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
 import type { FacetGroup } from "../lib/table-filter";
 import {
   type CaptureInboxFormValues,
@@ -33,7 +20,9 @@ import {
 } from "../schemas/inbox-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useInboxStore } from "../state/inbox-store";
-import { useThemedStyles } from "../theme/bw";
+import { useXpStore } from "../state/xp-store";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 function formatRelativeTime(ms: number): string {
@@ -48,6 +37,7 @@ function formatRelativeTime(ms: number): string {
 }
 
 export function InboxView() {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const {
     items,
@@ -76,6 +66,12 @@ export function InboxView() {
 
   const hydrating = useAuthStore((s) => s.hydrating);
   const userId = useAuthStore((s) => s.user?.id ?? null);
+  const { summary: xpSummary, loadXp } = useXpStore();
+  const accent = getModuleAccent("today", palette.isDark).fg;
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   useEffect(() => {
     if (hydrating || !userId) return;
@@ -144,9 +140,21 @@ export function InboxView() {
 
   return (
     <View style={styles.container}>
+      <HudHero
+        kicker="Universal Inbox"
+        title="Capture & Triage"
+        summary={xpSummary}
+        accent={accent}
+        stats={[
+          { label: "Pending", value: `${counts.pending}`, color: accent },
+          { label: "Triaged", value: `${counts.triaged}` },
+          { label: "Archived", value: `${counts.archived}` },
+        ]}
+      />
+
       <ErrorBanner message={error} onRetry={() => void loadInbox()} onDismiss={clearError} />
 
-      <Card style={styles.captureCard}>
+      <HudCard accent={accent} style={styles.captureCard}>
         <Text variant="subtitle">Capture to Inbox</Text>
         <Controller
           control={control}
@@ -166,11 +174,12 @@ export function InboxView() {
         />
         <Button
           label={saving ? "Saving..." : "Capture"}
+          variant="accent"
           loading={saving}
           disabled={saving}
           onPress={() => void handleSubmit(onCaptureSubmit)()}
         />
-      </Card>
+      </HudCard>
 
       <DataToolbar<InboxSortField>
         searchQuery={searchQuery}
@@ -193,26 +202,32 @@ export function InboxView() {
       {loading && items.length === 0 ? (
         <LoadingState label="Loading inbox..." />
       ) : items.length === 0 ? (
-        <Card>
-          <Text variant="subtitle">No matching records</Text>
-          <Text variant="muted">
-            {searchQuery.trim() || contentTypes.length > 0
+        <HudEmpty
+          icon="mail-open-outline"
+          title="No matching records"
+          hint={
+            searchQuery.trim() || contentTypes.length > 0
               ? "Try adjusting your search or filters."
-              : "Inbox zero — capture something above."}
-          </Text>
-        </Card>
+              : "Inbox zero — capture something above."
+          }
+        />
       ) : (
         <View style={styles.listStack}>
           {items.map((item) => (
-            <Card key={item.id}>
+            <HudCard key={item.id} accent={item.status === "PENDING" ? accent : undefined}>
               <View style={styles.itemHeader}>
                 <View style={styles.badgesRow}>
-                  <Badge label={item.content_type} />
+                  <Badge
+                    label={item.content_type}
+                    tone={item.status === "PENDING" ? "accent" : "default"}
+                  />
                   {item.triaged_to_type ? (
-                    <Badge label={`-> ${item.triaged_to_type}`} inverted />
+                    <Badge label={`→ ${item.triaged_to_type}`} inverted />
                   ) : null}
                 </View>
-                <Text variant="muted">{formatRelativeTime(item.updated_at_ms)}</Text>
+                <Text variant="muted" style={TABULAR_NUMS}>
+                  {formatRelativeTime(item.updated_at_ms)}
+                </Text>
               </View>
 
               {item.url ? <RNText style={styles.urlText}>{item.url}</RNText> : null}
@@ -226,11 +241,13 @@ export function InboxView() {
                       onPress={() => setTriagingItem(item)}
                       style={({ pressed }) => [
                         styles.actionBtn,
-                        styles.actionBtnPrimary,
+                        { backgroundColor: accent, borderColor: accent },
                         pressed && styles.pressed,
                       ]}
                     >
-                      <RNText style={styles.actionBtnPrimaryText}>Triage</RNText>
+                      <RNText style={[styles.actionBtnPrimaryText, { color: palette.accentFg }]}>
+                        Triage
+                      </RNText>
                     </Pressable>
                     <Pressable
                       onPress={() => void archiveItem(item.id)}
@@ -264,52 +281,38 @@ export function InboxView() {
                   <RNText style={styles.deleteActionText}>Delete</RNText>
                 </Pressable>
               </View>
-            </Card>
+            </HudCard>
           ))}
         </View>
       )}
 
-      <Modal
+      <BottomSheet
         visible={Boolean(triagingItem)}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setTriagingItem(null)}
+        title="1-Tap Triage"
+        subtitle="Route this capture to a Spine module"
+        onClose={() => setTriagingItem(null)}
+        footer={<Button label="Cancel" variant="outline" onPress={() => setTriagingItem(null)} />}
       >
-        <ModalSafeArea style={styles.modalSafe}>
-          <NavHeader
-            title="1-Tap Triage"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => setTriagingItem(null)}
-              />
-            }
-          />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            {triagingItem ? (
-              <Card>
-                <Badge label={triagingItem.content_type} />
-                <Text>{triagingItem.raw_text ?? triagingItem.url ?? triagingItem.media_ref}</Text>
-              </Card>
-            ) : null}
-            <SectionLabel label="Send To Module" />
-            <ListGroup>
-              {TRIAGE_TARGETS.map((target, idx) => (
-                <ListRow
-                  key={target.type}
-                  label={target.label}
-                  subtitle={target.subtitle}
-                  chevron
-                  isLast={idx === TRIAGE_TARGETS.length - 1}
-                  onPress={() => void handleSelectTriage(target.type)}
-                />
-              ))}
-            </ListGroup>
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+        {triagingItem ? (
+          <HudCard accent={accent}>
+            <Badge label={triagingItem.content_type} tone="accent" />
+            <Text>{triagingItem.raw_text ?? triagingItem.url ?? triagingItem.media_ref}</Text>
+          </HudCard>
+        ) : null}
+        <SectionLabel label="Send To Module" />
+        <ListGroup>
+          {TRIAGE_TARGETS.map((target, idx) => (
+            <ListRow
+              key={target.type}
+              label={target.label}
+              subtitle={target.subtitle}
+              chevron
+              isLast={idx === TRIAGE_TARGETS.length - 1}
+              onPress={() => void handleSelectTriage(target.type)}
+            />
+          ))}
+        </ListGroup>
+      </BottomSheet>
     </View>
   );
 }

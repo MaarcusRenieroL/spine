@@ -6,16 +6,35 @@ import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
-import { ModalSafeArea, NavHeader, Screen, SectionLabel } from "../../components/primitives";
-import { Badge, Button, Card, HeroBanner, Input, Text } from "../../components/ui";
-import { normalizeTag, useKnowledgeStore } from "../../state/knowledge-store";
-import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import {
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  ProgressBar,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { NavHeader, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
+import { Badge, Button, Input } from "../../components/ui";
+import {
+  type KnowledgeBookmark,
+  normalizeTag,
+  useKnowledgeStore,
+} from "../../state/knowledge-store";
+import { useXpStore } from "../../state/xp-store";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type StatusFilter = "ALL" | BookmarkStatus;
+type QueueView = "CARDS" | "TABLE";
 
 const captureSchema = z.object({
   url: z.string().trim().min(1, "URL is required").max(2000),
@@ -37,15 +56,24 @@ export function BookmarksScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
 
   const bookmarks = useKnowledgeStore((s) => s.bookmarks);
   const loading = useKnowledgeStore((s) => s.loading);
   const loadKnowledge = useKnowledgeStore((s) => s.loadKnowledge);
   const createBookmark = useKnowledgeStore((s) => s.createBookmark);
   const updateBookmark = useKnowledgeStore((s) => s.updateBookmark);
+  const { summary: xpSummary, loadXp } = useXpStore();
 
   const [filter, setFilter] = useState<StatusFilter>("ALL");
+  const [queueView, setQueueView] = useState<QueueView>("CARDS");
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+  const [sort, setSort] = useState<TableSort>({ key: "status", dir: "asc" });
   const [captureOpen, setCaptureOpen] = useState(false);
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   useEffect(() => {
     if (bookmarks.length === 0) {
@@ -70,13 +98,27 @@ export function BookmarksScreen() {
   );
 
   const filtered = useMemo(() => {
-    if (filter === "ALL") return bookmarks;
-    return bookmarks.filter((b) => b.status === filter);
-  }, [bookmarks, filter]);
+    const base = filter === "ALL" ? [...bookmarks] : bookmarks.filter((b) => b.status === filter);
+    base.sort((a, b) => {
+      let cmp = 0;
+      if (sort.key === "title") {
+        cmp = a.title.localeCompare(b.title);
+      } else if (sort.key === "highlights") {
+        cmp = a.highlights.length - b.highlights.length;
+      } else if (sort.key === "cards") {
+        cmp = a.flashcards.length - b.flashcards.length;
+      } else {
+        cmp = a.status.localeCompare(b.status);
+      }
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+    return base;
+  }, [bookmarks, filter, sort]);
 
   const toReadCount = bookmarks.filter((b) => b.status === "TO_READ").length;
   const inProgressCount = bookmarks.filter((b) => b.status === "IN_PROGRESS").length;
   const doneCount = bookmarks.filter((b) => b.status === "DONE").length;
+  const completionPct = bookmarks.length > 0 ? Math.round((doneCount / bookmarks.length) * 100) : 0;
 
   async function pasteClipboardUrl() {
     const text = (await Clipboard.getStringAsync()).trim();
@@ -92,6 +134,66 @@ export function BookmarksScreen() {
       }
     }
   }
+
+  function statusAccent(status: BookmarkStatus): string {
+    if (status === "DONE") return palette.success;
+    if (status === "IN_PROGRESS") return knowledgeAccent.fg;
+    return palette.borderStrong;
+  }
+
+  const columns = useMemo<DataColumn<KnowledgeBookmark>[]>(
+    () => [
+      {
+        key: "title",
+        label: "Title",
+        sortable: true,
+        render: (row) => <CellText>{row.title}</CellText>,
+      },
+      {
+        key: "status",
+        label: "Status",
+        width: 88,
+        sortable: true,
+        render: (row) => (
+          <CellText color={row.status === "DONE" ? palette.success : knowledgeAccent.fg}>
+            {row.status === "IN_PROGRESS" ? "Reading" : row.status === "DONE" ? "Done" : "Queued"}
+          </CellText>
+        ),
+      },
+      {
+        key: "highlights",
+        label: "HL",
+        width: 44,
+        align: "right",
+        sortable: true,
+        render: (row) => <CellText mono>{row.highlights.length}</CellText>,
+      },
+      {
+        key: "cards",
+        label: "Cards",
+        width: 54,
+        align: "right",
+        sortable: true,
+        render: (row) => <CellText mono>{row.flashcards.length}</CellText>,
+      },
+    ],
+    [knowledgeAccent.fg, palette.success],
+  );
+
+  const handleSaveBookmark = form.handleSubmit(async (values) => {
+    const tags = values.tagsInput.split(",").map(normalizeTag).filter(Boolean);
+    const id = await createBookmark({
+      url: values.url,
+      title: values.title,
+      readerSnapshotMd: values.readerSnapshotMd,
+      excerpt: values.readerSnapshotMd.slice(0, 160),
+      tags,
+      nextResurfaceDate: addDaysIso(todayIso, 3),
+    });
+    form.reset();
+    setCaptureOpen(false);
+    router.push(`/modules/knowledge/bookmark/${id}`);
+  });
 
   return (
     <Screen
@@ -110,34 +212,51 @@ export function BookmarksScreen() {
       onRefresh={loadKnowledge}
     >
       <View style={styles.stack}>
-        <HeroBanner
+        <HudHero
           kicker="Bookmarks & Reader"
           title={`${toReadCount + inProgressCount} In Queue`}
-          accentColor={getModuleAccent("knowledge", palette.isDark).fg}
-          metrics={[
+          summary={xpSummary}
+          accent={knowledgeAccent.fg}
+          stats={[
             { label: "To Read", value: `${toReadCount}` },
-            { label: "Reading", value: `${inProgressCount}` },
-            { label: "Done", value: `${doneCount}` },
+            { label: "Reading", value: `${inProgressCount}`, color: knowledgeAccent.fg },
+            { label: "Done", value: `${doneCount}`, color: palette.success },
           ]}
         />
+
+        {bookmarks.length > 0 ? (
+          <HudCard accent={knowledgeAccent.fg} style={styles.progressCard}>
+            <View style={styles.progressTop}>
+              <RNText style={styles.progressLabel}>Queue Completion</RNText>
+              <RNText style={[styles.progressPct, { color: knowledgeAccent.fg }, TABULAR_NUMS]}>
+                {completionPct}%
+              </RNText>
+            </View>
+            <ProgressBar pct={completionPct} color={knowledgeAccent.fg} height={7} />
+          </HudCard>
+        ) : null}
 
         {dueResurface.length > 0 ? (
           <View style={styles.section}>
             <SectionLabel label={`Spaced Resurfacing (${dueResurface.length} Due)`} />
             {dueResurface.map((bm) => (
-              <Card key={`res-${bm.id}`} style={styles.bmCard}>
-                <Pressable onPress={() => router.push(`/modules/knowledge/bookmark/${bm.id}`)}>
-                  <RNText style={styles.bmTitle} numberOfLines={1}>
-                    {bm.title}
-                  </RNText>
-                  <RNText style={styles.bmUrl} numberOfLines={1}>
-                    {bm.url}
-                  </RNText>
-                </Pressable>
+              <HudCard
+                key={`res-${bm.id}`}
+                accent={palette.warning}
+                onPress={() => router.push(`/modules/knowledge/bookmark/${bm.id}`)}
+                style={styles.bmCard}
+              >
+                <RNText style={styles.bmTitle} numberOfLines={1}>
+                  {bm.title}
+                </RNText>
+                <RNText style={styles.bmUrl} numberOfLines={1}>
+                  {bm.url}
+                </RNText>
                 <View style={styles.resurfaceRow}>
                   <Button
                     label="Review"
                     size="sm"
+                    variant="accent"
                     onPress={() => router.push(`/modules/knowledge/bookmark/${bm.id}`)}
                   />
                   <Button
@@ -151,173 +270,169 @@ export function BookmarksScreen() {
                     }
                   />
                 </View>
-              </Card>
+              </HudCard>
             ))}
           </View>
         ) : null}
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterStrip}
-        >
-          {(
-            [
-              { key: "ALL", label: `All (${bookmarks.length})` },
-              { key: "TO_READ", label: `To Read (${toReadCount})` },
-              { key: "IN_PROGRESS", label: `In Progress (${inProgressCount})` },
-              { key: "DONE", label: `Done (${doneCount})` },
-            ] as const
-          ).map((pill) => {
-            const active = filter === pill.key;
-            return (
-              <Pressable
-                key={pill.key}
-                onPress={() => setFilter(pill.key)}
-                style={[styles.filterPill, active && styles.filterPillActive]}
-              >
-                <RNText style={[styles.filterText, active && styles.filterTextActive]}>
-                  {pill.label}
-                </RNText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <SegmentedControl<QueueView>
+          value={queueView}
+          onChange={setQueueView}
+          options={[
+            { value: "CARDS", label: "Cards" },
+            { value: "TABLE", label: "Queue Table" },
+          ]}
+        />
+
+        <ChipRow<StatusFilter>
+          value={filter}
+          onChange={setFilter}
+          accent={knowledgeAccent.fg}
+          options={[
+            { value: "ALL", label: `All (${bookmarks.length})` },
+            { value: "TO_READ", label: `To Read (${toReadCount})` },
+            { value: "IN_PROGRESS", label: `In Progress (${inProgressCount})` },
+            { value: "DONE", label: `Done (${doneCount})` },
+          ]}
+        />
 
         {filtered.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <Text variant="subtitle">Reading Queue Empty</Text>
-            <Text variant="muted">
-              Save articles, docs, or videos with offline reader snapshots, highlights, and inline
-              flashcards.
-            </Text>
-            <Button label="+ Save Bookmark" onPress={() => setCaptureOpen(true)} />
-          </Card>
+          <HudEmpty
+            icon="bookmark-outline"
+            title="Reading Queue Empty"
+            hint="Save articles, docs, or videos with offline reader snapshots, highlights, and inline flashcards."
+            action={
+              <Button
+                label="+ Save Bookmark"
+                variant="accent"
+                onPress={() => setCaptureOpen(true)}
+              />
+            }
+          />
+        ) : queueView === "TABLE" ? (
+          <DataTable
+            title="Reading Queue"
+            rows={filtered}
+            columns={columns}
+            rowKey={(b) => b.id}
+            density={density}
+            onDensityChange={setDensity}
+            sort={sort}
+            onSortChange={setSort}
+            onRowPress={(b) => router.push(`/modules/knowledge/bookmark/${b.id}`)}
+          />
         ) : (
           filtered.map((bm) => (
-            <Pressable
+            <HudCard
               key={bm.id}
+              accent={statusAccent(bm.status)}
               onPress={() => router.push(`/modules/knowledge/bookmark/${bm.id}`)}
+              style={styles.bmCard}
             >
-              <Card style={styles.bmCard}>
-                <View style={styles.bmTop}>
-                  <Badge label={bm.status.replace("_", " ")} />
-                  <RNText style={styles.bmMeta}>
-                    {bm.highlights.length} highlights · {bm.flashcards.length} cards
-                  </RNText>
-                </View>
-                <RNText style={styles.bmTitle} numberOfLines={2}>
-                  {bm.title}
+              <View style={styles.bmTop}>
+                <Badge
+                  label={bm.status.replace("_", " ")}
+                  tone={
+                    bm.status === "DONE"
+                      ? "success"
+                      : bm.status === "IN_PROGRESS"
+                        ? "accent"
+                        : "default"
+                  }
+                />
+                <RNText style={styles.bmMeta}>
+                  {bm.highlights.length} highlights · {bm.flashcards.length} cards
                 </RNText>
-                <RNText style={styles.bmUrl} numberOfLines={1}>
-                  {bm.url}
-                </RNText>
-              </Card>
-            </Pressable>
+              </View>
+              <RNText style={styles.bmTitle} numberOfLines={2}>
+                {bm.title}
+              </RNText>
+              <RNText style={styles.bmUrl} numberOfLines={1}>
+                {bm.url}
+              </RNText>
+            </HudCard>
           ))
         )}
       </View>
 
-      <Modal
+      <BottomSheet
         visible={captureOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setCaptureOpen(false)}
+        tall
+        title="Save Bookmark"
+        subtitle="Capture URL, tags & offline reader snapshot"
+        onClose={() => setCaptureOpen(false)}
+        footer={
+          <Button
+            label="Save Bookmark"
+            variant="accent"
+            onPress={() => void handleSaveBookmark()}
+          />
+        }
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Pressable onPress={() => setCaptureOpen(false)} hitSlop={8}>
-              <Text variant="muted">Cancel</Text>
-            </Pressable>
-            <Text variant="subtitle">Save Bookmark</Text>
-            <Button
-              label="Save"
-              size="sm"
-              onPress={() =>
-                void form.handleSubmit(async (values) => {
-                  const tags = values.tagsInput.split(",").map(normalizeTag).filter(Boolean);
-                  const id = await createBookmark({
-                    url: values.url,
-                    title: values.title,
-                    readerSnapshotMd: values.readerSnapshotMd,
-                    excerpt: values.readerSnapshotMd.slice(0, 160),
-                    tags,
-                    nextResurfaceDate: addDaysIso(todayIso, 3),
-                  });
-                  form.reset();
-                  setCaptureOpen(false);
-                  router.push(`/modules/knowledge/bookmark/${id}`);
-                })()
-              }
+        <View style={styles.pasteRow}>
+          <Button
+            label="Paste URL from Clipboard"
+            size="sm"
+            variant="outline"
+            onPress={() => void pasteClipboardUrl()}
+          />
+        </View>
+        <Controller
+          control={form.control}
+          name="url"
+          render={({ field }) => (
+            <Input
+              label="URL"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="https://..."
+              autoCapitalize="none"
+              error={form.formState.errors.url?.message}
             />
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <View style={styles.pasteRow}>
-              <Button
-                label="Paste URL from Clipboard"
-                size="sm"
-                variant="outline"
-                onPress={() => void pasteClipboardUrl()}
-              />
-            </View>
-            <Controller
-              control={form.control}
-              name="url"
-              render={({ field }) => (
-                <Input
-                  label="URL"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  placeholder="https://..."
-                  autoCapitalize="none"
-                  error={form.formState.errors.url?.message}
-                />
-              )}
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="title"
+          render={({ field }) => (
+            <Input
+              label="Title"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="Article or video title"
+              error={form.formState.errors.title?.message}
             />
-            <Controller
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <Input
-                  label="Title"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  placeholder="Article or video title"
-                  error={form.formState.errors.title?.message}
-                />
-              )}
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="tagsInput"
+          render={({ field }) => (
+            <Input
+              label="Tags (comma-separated)"
+              value={field.value}
+              onChangeText={field.onChange}
+              placeholder="systems, reading"
+              autoCapitalize="none"
             />
-            <Controller
-              control={form.control}
-              name="tagsInput"
-              render={({ field }) => (
-                <Input
-                  label="Tags (comma-separated)"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  placeholder="systems, reading"
-                  autoCapitalize="none"
-                />
-              )}
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="readerSnapshotMd"
+          render={({ field }) => (
+            <Input
+              label="Offline Reader Snapshot (Markdown)"
+              value={field.value}
+              onChangeText={field.onChange}
+              placeholder="Paste clean article text or summary for offline reading..."
+              multiline
             />
-            <Controller
-              control={form.control}
-              name="readerSnapshotMd"
-              render={({ field }) => (
-                <Input
-                  label="Offline Reader Snapshot (Markdown)"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  placeholder="Paste clean article text or summary for offline reading..."
-                  multiline
-                />
-              )}
-            />
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -333,36 +448,15 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    filterStrip: { gap: 8, paddingVertical: 2 },
-    filterPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    filterPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    filterText: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted, ...TABULAR_NUMS },
-    filterTextActive: { color: palette.invertedFg },
-    bmCard: { gap: 6 },
+    progressCard: { paddingVertical: 12, paddingRight: 14, gap: 8 },
+    progressTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    progressLabel: { fontSize: 13, fontWeight: "700", color: palette.fg },
+    progressPct: { fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: "800" },
+    bmCard: { gap: 6, paddingVertical: 14, paddingRight: 14 },
     bmTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-    bmMeta: { fontSize: 11.5, color: palette.fgMuted, ...TABULAR_NUMS },
-    bmTitle: { fontSize: 15, fontWeight: "700", color: palette.fg },
+    bmMeta: { fontFamily: MONO_FONT, fontSize: 11, color: palette.fgMuted, ...TABULAR_NUMS },
+    bmTitle: { fontSize: 15, fontWeight: "800", color: palette.fg },
     bmUrl: { fontSize: 12, color: palette.fgSubtle },
     resurfaceRow: { flexDirection: "row", gap: 8, marginTop: 4 },
-    emptyCard: { gap: 10, alignItems: "flex-start" },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    modalBody: { padding: 16, gap: 14 },
     pasteRow: { alignItems: "flex-start" },
   });

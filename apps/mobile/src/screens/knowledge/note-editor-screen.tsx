@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { HudCard } from "../../components/hud";
 import { NoteVersionsModal } from "../../components/knowledge/note-versions-modal";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { NavHeader, SectionLabel } from "../../components/primitives";
@@ -42,6 +43,7 @@ import {
 } from "../../lib/markdown-utils";
 import { getFolderPath, useKnowledgeStore } from "../../state/knowledge-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const MAX_HISTORY = 30;
@@ -50,6 +52,7 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
 
   const notes = useKnowledgeStore((s) => s.notes);
   const loading = useKnowledgeStore((s) => s.loading);
@@ -368,15 +371,17 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
               <Ionicons
                 name={note.isPinnedHub ? "pin" : "pin-outline"}
                 size={18}
-                color={note.isPinnedHub ? palette.accent : palette.fg}
+                color={note.isPinnedHub ? knowledgeAccent.fg : palette.fg}
               />
             </Pressable>
             <Pressable
               onPress={() => setMode((m) => (m === "EDIT" ? "PREVIEW" : "EDIT"))}
-              style={styles.modePill}
+              style={[styles.modePill, { backgroundColor: knowledgeAccent.fg }]}
               hitSlop={6}
             >
-              <RNText style={styles.modePillText}>{mode === "EDIT" ? "Preview" : "Edit"}</RNText>
+              <RNText style={[styles.modePillText, { color: palette.accentFg }]}>
+                {mode === "EDIT" ? "Preview" : "Edit"}
+              </RNText>
             </Pressable>
             <Pressable
               onPress={() => {
@@ -481,7 +486,7 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
             </Pressable>
 
             {propsOpen ? (
-              <Card style={styles.propsCard}>
+              <HudCard accent={knowledgeAccent.fg} style={styles.propsCard}>
                 {note.properties.map((prop) => (
                   <View key={prop.key} style={styles.propRow}>
                     <Badge label={prop.type} />
@@ -547,12 +552,12 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                       setPropKeyDraft("");
                       setPropValDraft("");
                     }}
-                    style={styles.propAddBtn}
+                    style={[styles.propAddBtn, { backgroundColor: knowledgeAccent.fg }]}
                   >
-                    <Ionicons name="add" size={16} color={palette.invertedFg} />
+                    <Ionicons name="add" size={16} color={palette.accentFg} />
                   </Pressable>
                 </View>
-              </Card>
+              </HudCard>
             ) : null}
           </View>
 
@@ -602,7 +607,7 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                 {connectionsOpen ? (
                   <View style={styles.connectionsBody}>
                     {(backlinks.length > 0 || outgoingTargets.length > 0) && (
-                      <Card style={styles.graphCard}>
+                      <HudCard accent={knowledgeAccent.fg} style={styles.graphCard}>
                         <RNText style={styles.graphCaption}>LOCAL CONNECTION GRAPH</RNText>
                         <View style={styles.graphRow}>
                           {backlinks.length > 0 ? (
@@ -623,8 +628,20 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                           {backlinks.length > 0 ? (
                             <Ionicons name="arrow-forward" size={14} color={palette.fgMuted} />
                           ) : null}
-                          <View style={[styles.graphNode, styles.graphNodeCenter]}>
-                            <RNText style={styles.graphNodeCenterText} numberOfLines={1}>
+                          <View
+                            style={[
+                              styles.graphNode,
+                              {
+                                backgroundColor: knowledgeAccent.fg,
+                                borderColor: knowledgeAccent.fg,
+                                maxWidth: 140,
+                              },
+                            ]}
+                          >
+                            <RNText
+                              style={[styles.graphNodeCenterText, { color: palette.accentFg }]}
+                              numberOfLines={1}
+                            >
                               {note.title}
                             </RNText>
                           </View>
@@ -647,41 +664,45 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                             </View>
                           ) : null}
                         </View>
-                      </Card>
+                      </HudCard>
                     )}
 
                     {backlinks.length === 0 && unlinkedMentions.length === 0 ? (
-                      <Card>
+                      <HudCard>
                         <Text variant="muted">
                           No backlinks or unlinked mentions yet. Reference this note with{" "}
                           {`[[${note.title}]]`}.
                         </Text>
-                      </Card>
+                      </HudCard>
                     ) : null}
 
                     {backlinks.map((bl) => (
-                      <Pressable
+                      <HudCard
                         key={`bl-${bl.note.id}`}
+                        accent={knowledgeAccent.fg}
                         onPress={() => router.push(`/modules/knowledge/${bl.note.id}`)}
+                        style={styles.connectionCard}
                       >
-                        <Card style={styles.connectionCard}>
-                          <View style={styles.connectionTop}>
-                            <RNText style={styles.connectionTitle} numberOfLines={1}>
-                              {bl.note.title}
-                            </RNText>
-                            <Badge label={bl.isEmbed ? "Embed" : "Backlink"} />
-                          </View>
-                          {bl.snippet ? (
-                            <RNText style={styles.connectionSnippet} numberOfLines={2}>
-                              {bl.snippet}
-                            </RNText>
-                          ) : null}
-                        </Card>
-                      </Pressable>
+                        <View style={styles.connectionTop}>
+                          <RNText style={styles.connectionTitle} numberOfLines={1}>
+                            {bl.note.title}
+                          </RNText>
+                          <Badge label={bl.isEmbed ? "Embed" : "Backlink"} tone="accent" />
+                        </View>
+                        {bl.snippet ? (
+                          <RNText style={styles.connectionSnippet} numberOfLines={2}>
+                            {bl.snippet}
+                          </RNText>
+                        ) : null}
+                      </HudCard>
                     ))}
 
                     {unlinkedMentions.map((um) => (
-                      <Card key={`um-${um.note.id}`} style={styles.connectionCard}>
+                      <HudCard
+                        key={`um-${um.note.id}`}
+                        accent={palette.borderStrong}
+                        style={styles.connectionCard}
+                      >
                         <View style={styles.connectionTop}>
                           <Pressable
                             style={styles.flex}
@@ -696,10 +717,12 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                               const linked = linkFirstUnlinkedMention(um.note.bodyMd, note.title);
                               updateNote(um.note.id, { bodyMd: linked });
                             }}
-                            style={styles.linkMentionBtn}
+                            style={[styles.linkMentionBtn, { backgroundColor: knowledgeAccent.fg }]}
                             hitSlop={6}
                           >
-                            <RNText style={styles.linkMentionText}>+ Link</RNText>
+                            <RNText style={[styles.linkMentionText, { color: palette.accentFg }]}>
+                              + Link
+                            </RNText>
                           </Pressable>
                         </View>
                         {um.snippet ? (
@@ -707,7 +730,7 @@ export function NoteEditorScreen({ noteId }: { noteId: string }) {
                             {um.snippet}
                           </RNText>
                         ) : null}
-                      </Card>
+                      </HudCard>
                     ))}
                   </View>
                 ) : null}

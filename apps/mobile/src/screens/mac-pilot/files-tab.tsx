@@ -3,12 +3,11 @@ import { ResizeMode, Video } from "expo-av";
 import * as FileSystem from "expo-file-system";
 import * as Linking from "expo-linking";
 import * as Sharing from "expo-sharing";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
   Image,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,14 +15,25 @@ import {
   Text,
   View,
 } from "react-native";
-import { ListGroup, ListRow, ModalSafeArea } from "../../components/primitives";
-import { Badge, Button, EmptyState, ErrorBanner, Input, LoadingState } from "../../components/ui";
+import {
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudEmpty,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { ListGroup, ListRow } from "../../components/primitives";
+import { Badge, Button, ErrorBanner, Input, LoadingState } from "../../components/ui";
 import { authenticateBiometric } from "../../lib/biometrics";
 import { macPilotApi } from "../../lib/mac-pilot/api";
 import { popFolderHistory, pushFolderHistory } from "../../lib/mac-pilot/files-history";
 import type { FileEntry } from "../../lib/mac-pilot/types";
 import { useMacPilotStore } from "../../state/mac-pilot-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const QUICK_ROOTS: ReadonlyArray<{ id: string; label: string; dir?: string }> = [
@@ -85,6 +95,10 @@ export function FilesTab({
     textContent?: string;
   } | null>(null);
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "table">("list");
+  const [density, setDensity] = useState<TableDensity>("compact");
+  const [sort, setSort] = useState<TableSort>({ key: "name", dir: "asc" });
+  const macAccent = getModuleAccent("mac-pilot", palette.isDark).fg;
 
   const loadBrowse = useCallback(
     async (dir?: string, isRefresh = false) => {
@@ -243,15 +257,63 @@ export function FilesTab({
   if (!daemonUrl) {
     return (
       <View style={styles.padded}>
-        <EmptyState
+        <HudEmpty
+          icon="desktop-outline"
           title="Daemon not connected"
-          subtitle="Configure your Remote Mac URL in Settings to search and stream files from your Mac."
-          actionLabel="Open Settings"
-          onAction={onOpenDaemon}
+          hint="Configure your Remote Mac URL in Settings to search and stream files from your Mac."
+          action={<Button label="Open Settings" variant="accent" onPress={onOpenDaemon} />}
         />
       </View>
     );
   }
+
+  const sortedEntries = useMemo(() => {
+    const copy = [...entries];
+    copy.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      let cmp = 0;
+      if (sort.key === "size") {
+        cmp = a.size - b.size;
+      } else {
+        cmp = a.name.localeCompare(b.name);
+      }
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [entries, sort]);
+
+  const fileColumns = useMemo<DataColumn<FileEntry>[]>(
+    () => [
+      {
+        key: "name",
+        label: "Name",
+        sortable: true,
+        render: (item) => (
+          <View style={styles.tableNameCell}>
+            <Ionicons
+              name={iconForEntry(item)}
+              size={14}
+              color={item.isDir ? macAccent : palette.fgMuted}
+            />
+            <CellText>{item.name}</CellText>
+          </View>
+        ),
+      },
+      {
+        key: "size",
+        label: "Size",
+        width: 80,
+        align: "right",
+        sortable: true,
+        render: (item) => (
+          <CellText muted mono>
+            {item.isDir ? "DIR" : formatFileSize(item.size)}
+          </CellText>
+        ),
+      },
+    ],
+    [macAccent, palette.fgMuted, styles.tableNameCell],
+  );
 
   return (
     <View style={styles.root}>
@@ -275,6 +337,25 @@ export function FilesTab({
         <Button label="Search" size="sm" onPress={() => void runSearch()} />
       </View>
 
+      <View style={styles.quickRootsWrap}>
+        <ChipRow
+          value={activeQuickRoot}
+          accent={macAccent}
+          options={QUICK_ROOTS.map((r) => ({ value: r.id, label: r.label }))}
+          onChange={(nextId) => {
+            const root = QUICK_ROOTS.find((r) => r.id === nextId);
+            if (!root) return;
+            setActiveQuickRoot(root.id);
+            if (root.id === "roots") {
+              updateHistoryStack([]);
+              void loadBrowse();
+            } else {
+              void navigateToDir(root.dir, true);
+            }
+          }}
+        />
+      </View>
+
       <View
         style={[
           styles.crumbRow,
@@ -284,6 +365,18 @@ export function FilesTab({
         <Text style={[styles.crumb, { color: palette.fgMuted }]} numberOfLines={1}>
           {currentDir}
         </Text>
+        <Pressable
+          onPress={() => setViewMode((m) => (m === "list" ? "table" : "list"))}
+          hitSlop={8}
+          accessibilityLabel="Toggle file view"
+          style={styles.viewToggleBtn}
+        >
+          <Ionicons
+            name={viewMode === "list" ? "grid-outline" : "list-outline"}
+            size={15}
+            color={macAccent}
+          />
+        </Pressable>
         {currentDir !== "roots" ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Button
@@ -342,7 +435,23 @@ export function FilesTab({
           showsVerticalScrollIndicator={false}
         >
           {entries.length === 0 ? (
-            <EmptyState title="No files found" subtitle="Try another folder or search query." />
+            <HudEmpty
+              icon="folder-open-outline"
+              title="No files found"
+              hint="Try another folder or search query."
+            />
+          ) : viewMode === "table" ? (
+            <DataTable
+              title="Mac Files"
+              rows={sortedEntries}
+              columns={fileColumns}
+              rowKey={(item) => item.path}
+              density={density}
+              onDensityChange={setDensity}
+              sort={sort}
+              onSortChange={setSort}
+              onRowPress={(item) => void handleOpenEntry(item)}
+            />
           ) : (
             <ListGroup>
               {entries.map((item, idx) => {
@@ -390,58 +499,50 @@ export function FilesTab({
         </ScrollView>
       )}
 
-      <Modal
+      <BottomSheet
         visible={Boolean(playingEntry)}
-        animationType="slide"
-        onRequestClose={() => setPlayingEntry(null)}
+        title={playingEntry?.entry.name ?? "Preview"}
+        subtitle={
+          playingEntry
+            ? `${formatFileSize(playingEntry.entry.size)} · ${playingEntry.entry.mimeType}`
+            : undefined
+        }
+        onClose={() => setPlayingEntry(null)}
+        tall
+        footer={
+          playingEntry ? (
+            <Button
+              label="Download & Share"
+              variant="accent"
+              onPress={() => void shareOrDownload(playingEntry.entry, playingEntry.url)}
+            />
+          ) : undefined
+        }
       >
-        <ModalSafeArea style={styles.playerSafe}>
-          <View style={styles.playerHeader}>
-            <Text style={styles.playerTitle} numberOfLines={1}>
-              {playingEntry?.entry.name}
-            </Text>
-            <View style={styles.playerActions}>
-              {playingEntry ? (
-                <Pressable
-                  onPress={() => void shareOrDownload(playingEntry.entry, playingEntry.url)}
-                  style={styles.playerBtnOutline}
-                >
-                  <Text style={styles.playerBtnOutlineText}>Download</Text>
-                </Pressable>
-              ) : null}
-              <Pressable onPress={() => setPlayingEntry(null)} style={styles.playerBtnSolid}>
-                <Text style={styles.playerBtnSolidText}>Close</Text>
-              </Pressable>
+        {playingEntry ? (
+          playingEntry.textContent !== undefined ? (
+            <View style={styles.textPreviewBox}>
+              <Text style={styles.textPreviewCode} selectable>
+                {playingEntry.textContent}
+              </Text>
             </View>
-          </View>
-          {playingEntry ? (
-            playingEntry.textContent !== undefined ? (
-              <ScrollView style={{ flex: 1, padding: 16 }}>
-                <Text
-                  style={{
-                    color: "#FAFAFA",
-                    fontFamily: MONO_FONT,
-                    fontSize: 12.5,
-                    lineHeight: 19,
-                  }}
-                >
-                  {playingEntry.textContent}
-                </Text>
-              </ScrollView>
-            ) : playingEntry.entry.mimeType.startsWith("image/") ? (
-              <Image source={{ uri: playingEntry.url }} style={styles.video} resizeMode="contain" />
-            ) : (
-              <Video
-                source={{ uri: playingEntry.url }}
-                style={styles.video}
-                useNativeControls
-                resizeMode={ResizeMode.CONTAIN}
-                shouldPlay
-              />
-            )
-          ) : null}
-        </ModalSafeArea>
-      </Modal>
+          ) : playingEntry.entry.mimeType.startsWith("image/") ? (
+            <Image
+              source={{ uri: playingEntry.url }}
+              style={styles.mediaPreview}
+              resizeMode="contain"
+            />
+          ) : (
+            <Video
+              source={{ uri: playingEntry.url }}
+              style={styles.mediaPreview}
+              useNativeControls
+              resizeMode={ResizeMode.CONTAIN}
+              shouldPlay
+            />
+          )
+        ) : null}
+      </BottomSheet>
     </View>
   );
 }
@@ -459,8 +560,43 @@ const createStyles = (palette: ThemePalette) =>
       paddingTop: 12,
     },
     quickRootsWrap: {
-      maxHeight: 46,
-      marginTop: 8,
+      paddingHorizontal: 18,
+      paddingTop: 8,
+    },
+    viewToggleBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tableNameCell: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      minWidth: 0,
+    },
+    textPreviewBox: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.surface,
+      padding: 14,
+    },
+    textPreviewCode: {
+      color: palette.fg,
+      fontFamily: MONO_FONT,
+      fontSize: 12.5,
+      lineHeight: 19,
+    },
+    mediaPreview: {
+      width: "100%",
+      height: 360,
+      borderRadius: 14,
+      backgroundColor: "#000000",
     },
     quickRootsRow: {
       paddingHorizontal: 18,

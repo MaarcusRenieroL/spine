@@ -1,20 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import {
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, Text as RNText, StyleSheet, TextInput, View } from "react-native";
 import { extractPlainExcerpt } from "../../lib/knowledge-markdown";
 import type { KnowledgeNoteVersion } from "../../state/knowledge-store";
-import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, SectionLabel } from "../primitives";
-import { Button, Card, Text } from "../ui";
+import { BottomSheet, HudCard, HudEmpty } from "../hud";
+import { SectionLabel } from "../primitives";
+import { Button } from "../ui";
 
 function formatTimestamp(ms: number): string {
   const d = new Date(ms);
@@ -36,6 +30,7 @@ export function NoteVersionsModal({
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -60,97 +55,84 @@ export function NoteVersionsModal({
   }
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      tall
+      title="Version History"
+      subtitle={`${versions.length} ${versions.length === 1 ? "snapshot" : "snapshots"} saved`}
+      onClose={onClose}
+      footer={<Button label="Done" variant="accent" onPress={onClose} />}
     >
-      <ModalSafeArea style={styles.root}>
-        <View style={styles.header}>
-          <Text variant="subtitle">Version History</Text>
-          <Button label="Done" size="sm" onPress={onClose} />
+      <HudCard accent={knowledgeAccent.fg} style={styles.captureCard}>
+        <SectionLabel label="Save Snapshot" />
+        <View style={styles.captureRow}>
+          <TextInput
+            value={summary}
+            onChangeText={setSummary}
+            placeholder="Optional snapshot label (e.g. Before refactor)"
+            placeholderTextColor={palette.fgSubtle}
+            style={styles.summaryInput}
+          />
+          <Button
+            label="Save"
+            size="sm"
+            variant="accent"
+            loading={busy}
+            onPress={() => void handleSave()}
+          />
         </View>
+      </HudCard>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Card style={styles.captureCard}>
-            <SectionLabel label="Save Snapshot" />
-            <View style={styles.captureRow}>
-              <TextInput
-                value={summary}
-                onChangeText={setSummary}
-                placeholder="Optional snapshot label (e.g. Before refactor)"
-                placeholderTextColor={palette.fgSubtle}
-                style={styles.summaryInput}
-              />
-              <Button label="Save" size="sm" loading={busy} onPress={() => void handleSave()} />
-            </View>
-          </Card>
+      <SectionLabel label={`Snapshots (${versions.length})`} />
 
-          <SectionLabel label={`Snapshots (${versions.length})`} />
-
-          {versions.length === 0 ? (
-            <Card>
-              <Text variant="muted">
-                No snapshots saved for this note yet. Tap Save above to capture a restore point.
-              </Text>
-            </Card>
-          ) : (
-            versions.map((ver) => (
-              <Card key={ver.id} style={styles.verCard}>
-                <View style={styles.verTop}>
-                  <View style={styles.verMeta}>
-                    <RNText style={styles.verTitle} numberOfLines={1}>
-                      {ver.summary || ver.title}
-                    </RNText>
-                    <RNText style={styles.verTime}>{formatTimestamp(ver.capturedAtMs)}</RNText>
-                  </View>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => void handleRestore(ver.id)}
-                    style={styles.restoreBtn}
-                    hitSlop={6}
-                  >
-                    <Ionicons name="refresh-outline" size={14} color={palette.invertedFg} />
-                    <RNText style={styles.restoreText}>Restore</RNText>
-                  </Pressable>
-                </View>
-                <RNText style={styles.verExcerpt} numberOfLines={3}>
-                  {extractPlainExcerpt(ver.bodyMd, 140) || "Empty note"}
+      {versions.length === 0 ? (
+        <HudEmpty
+          icon="time-outline"
+          title="No Snapshots Yet"
+          hint="Tap Save above to capture a restore point for this note."
+        />
+      ) : (
+        versions.map((ver) => (
+          <HudCard key={ver.id} accent={palette.borderStrong} style={styles.verCard}>
+            <View style={styles.verTop}>
+              <View style={styles.verMeta}>
+                <RNText style={styles.verTitle} numberOfLines={1}>
+                  {ver.summary || ver.title}
                 </RNText>
-              </Card>
-            ))
-          )}
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+                <RNText style={styles.verTime}>{formatTimestamp(ver.capturedAtMs)}</RNText>
+              </View>
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleRestore(ver.id)}
+                style={[styles.restoreBtn, { backgroundColor: knowledgeAccent.fg }]}
+                hitSlop={6}
+              >
+                <Ionicons name="refresh-outline" size={14} color={palette.accentFg} />
+                <RNText style={[styles.restoreText, { color: palette.accentFg }]}>Restore</RNText>
+              </Pressable>
+            </View>
+            <RNText style={styles.verExcerpt} numberOfLines={3}>
+              {extractPlainExcerpt(ver.bodyMd, 140) || "Empty note"}
+            </RNText>
+          </HudCard>
+        ))
+      )}
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: palette.bg },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    body: { padding: 16, gap: 12 },
     captureCard: { gap: 10 },
     captureRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     summaryInput: {
       flex: 1,
-      height: 38,
-      paddingHorizontal: 10,
-      borderRadius: 10,
+      height: 40,
+      paddingHorizontal: 12,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
       fontSize: 13.5,
       color: palette.fg,
     },
@@ -162,17 +144,21 @@ const createStyles = (palette: ThemePalette) =>
       gap: 10,
     },
     verMeta: { flex: 1, gap: 2 },
-    verTitle: { fontSize: 14, fontWeight: "700", color: palette.fg },
-    verTime: { fontSize: 11.5, color: palette.fgMuted, ...TABULAR_NUMS },
+    verTitle: { fontSize: 14.5, fontWeight: "800", color: palette.fg },
+    verTime: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      color: palette.fgMuted,
+      ...TABULAR_NUMS,
+    },
     restoreBtn: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      backgroundColor: palette.invertedBg,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      borderRadius: 10,
     },
-    restoreText: { fontSize: 12, fontWeight: "700", color: palette.invertedFg },
+    restoreText: { fontSize: 12, fontWeight: "800" },
     verExcerpt: { fontSize: 12.5, color: palette.fgMuted, lineHeight: 18 },
   });

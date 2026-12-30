@@ -1,19 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
-import { ModalSafeArea, NavHeader, Row, Screen, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, ErrorBanner, Input, QrCode, Text } from "../components/ui";
+  BottomSheet,
+  CellText,
+  DataTable,
+  HudCard,
+  type TableDensity,
+  type TableSort,
+} from "../components/hud";
+import { NavHeader, Row, Screen, SectionLabel } from "../components/primitives";
+import { Badge, Button, ErrorBanner, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
 import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import {
@@ -23,6 +22,7 @@ import {
 } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorSettingsScreen() {
@@ -46,7 +46,21 @@ export function TwoFactorSettingsScreen() {
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [copiedCodes, setCopiedCodes] = useState(false);
   const [confirmDisable, setConfirmDisable] = useState(false);
+  const [codeDensity, setCodeDensity] = useState<TableDensity>("compact");
+  const [codeSort, setCodeSort] = useState<TableSort>({ key: "status", dir: "asc" });
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vaultAccent = getModuleAccent("vault", palette.isDark);
+
+  const sortedBackupCodes = useMemo(() => {
+    const list = [...backupCodes];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (codeSort.key === "code") cmp = a.code.localeCompare(b.code);
+      else cmp = Number(a.used) - Number(b.used);
+      return codeSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [backupCodes, codeSort]);
 
   useEffect(() => {
     return () => {
@@ -144,47 +158,65 @@ export function TwoFactorSettingsScreen() {
 
       {!inSetupMode ? (
         <>
-          <Card>
+          <HudCard accent={vaultAccent.fg}>
             <View style={styles.statusHeader}>
               <View style={styles.statusText}>
-                <Text variant="subtitle">Authenticator Active</Text>
+                <RNText style={styles.heroTitle}>Authenticator Active</RNText>
                 <Text variant="muted">
                   Your account requires a 6-digit TOTP code or backup code when signing in.
                 </Text>
               </View>
-              <Badge label="Enabled" />
+              <Badge label="Enabled" tone="accent" />
             </View>
-          </Card>
+          </HudCard>
 
           {backupCodes.length > 0 ? (
             <>
               <SectionLabel label="Backup Codes" />
-              <Card>
-                <Text variant="muted">
-                  Store these single-use recovery codes somewhere safe in case you lose your
-                  authenticator device.
-                </Text>
-                <View style={styles.codeGrid}>
-                  {backupCodes.map((item) => (
-                    <View key={item.code} style={styles.codeCell}>
-                      <Text variant="mono" style={[styles.codeText, item.used && styles.codeUsed]}>
+              <DataTable
+                title="Recovery Codes"
+                rows={sortedBackupCodes}
+                rowKey={(item) => item.code}
+                density={codeDensity}
+                onDensityChange={setCodeDensity}
+                sort={codeSort}
+                onSortChange={setCodeSort}
+                columns={[
+                  {
+                    key: "code",
+                    label: "Code",
+                    sortable: true,
+                    render: (item) => (
+                      <CellText mono muted={item.used} strike={item.used}>
                         {item.code}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                <Button
-                  label={copiedCodes ? "Copied Backup Codes" : "Copy All Backup Codes"}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => {
-                    void copyToClipboard(backupCodes.map((c) => c.code).join("\n"));
-                    setCopiedCodes(true);
-                    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-                    copyTimerRef.current = setTimeout(() => setCopiedCodes(false), 2000);
-                  }}
-                />
-              </Card>
+                      </CellText>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    label: "Status",
+                    width: 100,
+                    align: "right",
+                    sortable: true,
+                    render: (item) => (
+                      <CellText mono color={item.used ? palette.fgMuted : vaultAccent.fg}>
+                        {item.used ? "Used" : "Available"}
+                      </CellText>
+                    ),
+                  },
+                ]}
+              />
+              <Button
+                label={copiedCodes ? "Copied Backup Codes" : "Copy All Backup Codes"}
+                variant="outline"
+                size="sm"
+                onPress={() => {
+                  void copyToClipboard(backupCodes.map((c) => c.code).join("\n"));
+                  setCopiedCodes(true);
+                  if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = setTimeout(() => setCopiedCodes(false), 2000);
+                }}
+              />
             </>
           ) : null}
 
@@ -206,16 +238,16 @@ export function TwoFactorSettingsScreen() {
       ) : (
         <>
           <View style={styles.intro}>
-            <Text variant="title">
+            <RNText style={styles.heroTitle}>
               {twoFactorEnabled ? "Reconfigure 2FA" : "Enable Two-Factor Auth"}
-            </Text>
+            </RNText>
             <Text variant="muted">
               Scan this QR code with your authenticator app, then enter the 6-digit verification
               code to activate.
             </Text>
           </View>
 
-          <Card style={styles.qrCard}>
+          <HudCard accent={vaultAccent.fg} style={styles.qrCard}>
             {totpUri ? (
               <QrCode value={totpUri} size={184} />
             ) : (
@@ -234,30 +266,44 @@ export function TwoFactorSettingsScreen() {
                 setCopiedSecret(true);
               }}
             />
-          </Card>
+          </HudCard>
 
           {backupCodes.length > 0 ? (
             <>
               <SectionLabel label="New Backup Codes" />
-              <Card>
-                <Text variant="muted">
-                  Save these 8 single-use backup codes. Each code works once if you lose access to
-                  your authenticator.
-                </Text>
-                <View style={styles.codeGrid}>
-                  {backupCodes.map((item) => (
-                    <View key={item.code} style={styles.codeCell}>
-                      <Text variant="mono" style={styles.codeText}>
-                        {item.code}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </Card>
+              <DataTable
+                title="Save These 8 Codes"
+                rows={sortedBackupCodes}
+                rowKey={(item) => item.code}
+                density={codeDensity}
+                onDensityChange={setCodeDensity}
+                sort={codeSort}
+                onSortChange={setCodeSort}
+                columns={[
+                  {
+                    key: "code",
+                    label: "Code",
+                    sortable: true,
+                    render: (item) => <CellText mono>{item.code}</CellText>,
+                  },
+                  {
+                    key: "status",
+                    label: "Status",
+                    width: 100,
+                    align: "right",
+                    sortable: true,
+                    render: () => (
+                      <CellText mono color={vaultAccent.fg}>
+                        Single-use
+                      </CellText>
+                    ),
+                  },
+                ]}
+              />
             </>
           ) : null}
 
-          <Card>
+          <HudCard>
             <Controller
               control={control}
               name="code"
@@ -280,6 +326,7 @@ export function TwoFactorSettingsScreen() {
             />
             <Button
               label={loading ? "Verifying..." : "Verify & Enable"}
+              variant="accent"
               loading={loading}
               disabled={!isValid || !totpSecret}
               onPress={handleSubmit((vals) => void handleVerifyEnable(vals.code))}
@@ -294,79 +341,61 @@ export function TwoFactorSettingsScreen() {
                 }}
               />
             ) : null}
-          </Card>
+          </HudCard>
         </>
       )}
 
-      <Modal
+      <BottomSheet
         visible={confirmDisable}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setConfirmDisable(false)}
+        title="Disable 2FA"
+        subtitle="Enter your current password to turn off Two-Factor Auth."
+        onClose={() => {
+          clearError();
+          resetDisableForm({ password: "" });
+          setConfirmDisable(false);
+        }}
+        footer={
+          <>
+            <Button
+              label={loading ? "Disabling..." : "Yes, Disable 2FA"}
+              variant="accent"
+              loading={loading}
+              disabled={!isDisableValid || loading}
+              onPress={handleDisableSubmit((vals) => void handleDisable(vals.password))}
+            />
+            <Button
+              label="Keep 2FA Enabled"
+              variant="outline"
+              onPress={() => {
+                clearError();
+                resetDisableForm({ password: "" });
+                setConfirmDisable(false);
+              }}
+            />
+          </>
+        }
       >
-        <ModalSafeArea style={styles.modalSafe}>
-          <NavHeader
-            title="Disable 2FA"
-            onBack={() => {
-              clearError();
-              resetDisableForm({ password: "" });
-              setConfirmDisable(false);
-            }}
-          />
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-          >
-            <ScrollView
-              contentContainerStyle={styles.modalBody}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Text variant="title">Turn off Two-Factor Auth?</Text>
-              <Text variant="muted">
-                Enter your current password to confirm. Signing in will only require your email and
-                password.
-              </Text>
-              <ErrorBanner message={apiError} onDismiss={clearError} />
-              <Controller
-                control={disableControl}
-                name="password"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Input
-                    label="Current Password"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="Enter your password"
-                    secureTextEntry
-                    error={
-                      disableTouched.password || isDisableSubmitted
-                        ? disableErrors.password?.message
-                        : undefined
-                    }
-                  />
-                )}
-              />
-              <View style={styles.modalActions}>
-                <Button
-                  label={loading ? "Disabling..." : "Yes, Disable 2FA"}
-                  variant="outline"
-                  loading={loading}
-                  disabled={!isDisableValid || loading}
-                  onPress={handleDisableSubmit((vals) => void handleDisable(vals.password))}
-                />
-                <Button
-                  label="Keep 2FA Enabled"
-                  onPress={() => {
-                    clearError();
-                    resetDisableForm({ password: "" });
-                    setConfirmDisable(false);
-                  }}
-                />
-              </View>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </ModalSafeArea>
-      </Modal>
+        <ErrorBanner message={apiError} onDismiss={clearError} />
+        <Controller
+          control={disableControl}
+          name="password"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Input
+              label="Current Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Enter your password"
+              secureTextEntry
+              error={
+                disableTouched.password || isDisableSubmitted
+                  ? disableErrors.password?.message
+                  : undefined
+              }
+            />
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -374,6 +403,12 @@ export function TwoFactorSettingsScreen() {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     intro: { gap: 4 },
+    heroTitle: {
+      fontSize: 20,
+      fontWeight: "900",
+      letterSpacing: -0.4,
+      color: palette.fg,
+    },
     statusHeader: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -381,14 +416,6 @@ const createStyles = (palette: ThemePalette) =>
       gap: 12,
     },
     statusText: { flex: 1, gap: 4 },
-    errorBanner: {
-      backgroundColor: palette.dangerSurface,
-      borderWidth: 1,
-      borderColor: palette.danger,
-      borderRadius: 10,
-      padding: 12,
-    },
-    errorBannerText: { color: palette.danger, fontSize: 13, fontWeight: "500" },
     qrCard: { alignItems: "center" },
     qrPlaceholder: {
       width: 184,
@@ -400,28 +427,11 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    codeGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-    },
-    codeCell: {
-      width: "48%",
-      backgroundColor: palette.surfaceAlt,
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
-      alignItems: "center",
-    },
-    codeText: { fontSize: 13, fontWeight: "600", color: palette.fg },
-    codeUsed: { textDecorationLine: "line-through", color: palette.fgMuted },
     codeInput: { fontSize: 20, textAlign: "center", letterSpacing: 6 },
     actions: { gap: 10, marginTop: 4 },
     dangerBtn: {
       height: 46,
-      borderRadius: 10,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: palette.danger,
       backgroundColor: palette.dangerSurface,
@@ -429,18 +439,5 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     dangerBtnPressed: { opacity: 0.78 },
-    dangerBtnText: { color: palette.danger, fontSize: 15, fontWeight: "600" },
-    dangerBtnSolid: {
-      height: 46,
-      borderRadius: 10,
-      backgroundColor: palette.danger,
-      flexDirection: "row",
-      gap: 8,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dangerBtnSolidText: { color: palette.bg, fontSize: 15, fontWeight: "600" },
-    modalSafe: { flex: 1, backgroundColor: palette.bg },
-    modalBody: { padding: 16, gap: 16 },
-    modalActions: { gap: 10, marginTop: 8 },
+    dangerBtnText: { color: palette.danger, fontSize: 15, fontWeight: "700" },
   });

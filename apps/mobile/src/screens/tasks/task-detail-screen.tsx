@@ -7,35 +7,37 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import {
-  ListGroup,
-  ListRow,
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-} from "../../components/primitives";
+  CellText,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  type TableDensity,
+  type TableSort,
+  rarityForPriority,
+} from "../../components/hud";
+import { ListGroup, ListRow, NavHeader, Screen, SectionLabel } from "../../components/primitives";
 import { TaskFormModal } from "../../components/tasks/task-form-modal";
 import {
   Badge,
   Button,
-  Card,
   ErrorBanner,
   Input,
   LoadingState,
   MarkdownPreview,
   Select,
-  Text,
 } from "../../components/ui";
 import { type AddSubtaskValues, addSubtaskSchema } from "../../schemas/app-form-schemas";
 import { useFocusStore } from "../../state/focus-store";
 import { useTasksStore } from "../../state/tasks-store";
-import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 export function TaskDetailScreen({ taskId }: { taskId: string }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const accent = getModuleAccent("tasks", palette.isDark);
   const {
     allTasks,
     projects,
@@ -53,6 +55,8 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
   const startFocusSession = useFocusStore((s) => s.startSession);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [subDensity, setSubDensity] = useState<TableDensity>("comfortable");
+  const [subSort, setSubSort] = useState<TableSort>({ key: "status", dir: "asc" });
 
   const {
     control,
@@ -76,26 +80,41 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
     }
   }, [taskRecord, loading, loadTasks]);
 
-  const subtasks = useMemo(
-    () => allTasks.filter((t) => getTaskPayload(t).parent_task_id === taskId),
-    [allTasks, taskId],
-  );
+  const subtasks = useMemo(() => {
+    const list = allTasks.filter((t) => getTaskPayload(t).parent_task_id === taskId);
+    list.sort((a, b) => {
+      const pa = getTaskPayload(a);
+      const pb = getTaskPayload(b);
+      let cmp = 0;
+      if (subSort.key === "title") {
+        cmp = pa.title.localeCompare(pb.title);
+      } else {
+        cmp = Number(pa.status === "DONE") - Number(pb.status === "DONE");
+      }
+      return subSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [allTasks, taskId, subSort]);
 
   if (!taskRecord) {
     return (
       <Screen header={<NavHeader title="Task" onBack={() => router.back()} />}>
         {loading ? (
-          <LoadingState label="Loading task..." />
+          <LoadingState label="Loading quest..." />
         ) : (
-          <Card>
-            <Text variant="muted">Task not found.</Text>
-          </Card>
+          <HudEmpty
+            icon="alert-circle-outline"
+            title="Quest not found"
+            hint="This task may have been deleted or moved."
+            action={<Button label="Go Back" variant="outline" onPress={() => router.back()} />}
+          />
         )}
       </Screen>
     );
   }
 
   const p = getTaskPayload(taskRecord);
+  const rarity = rarityForPriority(p.priority, palette.isDark);
   const project = projects.find((pr) => pr.record.id === p.project_id);
   const blockers = p.blocked_by_task_ids
     .map((id) => allTasks.find((t) => t.id === id))
@@ -127,11 +146,11 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
     <Screen
       header={
         <NavHeader
-          title="Task Details"
+          title="Quest Details"
           onBack={() => router.back()}
           right={
             <Pressable onPress={() => setEditOpen(true)} hitSlop={8}>
-              <RNText style={styles.editLink}>Edit</RNText>
+              <RNText style={[styles.editLink, { color: accent.fg }]}>Edit</RNText>
             </Pressable>
           }
         />
@@ -139,10 +158,21 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
     >
       <View style={styles.stack}>
         <ErrorBanner message={error} onDismiss={clearError} />
-        <Card style={styles.headerCard}>
-          <Text variant="title">{p.title}</Text>
+        <HudCard accent={rarity.color} style={styles.headerCard}>
+          <View style={styles.tierRow}>
+            <View
+              style={[styles.tierPill, { backgroundColor: rarity.glow, borderColor: rarity.color }]}
+            >
+              <RNText style={[styles.tierText, { color: rarity.color }]}>
+                {p.priority} · {rarity.label}
+              </RNText>
+            </View>
+            {p.is_blocking_task ? <Badge label="BLOCKING GATE" tone="danger" /> : null}
+          </View>
+
+          <RNText style={styles.questTitle}>{p.title}</RNText>
+
           <View style={styles.badges}>
-            <Badge label={p.priority} inverted={p.priority === "P1"} />
             {project ? (
               <Badge label={getProjectPayload(project.record).title} />
             ) : (
@@ -154,35 +184,38 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
             {p.recurrence_rule !== "NONE" ? (
               <Badge label={formatRecurrenceLabel(p.recurrence_rule)} />
             ) : null}
-            {p.is_blocking_task ? <Badge label="BLOCKING" inverted /> : null}
             {p.tags.map((tag) => (
               <Badge key={tag} label={`#${tag}`} />
             ))}
           </View>
+
           {p.description_md ? (
             <MarkdownPreview
               markdown={p.description_md}
               onToggleCheckbox={(nextMd) => void updateTask(taskId, { description_md: nextMd })}
             />
           ) : null}
-        </Card>
+        </HudCard>
 
-        <Select
-          label="Status"
-          value={p.status}
-          onChange={(v) => void setTaskStatus(taskId, v as TaskStatus)}
-          options={[
-            { value: "TODO", label: "Todo" },
-            { value: "IN_PROGRESS", label: "Doing" },
-            { value: "WAITING", label: "Waiting" },
-            { value: "DONE", label: "Done" },
-          ]}
-        />
+        <HudCard>
+          <Select
+            label="Quest Status"
+            value={p.status}
+            onChange={(v) => void setTaskStatus(taskId, v as TaskStatus)}
+            options={[
+              { value: "TODO", label: "Todo" },
+              { value: "IN_PROGRESS", label: "Doing" },
+              { value: "WAITING", label: "Waiting" },
+              { value: "DONE", label: "Done" },
+            ]}
+          />
 
-        <Button
-          label={`Start Focus Timer (${p.estimated_mins ?? 25}m)`}
-          onPress={() => void handleLaunchFocus()}
-        />
+          <Button
+            label={`Start Focus Timer (${p.estimated_mins ?? 25}m)`}
+            variant="accent"
+            onPress={() => void handleLaunchFocus()}
+          />
+        </HudCard>
 
         {blockers.length > 0 ? (
           <>
@@ -206,7 +239,7 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
         ) : null}
 
         <SectionLabel label={`Subtasks (${subtasks.length})`} />
-        <Card style={styles.subtasksCard}>
+        <HudCard style={styles.subtasksCard}>
           <View style={styles.subAddRow}>
             <View style={{ flex: 1 }}>
               <Controller
@@ -227,31 +260,68 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
             </View>
             <Button
               label="Add"
+              variant="accent"
               size="sm"
               loading={saving}
               onPress={() => void handleSubmit(onAddSubtaskSubmit)()}
             />
           </View>
+        </HudCard>
 
-          {subtasks.map((sub) => {
-            const sp = getTaskPayload(sub);
-            const done = sp.status === "DONE";
-            return (
-              <Pressable key={sub.id} onPress={() => void toggleTask(sub.id)} style={styles.subRow}>
-                <Ionicons
-                  name={done ? "checkbox" : "square-outline"}
-                  size={20}
-                  color={done ? palette.fg : palette.fgMuted}
-                />
-                <RNText style={[styles.subText, done && styles.subTextDone]}>{sp.title}</RNText>
-              </Pressable>
-            );
-          })}
-        </Card>
+        {subtasks.length === 0 ? (
+          <HudEmpty
+            icon="list-outline"
+            title="No subtasks yet"
+            hint="Break this quest down into smaller steps above."
+          />
+        ) : (
+          <DataTable
+            title="Subtasks"
+            rows={subtasks}
+            rowKey={(sub) => sub.id}
+            density={subDensity}
+            onDensityChange={setSubDensity}
+            sort={subSort}
+            onSortChange={setSubSort}
+            onRowPress={(sub) => void toggleTask(sub.id)}
+            columns={[
+              {
+                key: "status",
+                label: "Done",
+                width: 56,
+                sortable: true,
+                render: (sub) => {
+                  const done = getTaskPayload(sub).status === "DONE";
+                  return (
+                    <Ionicons
+                      name={done ? "checkmark-circle" : "ellipse-outline"}
+                      size={20}
+                      color={done ? accent.fg : palette.fgMuted}
+                    />
+                  );
+                },
+              },
+              {
+                key: "title",
+                label: "Subtask",
+                sortable: true,
+                render: (sub) => {
+                  const sp = getTaskPayload(sub);
+                  const done = sp.status === "DONE";
+                  return (
+                    <CellText muted={done} strike={done}>
+                      {sp.title}
+                    </CellText>
+                  );
+                },
+              },
+            ]}
+          />
+        )}
 
         <Button
           label="Delete Task"
-          variant="outline"
+          variant="danger"
           onPress={() => {
             void deleteTask(taskId).then(() => router.back());
           }}
@@ -274,12 +344,29 @@ export function TaskDetailScreen({ taskId }: { taskId: string }) {
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     stack: { gap: 14, paddingBottom: 24 },
-    editLink: { fontSize: 15, fontWeight: "600", color: palette.fg },
-    headerCard: { gap: 10 },
+    editLink: { fontSize: 15, fontWeight: "700" },
+    headerCard: { gap: 12 },
+    tierRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+    tierPill: {
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    tierText: {
+      fontFamily: MONO_FONT,
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.7,
+      textTransform: "uppercase",
+    },
+    questTitle: {
+      fontSize: 22,
+      fontWeight: "900",
+      letterSpacing: -0.5,
+      color: palette.fg,
+    },
     badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     subtasksCard: { gap: 10 },
     subAddRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    subRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
-    subText: { fontSize: 14, fontWeight: "500", color: palette.fg, flex: 1 },
-    subTextDone: { color: palette.fgMuted, textDecorationLine: "line-through" },
   });

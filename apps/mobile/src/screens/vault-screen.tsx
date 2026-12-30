@@ -5,22 +5,33 @@ import type { VaultItemType } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../components/bottom-tab-bar";
 import { DataToolbar } from "../components/data-toolbar";
 import {
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  ProgressBar,
+  type TableDensity,
+  type TableSort,
+} from "../components/hud";
+import {
   ListGroup,
   ListRow,
-  NavHeader,
   Screen,
   SectionLabel,
   SegmentedControl,
   SwitchRow,
 } from "../components/primitives";
-import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, Input, Text } from "../components/ui";
 import { VaultGeneratorTab } from "../components/vault/vault-generator-tab";
 import { VaultItemDetailModal } from "../components/vault/vault-item-detail-modal";
 import { VaultItemEditorModal } from "../components/vault/vault-item-editor-modal";
@@ -37,11 +48,19 @@ import type { FacetGroup } from "../lib/table-filter";
 import { type VaultImportValues, vaultImportSchema } from "../schemas/app-form-schemas";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { useVaultStore } from "../state/vault-store";
-import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { useXpStore } from "../state/xp-store";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 type VaultTab = "items" | "generator" | "watchtower" | "tools";
+type TypeChipFilter = "ALL" | VaultItemType;
+
+const SEVERITY_RANK: Record<"critical" | "warning" | "info", number> = {
+  critical: 1,
+  warning: 2,
+  info: 3,
+};
 
 export function VaultScreen() {
   const palette = useThemePalette();
@@ -84,6 +103,17 @@ export function VaultScreen() {
   const [importOpen, setImportOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [watchtowerDensity, setWatchtowerDensity] = useState<TableDensity>("comfortable");
+  const [watchtowerSort, setWatchtowerSort] = useState<TableSort>({
+    key: "severity",
+    dir: "asc",
+  });
+  const { summary: xpSummary, loadXp } = useXpStore();
+  const vaultAccent = getModuleAccent("vault", palette.isDark);
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   const importForm = useForm<VaultImportValues>({
     resolver: zodResolver(vaultImportSchema),
@@ -185,6 +215,88 @@ export function VaultScreen() {
   const vaultLoading = useVaultStore((s) => s.loading);
   const nowMs = Date.now();
 
+  const activeTypeChip: TypeChipFilter =
+    typeFilters.length === 1 ? (typeFilters[0] ?? "ALL") : "ALL";
+  const typeChipOptions: readonly { value: TypeChipFilter; label: string }[] = useMemo(
+    () => [{ value: "ALL", label: "All" }, ...VAULT_TYPE_OPTIONS],
+    [],
+  );
+
+  const handleSelectTypeChip = (next: TypeChipFilter) => {
+    if (next === "ALL") {
+      for (const t of typeFilters) {
+        toggleTypeFilter(t);
+      }
+      return;
+    }
+    if (typeFilters.length === 1 && typeFilters[0] === next) {
+      toggleTypeFilter(next);
+      return;
+    }
+    for (const t of typeFilters) {
+      if (t !== next) toggleTypeFilter(t);
+    }
+    if (!typeFilters.includes(next)) {
+      toggleTypeFilter(next);
+    }
+  };
+
+  const healthScore = healthReport?.score ?? 100;
+  const healthColor =
+    healthScore >= 80 ? palette.success : healthScore >= 50 ? palette.warning : palette.danger;
+
+  const sortedFindings = useMemo(() => {
+    const list = [...(healthReport?.findings ?? [])];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (watchtowerSort.key === "item") {
+        cmp = a.item_title.localeCompare(b.item_title);
+      } else {
+        cmp = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+      }
+      return watchtowerSort.dir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [healthReport?.findings, watchtowerSort]);
+
+  const watchtowerColumns: readonly DataColumn<(typeof sortedFindings)[number]>[] = useMemo(
+    () => [
+      {
+        key: "item",
+        label: "Finding",
+        sortable: true,
+        render: (row) => (
+          <View style={{ gap: 2 }}>
+            <CellText>{row.item_title}</CellText>
+            <CellText muted>{row.message}</CellText>
+          </View>
+        ),
+      },
+      {
+        key: "severity",
+        label: "Severity",
+        width: 86,
+        align: "right",
+        sortable: true,
+        render: (row) => (
+          <CellText
+            mono
+            color={
+              row.severity === "critical"
+                ? palette.danger
+                : row.severity === "warning"
+                  ? palette.warning
+                  : palette.fgMuted
+            }
+          >
+            {row.severity.toUpperCase()}
+          </CellText>
+        ),
+      },
+    ],
+    [palette.danger, palette.warning, palette.fgMuted],
+  );
+
   return (
     <Screen
       contentStyle={{ paddingBottom: BOTTOM_DOCK_CLEARANCE }}
@@ -199,24 +311,37 @@ export function VaultScreen() {
         <VaultUnlockGate />
       ) : (
         <View style={styles.container}>
-          <HeroBanner
+          <HudHero
             kicker={travelMode ? "Zero-Knowledge Vault · Travel Mode" : "Zero-Knowledge Vault"}
             title={`${items.length} ${items.length === 1 ? "Secret" : "Secrets"}`}
-            accentColor={getModuleAccent("vault", palette.isDark).fg}
+            summary={xpSummary}
+            accent={vaultAccent.fg}
             right={
               <Pressable
                 onPress={lockVault}
                 accessibilityLabel="Lock vault"
                 hitSlop={8}
-                style={styles.iconBtn}
+                style={[styles.iconBtn, { borderColor: vaultAccent.border }]}
               >
-                <Ionicons name="lock-closed-outline" size={18} color={palette.fg} />
+                <Ionicons name="lock-closed-outline" size={18} color={vaultAccent.fg} />
               </Pressable>
             }
-            metrics={[
-              { label: "Watchtower", value: `${healthReport?.score ?? 100}/100` },
-              { label: "Favorites", value: `${items.filter((i) => i.is_favorite).length}` },
-              { label: "Alerts", value: `${healthReport?.counts.critical ?? 0}` },
+            stats={[
+              {
+                label: "Watchtower",
+                value: `${healthScore}/100`,
+                color: healthColor,
+              },
+              {
+                label: "Favorites",
+                value: `${items.filter((i) => i.is_favorite).length}`,
+                color: vaultAccent.fg,
+              },
+              {
+                label: "Alerts",
+                value: `${healthReport?.counts.critical ?? 0}`,
+                color: (healthReport?.counts.critical ?? 0) > 0 ? palette.danger : palette.fg,
+              },
             ]}
           />
 
@@ -252,6 +377,7 @@ export function VaultScreen() {
                 </Text>
                 <Button
                   label="+ New Item"
+                  variant="accent"
                   size="sm"
                   onPress={() => {
                     setEditingItem(null);
@@ -259,6 +385,13 @@ export function VaultScreen() {
                   }}
                 />
               </View>
+
+              <ChipRow<TypeChipFilter>
+                options={typeChipOptions}
+                value={activeTypeChip}
+                onChange={handleSelectTypeChip}
+                accent={vaultAccent.fg}
+              />
 
               <DataToolbar<VaultSortField>
                 searchQuery={searchQuery}
@@ -278,53 +411,91 @@ export function VaultScreen() {
               />
 
               {items.length === 0 ? (
-                <Card>
-                  <Text variant="subtitle">No Vault Items</Text>
-                  <Text variant="muted">
-                    Tap &ldquo;+ New Item&rdquo; to store encrypted logins, TOTP secrets, cards,
-                    documents, or Wi-Fi networks locally.
-                  </Text>
-                </Card>
+                <HudEmpty
+                  icon="shield-outline"
+                  title="No Vault Items"
+                  hint='Tap "+ New Item" to store encrypted logins, TOTP secrets, cards, documents, or Wi-Fi networks locally.'
+                  action={
+                    <Button
+                      label="+ New Item"
+                      variant="accent"
+                      size="sm"
+                      onPress={() => {
+                        setEditingItem(null);
+                        setEditorOpen(true);
+                      }}
+                    />
+                  }
+                />
               ) : (
-                <ListGroup>
-                  {items.map((item, idx) => {
+                <View style={styles.lootList}>
+                  {items.map((item) => {
                     const meta = VAULT_TYPE_META[item.item_type];
                     const quick = getQuickCopyValue(item);
                     const isExpired = item.expires_at_ms !== null && item.expires_at_ms <= nowMs;
                     const isRotationDue =
                       item.rotation_due_at_ms !== null && item.rotation_due_at_ms <= nowMs;
-                    const statusBadge = isExpired
-                      ? "Expired"
+                    const railColor = isExpired
+                      ? palette.danger
                       : isRotationDue
-                        ? "Rotate"
-                        : item.is_favorite
-                          ? "★"
-                          : undefined;
+                        ? palette.warning
+                        : vaultAccent.fg;
 
                     return (
-                      <ListRow
-                        key={item.id}
-                        label={item.secret.title}
-                        subtitle={`${meta.label} · ${getVaultItemSubtitle(item)}`}
-                        value={statusBadge}
-                        chevron
-                        isLast={idx === items.length - 1}
-                        onPress={() => setDetailItem(item)}
-                        right={
-                          quick ? (
+                      <HudCard key={item.id} accent={railColor} onPress={() => setDetailItem(item)}>
+                        <View style={styles.lootRow}>
+                          <View
+                            style={[
+                              styles.lootIcon,
+                              {
+                                backgroundColor: vaultAccent.bg,
+                                borderColor: vaultAccent.border,
+                              },
+                            ]}
+                          >
+                            <Ionicons name={meta.icon} size={18} color={vaultAccent.fg} />
+                          </View>
+
+                          <View style={styles.lootBody}>
+                            <View style={styles.lootTitleRow}>
+                              <RNText style={styles.lootTitle} numberOfLines={1}>
+                                {item.secret.title}
+                              </RNText>
+                              {item.is_favorite ? (
+                                <Ionicons name="star" size={14} color={vaultAccent.fg} />
+                              ) : null}
+                            </View>
+                            <RNText style={styles.lootSubtitle} numberOfLines={1}>
+                              {meta.label} · {getVaultItemSubtitle(item)}
+                            </RNText>
+                            {isExpired || isRotationDue || item.travel_hidden ? (
+                              <View style={styles.lootBadges}>
+                                {isExpired ? <Badge label="Expired" tone="danger" /> : null}
+                                {isRotationDue ? <Badge label="Rotate" tone="warning" /> : null}
+                                {item.travel_hidden ? <Badge label="Travel Hidden" /> : null}
+                              </View>
+                            ) : null}
+                          </View>
+
+                          {quick ? (
                             <Pressable
-                              onPress={() => handleQuickCopy(item)}
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                handleQuickCopy(item);
+                              }}
                               hitSlop={8}
                               style={styles.copyChip}
                             >
+                              <Ionicons name="copy-outline" size={12} color={palette.fg} />
                               <RNText style={styles.copyChipText}>Copy</RNText>
                             </Pressable>
-                          ) : undefined
-                        }
-                      />
+                          ) : null}
+                          <Ionicons name="chevron-forward" size={16} color={palette.fgSubtle} />
+                        </View>
+                      </HudCard>
                     );
                   })}
-                </ListGroup>
+                </View>
               )}
             </>
           ) : null}
@@ -333,44 +504,44 @@ export function VaultScreen() {
 
           {tab === "watchtower" ? (
             <View style={styles.sectionStack}>
-              <Card>
+              <HudCard accent={healthColor}>
                 <View style={styles.rowBetween}>
                   <Text variant="subtitle">Vault Health Score</Text>
-                  <Badge label={`${healthReport?.score ?? 100} / 100`} inverted />
+                  <Badge label={`${healthScore} / 100`} inverted />
                 </View>
+                <ProgressBar pct={healthScore} color={healthColor} height={10} />
                 <Text variant="muted">
                   Local zero-knowledge audit across {healthReport?.totalItems ?? 0} decrypted items.
                 </Text>
                 <View style={styles.countsRow}>
-                  <Badge label={`${healthReport?.counts.critical ?? 0} Critical`} />
-                  <Badge label={`${healthReport?.counts.warning ?? 0} Warnings`} />
+                  <Badge
+                    label={`${healthReport?.counts.critical ?? 0} Critical`}
+                    tone={(healthReport?.counts.critical ?? 0) > 0 ? "danger" : "default"}
+                  />
+                  <Badge
+                    label={`${healthReport?.counts.warning ?? 0} Warnings`}
+                    tone={(healthReport?.counts.warning ?? 0) > 0 ? "warning" : "default"}
+                  />
                   <Badge label={`${healthReport?.counts.info ?? 0} Info`} />
                 </View>
-              </Card>
+              </HudCard>
 
               <SectionLabel label="Findings" />
-              {!healthReport || healthReport.findings.length === 0 ? (
-                <Card>
-                  <Text variant="muted">No security issues detected in your Vault.</Text>
-                </Card>
-              ) : (
-                <ListGroup>
-                  {healthReport.findings.map((finding, idx) => (
-                    <ListRow
-                      key={finding.id}
-                      label={finding.item_title}
-                      subtitle={finding.message}
-                      value={finding.severity.toUpperCase()}
-                      chevron
-                      isLast={idx === healthReport.findings.length - 1}
-                      onPress={() => {
-                        const target = items.find((i) => i.id === finding.item_id);
-                        if (target) setDetailItem(target);
-                      }}
-                    />
-                  ))}
-                </ListGroup>
-              )}
+              <DataTable
+                title="Watchtower Audit"
+                rows={sortedFindings}
+                columns={watchtowerColumns}
+                rowKey={(row) => row.id}
+                density={watchtowerDensity}
+                onDensityChange={setWatchtowerDensity}
+                sort={watchtowerSort}
+                onSortChange={setWatchtowerSort}
+                emptyLabel="No security issues detected in your Vault."
+                onRowPress={(finding) => {
+                  const target = items.find((i) => i.id === finding.item_id);
+                  if (target) setDetailItem(target);
+                }}
+              />
             </View>
           ) : null}
 
@@ -454,62 +625,52 @@ export function VaultScreen() {
         />
       ) : null}
 
-      <Modal
+      <BottomSheet
         visible={unlocked && importOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setImportOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="Import Logins"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => setImportOpen(false)}
-              />
-            }
-          />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Text variant="muted">
-              Import a Bitwarden or 1Password JSON export, or a CSV export from Chrome, Edge, Brave,
-              Bitwarden, 1Password, or Dashlane. A JSON array of Spine login objects also works.
-              Everything is encrypted locally with your 256-bit DEK.
-            </Text>
-            <Button
-              label="Choose Export File"
-              variant="outline"
-              onPress={() => void handlePickImportFile()}
-            />
-            <Text variant="muted">Or paste the export contents below.</Text>
-            <Controller
-              control={importForm.control}
-              name="importText"
-              render={({ field }) => (
-                <Input
-                  label="JSON or CSV Payload"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  multiline
-                  mono
-                  placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
-                  error={importForm.formState.errors.importText?.message}
-                />
-              )}
-            />
+        tall
+        title="Import Logins"
+        subtitle="Encrypted locally with your 256-bit DEK."
+        onClose={() => setImportOpen(false)}
+        footer={
+          <>
             <ErrorBanner message={importError} onDismiss={() => setImportError(null)} />
             <Button
               label={saving ? "Importing..." : "Encrypt & Import"}
+              variant="accent"
               loading={saving}
               disabled={!importForm.formState.isValid || saving}
               onPress={() => void importForm.handleSubmit(handleImportSubmit)()}
             />
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+          </>
+        }
+      >
+        <Text variant="muted">
+          Import a Bitwarden or 1Password JSON export, or a CSV export from Chrome, Edge, Brave,
+          Bitwarden, 1Password, or Dashlane. A JSON array of Spine login objects also works.
+        </Text>
+        <Button
+          label="Choose Export File"
+          variant="outline"
+          onPress={() => void handlePickImportFile()}
+        />
+        <Text variant="muted">Or paste the export contents below.</Text>
+        <Controller
+          control={importForm.control}
+          name="importText"
+          render={({ field }) => (
+            <Input
+              label="JSON or CSV Payload"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              multiline
+              mono
+              placeholder='{"items":[{"name":"GitHub","login":{"username":"me","password":"..."}}]}'
+              error={importForm.formState.errors.importText?.message}
+            />
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -520,12 +681,12 @@ const createStyles = (palette: ThemePalette) =>
     sectionStack: { gap: 14 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
     iconBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 9,
+      width: 36,
+      height: 36,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surface,
+      backgroundColor: palette.bgSecondary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -534,6 +695,30 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       justifyContent: "space-between",
     },
+    lootList: { gap: 10 },
+    lootRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    lootIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    lootBody: { flex: 1, gap: 3 },
+    lootTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    lootTitle: {
+      flexShrink: 1,
+      fontSize: 15.5,
+      fontWeight: "700",
+      letterSpacing: -0.2,
+      color: palette.fg,
+    },
+    lootSubtitle: {
+      fontSize: 12.5,
+      color: palette.fgMuted,
+    },
+    lootBadges: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
     rowBetween: {
       flexDirection: "row",
       alignItems: "center",
@@ -545,14 +730,17 @@ const createStyles = (palette: ThemePalette) =>
       gap: 8,
     },
     copyChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 8,
+      paddingVertical: 6,
+      borderRadius: 999,
       borderWidth: 1,
       borderColor: palette.borderStrong,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
     },
-    copyChipText: { fontSize: 12, fontWeight: "600", color: palette.fg },
+    copyChipText: { fontSize: 11.5, fontWeight: "700", color: palette.fg },
     errorBanner: {
       borderWidth: 1,
       borderColor: palette.danger,
@@ -569,6 +757,4 @@ const createStyles = (palette: ThemePalette) =>
       padding: 10,
     },
     copiedText: { fontSize: 12.5, color: palette.fg, fontWeight: "500" },
-    modalSafe: { flex: 1, backgroundColor: palette.bg },
-    modalBody: { padding: 20, gap: 14 },
   });

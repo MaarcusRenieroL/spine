@@ -1,17 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname } from "expo-router";
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { macPilotApi, normalizeDaemonUrl } from "../../lib/mac-pilot/api";
 import type { AgentId } from "../../lib/mac-pilot/types";
 import { requestNotificationPermissions } from "../../lib/notifications";
@@ -24,9 +14,10 @@ import { useMacPilotStore } from "../../state/mac-pilot-store";
 import { useOnboardingStore } from "../../state/onboarding-store";
 import { useVaultKeyStore } from "../../state/vault-key-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
+import { BottomSheet, HudCard } from "../hud";
 import { FadeSlideIn, animateLayout } from "../motion";
-import { ModalSafeArea } from "../primitives";
 import { Badge, Button, Input } from "../ui";
 import { OnboardingProgressBar } from "./onboarding-progress-bar";
 
@@ -219,6 +210,7 @@ export function ModuleOnboardingHost() {
   const step = guide.steps[stepIndex] ?? guide.steps[0];
   const totalSteps = guide.steps.length;
   const isLast = stepIndex >= totalSteps - 1;
+  const moduleAccent = getModuleAccent(guide.moduleId, palette.isDark);
 
   function finishGuide() {
     if (!guide) return;
@@ -230,135 +222,108 @@ export function ModuleOnboardingHost() {
   }
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={finishGuide}>
-      <ModalSafeArea>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <View style={styles.sheet}>
-            <View style={styles.topHeader}>
-              <View style={styles.moduleTagRow}>
-                <Badge label={guide.badgeLabel} />
-                <Text style={styles.moduleName}>{guide.moduleName}</Text>
-              </View>
-              <Pressable onPress={finishGuide} hitSlop={10}>
-                <Text style={styles.skipText}>Skip</Text>
-              </Pressable>
+    <BottomSheet
+      visible
+      tall
+      title={guide.moduleName}
+      subtitle={guide.badgeLabel}
+      onClose={finishGuide}
+      footer={
+        <View style={styles.footer}>
+          {stepIndex > 0 ? (
+            <View style={styles.footerBtn}>
+              <Button
+                label="Back"
+                variant="outline"
+                onPress={() => {
+                  animateLayout();
+                  setStepIndex((i) => Math.max(0, i - 1));
+                }}
+              />
             </View>
-
-            <OnboardingProgressBar step={stepIndex + 1} totalSteps={totalSteps} />
-
-            <ScrollView
-              contentContainerStyle={styles.scrollBody}
-              showsVerticalScrollIndicator={false}
-            >
-              <FadeSlideIn key={step.id} offsetY={8}>
-                <View style={styles.iconCircle}>
-                  <Ionicons
-                    name={step.icon as keyof typeof Ionicons.glyphMap}
-                    size={28}
-                    color={palette.fg}
-                  />
-                </View>
-
-                <Text style={styles.stepTitle}>{step.title}</Text>
-                <Text style={styles.stepDescription}>{step.description}</Text>
-
-                {step.widgetKey ? <WizardInlineWidget widgetKey={step.widgetKey} /> : null}
-
-                <View style={styles.tipCard}>
-                  <Ionicons name="bulb-outline" size={16} color={palette.fgMuted} />
-                  <Text style={styles.tipText}>{step.tip}</Text>
-                </View>
-              </FadeSlideIn>
-            </ScrollView>
-
-            <View style={styles.footer}>
-              {stepIndex > 0 ? (
-                <View style={styles.footerBtn}>
-                  <Button
-                    label="Back"
-                    variant="secondary"
-                    onPress={() => {
-                      animateLayout();
-                      setStepIndex((i) => Math.max(0, i - 1));
-                    }}
-                  />
-                </View>
-              ) : null}
-              <View style={styles.footerBtnPrimary}>
-                <Button
-                  label={isLast ? "Done" : "Next"}
-                  onPress={() => {
-                    if (isLast) {
-                      finishGuide();
-                    } else {
-                      animateLayout();
-                      setStepIndex((i) => Math.min(totalSteps - 1, i + 1));
-                    }
-                  }}
-                />
-              </View>
-            </View>
+          ) : null}
+          <View style={styles.footerBtnPrimary}>
+            <Button
+              label={isLast ? "Done" : "Next"}
+              variant="accent"
+              onPress={() => {
+                if (isLast) {
+                  finishGuide();
+                } else {
+                  animateLayout();
+                  setStepIndex((i) => Math.min(totalSteps - 1, i + 1));
+                }
+              }}
+            />
           </View>
-        </KeyboardAvoidingView>
-      </ModalSafeArea>
-    </Modal>
+        </View>
+      }
+    >
+      <View style={styles.topHeader}>
+        <Badge label={guide.badgeLabel} tone="accent" />
+        <Pressable onPress={finishGuide} hitSlop={10}>
+          <Text style={styles.skipText}>Skip Guide</Text>
+        </Pressable>
+      </View>
+
+      <OnboardingProgressBar step={stepIndex + 1} totalSteps={totalSteps} />
+
+      <FadeSlideIn key={step.id} offsetY={8}>
+        <View
+          style={[
+            styles.iconCircle,
+            { backgroundColor: moduleAccent.bg, borderColor: moduleAccent.border },
+          ]}
+        >
+          <Ionicons
+            name={step.icon as keyof typeof Ionicons.glyphMap}
+            size={28}
+            color={moduleAccent.fg}
+          />
+        </View>
+
+        <Text style={styles.stepTitle}>{step.title}</Text>
+        <Text style={styles.stepDescription}>{step.description}</Text>
+
+        {step.widgetKey ? <WizardInlineWidget widgetKey={step.widgetKey} /> : null}
+
+        <HudCard accent={moduleAccent.fg} style={styles.tipCard}>
+          <View style={styles.tipRow}>
+            <Ionicons name="bulb-outline" size={16} color={moduleAccent.fg} />
+            <Text style={styles.tipText}>{step.tip}</Text>
+          </View>
+        </HudCard>
+      </FadeSlideIn>
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    flex: { flex: 1 },
-    sheet: {
-      flex: 1,
-      backgroundColor: palette.bg,
-      paddingHorizontal: 20,
-      paddingTop: 12,
-      paddingBottom: 16,
-    },
     topHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 14,
-    },
-    moduleTagRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    moduleName: {
-      color: palette.fg,
-      fontSize: 15,
-      fontWeight: "600",
     },
     skipText: {
       color: palette.fgMuted,
-      fontSize: 14,
-      fontWeight: "500",
-    },
-    scrollBody: {
-      paddingTop: 12,
-      paddingBottom: 24,
+      fontSize: 13.5,
+      fontWeight: "600",
     },
     iconCircle: {
-      width: 56,
-      height: 56,
-      borderRadius: 16,
-      backgroundColor: palette.surface,
+      width: 60,
+      height: 60,
+      borderRadius: 18,
       borderWidth: 1,
-      borderColor: palette.border,
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 18,
+      marginBottom: 16,
     },
     stepTitle: {
       color: palette.fg,
-      fontSize: 22,
-      fontWeight: "700",
-      letterSpacing: -0.3,
+      fontSize: 24,
+      fontWeight: "900",
+      letterSpacing: -0.5,
       marginBottom: 10,
     },
     stepDescription: {
@@ -368,15 +333,12 @@ const createStyles = (palette: ThemePalette) =>
       marginBottom: 16,
     },
     tipCard: {
+      marginTop: 8,
+    },
+    tipRow: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 8,
-      backgroundColor: palette.surface,
-      borderWidth: 1,
-      borderColor: palette.border,
-      borderRadius: 12,
-      padding: 12,
-      marginTop: 8,
     },
     tipText: {
       flex: 1,
@@ -388,7 +350,7 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 12,
+      borderRadius: 16,
       padding: 14,
       gap: 10,
       marginBottom: 12,

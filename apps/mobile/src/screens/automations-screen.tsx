@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { AlertSortField, AutomationSortField } from "@spine/core";
 import type {
@@ -6,27 +7,28 @@ import type {
   BlockingAlertSeverity,
   BlockingAlertStatus,
 } from "@spine/types";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { BOTTOM_DOCK_CLEARANCE } from "../components/bottom-tab-bar";
 import { DataToolbar } from "../components/data-toolbar";
 import {
-  ListGroup,
-  ListRow,
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SegmentedControl,
-  SwitchRow,
-} from "../components/primitives";
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+} from "../components/hud";
+import { Screen, SectionLabel, SwitchRow } from "../components/primitives";
 import {
   Badge,
   Button,
-  Card,
   ErrorBanner,
-  HeroBanner,
   Input,
   Select,
   type SelectOption,
@@ -36,9 +38,22 @@ import type { FacetGroup } from "../lib/table-filter";
 import { type AutomationRuleValues, automationRuleSchema } from "../schemas/app-form-schemas";
 import { useAlertStore } from "../state/alert-store";
 import { type EnabledFacetValue, useAutomationStore } from "../state/automation-store";
-import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { useXpStore } from "../state/xp-store";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
 import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
+
+function formatActionLabel(actionJson: string): string {
+  try {
+    const parsed = JSON.parse(actionJson) as { type?: string };
+    if (parsed.type === "capture_inbox") return "Capture to Inbox";
+    if (parsed.type === "fire_blocking_alert") return "Blocking Alert";
+    if (parsed.type === "log_event") return "Log Audit Event";
+    return parsed.type ?? "Action";
+  } catch {
+    return "Action";
+  }
+}
 
 const TRIGGER_OPTIONS: readonly { value: AutomationTriggerEvent; label: string }[] = [
   { value: "inbox.item_captured", label: "Inbox Captured" },
@@ -115,6 +130,10 @@ export function AutomationsScreen() {
 
   const [tab, setTab] = useState<"rules" | "alerts">("rules");
   const [createOpen, setCreateOpen] = useState(false);
+  const [runDensity, setRunDensity] = useState<TableDensity>("compact");
+  const [runSort, setRunSort] = useState<TableSort>({ key: "time", dir: "desc" });
+  const { summary: xpSummary, loadXp } = useXpStore();
+  const accent = getModuleAccent("automations", palette.isDark).fg;
 
   const {
     control,
@@ -141,7 +160,71 @@ export function AutomationsScreen() {
   useEffect(() => {
     void loadAutomations();
     void loadAlerts();
-  }, [loadAutomations, loadAlerts]);
+    void loadXp();
+  }, [loadAutomations, loadAlerts, loadXp]);
+
+  const sortedRuns = useMemo(() => {
+    const copy = [...runs].slice(0, 20);
+    copy.sort((a, b) => {
+      let cmp = 0;
+      if (runSort.key === "trigger") {
+        cmp = a.trigger_event.localeCompare(b.trigger_event);
+      } else if (runSort.key === "status") {
+        cmp = a.status.localeCompare(b.status);
+      } else {
+        cmp = a.executed_at_ms - b.executed_at_ms;
+      }
+      return runSort.dir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [runs, runSort]);
+
+  const runColumns = useMemo<DataColumn<(typeof runs)[number]>[]>(
+    () => [
+      {
+        key: "trigger",
+        label: "Trigger",
+        sortable: true,
+        render: (r) => <CellText>{r.trigger_event}</CellText>,
+      },
+      {
+        key: "status",
+        label: "Status",
+        width: 82,
+        sortable: true,
+        render: (r) => (
+          <CellText
+            mono
+            color={
+              r.status === "SUCCESS"
+                ? palette.success
+                : r.status === "FAILED"
+                  ? palette.danger
+                  : palette.fgMuted
+            }
+          >
+            {r.status}
+          </CellText>
+        ),
+      },
+      {
+        key: "time",
+        label: "Time",
+        width: 78,
+        align: "right",
+        sortable: true,
+        render: (r) => (
+          <CellText muted mono>
+            {new Date(r.executed_at_ms).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </CellText>
+        ),
+      },
+    ],
+    [palette.danger, palette.fgMuted, palette.success],
+  );
 
   const ruleFacets: FacetGroup[] = [
     {
@@ -259,25 +342,23 @@ export function AutomationsScreen() {
         }}
       />
 
-      <HeroBanner
+      <HudHero
         kicker="Automation Engine"
         title={`${rules.filter((r) => r.is_enabled).length} Active Rules`}
-        accentColor={getModuleAccent("automations", palette.isDark).fg}
+        summary={xpSummary}
+        accent={accent}
         right={
           tab === "rules" ? (
-            <Button
-              label="+ Rule"
-              size="sm"
-              variant="outline"
-              onPress={() => setCreateOpen(true)}
-            />
+            <Button label="+ Rule" size="sm" variant="accent" onPress={() => setCreateOpen(true)} />
           ) : undefined
         }
-        metrics={[
-          { label: "Total Rules", value: `${rules.length}` },
+        stats={[
+          { label: "Total Rules", value: `${rules.length}`, color: accent },
           {
             label: "Active Alerts",
             value: `${alerts.filter((a) => a.status === "ACTIVE").length}`,
+            color:
+              alerts.filter((a) => a.status === "ACTIVE").length > 0 ? palette.danger : undefined,
           },
           {
             label: "Snoozed",
@@ -286,9 +367,10 @@ export function AutomationsScreen() {
         ]}
       />
 
-      <SegmentedControl<"rules" | "alerts">
+      <ChipRow<"rules" | "alerts">
         value={tab}
         onChange={setTab}
+        accent={accent}
         options={[
           { value: "rules", label: `Rules (${rules.length})` },
           { value: "alerts", label: `Alerts (${alerts.length})` },
@@ -322,23 +404,48 @@ export function AutomationsScreen() {
           <SectionLabel label={`${rules.length} Rule${rules.length === 1 ? "" : "s"}`} />
 
           {rules.length === 0 ? (
-            <Card>
-              <Text variant="subtitle">No automation rules yet</Text>
-              <Text variant="muted">
-                Create offline Trigger → Condition → Action rules that run automatically on-device.
-              </Text>
-              <Button label="Create First Rule" onPress={() => setCreateOpen(true)} />
-            </Card>
+            <HudEmpty
+              icon="flash-outline"
+              title="No automation rules yet"
+              hint="Create offline Trigger → Condition → Action rules that run automatically on-device."
+              action={
+                <Button
+                  label="Create First Rule"
+                  variant="accent"
+                  onPress={() => setCreateOpen(true)}
+                />
+              }
+            />
           ) : (
             <View style={styles.listStack}>
               {rules.map((rule) => (
-                <Card key={rule.id}>
+                <HudCard key={rule.id} accent={rule.is_enabled ? accent : undefined}>
                   <SwitchRow
                     label={rule.name}
-                    description={rule.trigger_event}
+                    description={rule.is_enabled ? "Enabled" : "Paused"}
                     value={rule.is_enabled}
                     onValueChange={(val) => void toggleRule(rule.id, val)}
                   />
+
+                  <View style={styles.flowRow}>
+                    <View style={styles.flowChip}>
+                      <RNText style={styles.flowChipText}>{rule.trigger_event}</RNText>
+                    </View>
+                    <Ionicons name="arrow-forward" size={12} color={palette.fgMuted} />
+                    <View
+                      style={[
+                        styles.flowChip,
+                        {
+                          borderColor: accent,
+                          backgroundColor: getModuleAccent("automations", palette.isDark).bg,
+                        },
+                      ]}
+                    >
+                      <RNText style={[styles.flowChipText, { color: accent }]}>
+                        {formatActionLabel(rule.action_json)}
+                      </RNText>
+                    </View>
+                  </View>
 
                   <View style={styles.actionsRow}>
                     <Pressable
@@ -354,29 +461,29 @@ export function AutomationsScreen() {
                       <RNText style={styles.deleteText}>Delete</RNText>
                     </Pressable>
                   </View>
-                </Card>
+                </HudCard>
               ))}
             </View>
           )}
 
           <SectionLabel label="Recent Runs" />
           {runs.length === 0 ? (
-            <Card>
-              <Text variant="muted">No rule executions recorded yet.</Text>
-            </Card>
+            <HudEmpty
+              icon="pulse-outline"
+              title="No runs yet"
+              hint="Rule executions and test runs will appear here."
+            />
           ) : (
-            <ListGroup>
-              {runs.slice(0, 10).map((run, idx) => (
-                <ListRow
-                  key={run.id}
-                  label={run.trigger_event}
-                  subtitle={new Date(run.executed_at_ms).toLocaleTimeString()}
-                  value={run.status}
-                  mono
-                  isLast={idx === Math.min(runs.length, 10) - 1}
-                />
-              ))}
-            </ListGroup>
+            <DataTable
+              title="Execution Audit"
+              rows={sortedRuns}
+              columns={runColumns}
+              rowKey={(r) => r.id}
+              density={runDensity}
+              onDensityChange={setRunDensity}
+              sort={runSort}
+              onSortChange={setRunSort}
+            />
           )}
         </>
       ) : (
@@ -432,17 +539,22 @@ export function AutomationsScreen() {
 
           <SectionLabel label={`${alerts.length} Alert${alerts.length === 1 ? "" : "s"}`} />
           {alerts.length === 0 ? (
-            <Card>
-              <Text variant="muted">No matching alerts.</Text>
-            </Card>
+            <HudEmpty
+              icon="notifications-off-outline"
+              title="No matching alerts"
+              hint="Blocking alerts and soft nudges appear here when triggered."
+            />
           ) : (
             <View style={styles.listStack}>
               {alerts.map((alert) => (
-                <Card key={alert.id}>
+                <HudCard
+                  key={alert.id}
+                  accent={alert.severity === "HARD_BLOCK" ? palette.danger : palette.warning}
+                >
                   <View style={styles.rowBetween}>
                     <Badge
                       label={alert.severity === "HARD_BLOCK" ? "HARD BLOCK" : "SOFT NUDGE"}
-                      inverted={alert.severity === "HARD_BLOCK"}
+                      tone={alert.severity === "HARD_BLOCK" ? "danger" : "warning"}
                     />
                     <Badge label={alert.status} />
                   </View>
@@ -470,137 +582,123 @@ export function AutomationsScreen() {
                       ) : null}
                     </View>
                   ) : null}
-                </Card>
+                </HudCard>
               ))}
             </View>
           )}
         </>
       )}
 
-      <Modal
+      <BottomSheet
         visible={createOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setCreateOpen(false)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          <NavHeader
-            title="New Automation Rule"
-            right={
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="sm"
-                onPress={() => setCreateOpen(false)}
-              />
-            }
+        title="New Automation Rule"
+        subtitle="Offline Trigger → Condition → Action"
+        onClose={() => setCreateOpen(false)}
+        tall
+        footer={
+          <Button
+            label={saving ? "Saving..." : "Save Rule"}
+            variant="accent"
+            loading={saving}
+            disabled={saving}
+            onPress={() => void handleSubmit(onCreateSubmit)()}
           />
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Card>
-              <Controller
-                control={control}
-                name="name"
-                render={({ field }) => (
-                  <Input
-                    label="Rule Name"
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="e.g., Follow up on urgent captures"
-                    autoCapitalize="sentences"
-                    error={errors.name?.message}
-                  />
-                )}
-              />
+        }
+      >
+        <Controller
+          control={control}
+          name="name"
+          render={({ field }) => (
+            <Input
+              label="Rule Name"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="e.g., Follow up on urgent captures"
+              autoCapitalize="sentences"
+              error={errors.name?.message}
+            />
+          )}
+        />
 
-              <Controller
-                control={control}
-                name="triggerEvent"
-                render={({ field }) => (
-                  <Select<AutomationTriggerEvent>
-                    label="Trigger Event"
-                    value={field.value as AutomationTriggerEvent}
-                    options={TRIGGER_OPTIONS}
-                    onChange={field.onChange}
-                    error={errors.triggerEvent?.message}
-                  />
-                )}
-              />
+        <Controller
+          control={control}
+          name="triggerEvent"
+          render={({ field }) => (
+            <Select<AutomationTriggerEvent>
+              label="Trigger Event"
+              value={field.value as AutomationTriggerEvent}
+              options={TRIGGER_OPTIONS}
+              onChange={field.onChange}
+              error={errors.triggerEvent?.message}
+            />
+          )}
+        />
 
-              <Controller
-                control={control}
-                name="conditionOp"
-                render={({ field }) => (
-                  <Select<AutomationConditionOp>
-                    label="Condition (optional)"
-                    value={field.value as AutomationConditionOp}
-                    options={CONDITION_OP_OPTIONS}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
+        <Controller
+          control={control}
+          name="conditionOp"
+          render={({ field }) => (
+            <Select<AutomationConditionOp>
+              label="Condition (optional)"
+              value={field.value as AutomationConditionOp}
+              options={CONDITION_OP_OPTIONS}
+              onChange={field.onChange}
+            />
+          )}
+        />
 
-              {watchedConditionOp !== "exists" ? (
-                <Controller
-                  control={control}
-                  name="containsText"
-                  render={({ field }) => (
-                    <Input
-                      label="Condition Value (optional)"
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      placeholder="e.g., urgent"
-                    />
-                  )}
-                />
-              ) : null}
-
-              <Controller
-                control={control}
-                name="actionType"
-                render={({ field }) => (
-                  <Select<"capture_inbox" | "fire_blocking_alert" | "log_event">
-                    label="Action"
-                    value={field.value}
-                    options={ACTION_TYPE_OPTIONS}
-                    onChange={field.onChange}
-                  />
-                )}
+        {watchedConditionOp !== "exists" ? (
+          <Controller
+            control={control}
+            name="containsText"
+            render={({ field }) => (
+              <Input
+                label="Condition Value (optional)"
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                placeholder="e.g., urgent"
               />
+            )}
+          />
+        ) : null}
 
-              <Controller
-                control={control}
-                name="actionMessage"
-                render={({ field }) => (
-                  <Input
-                    label={
-                      watchedActionType === "capture_inbox"
-                        ? "Follow-up Text"
-                        : watchedActionType === "fire_blocking_alert"
-                          ? "Blocking Alert Message"
-                          : "Audit Message"
-                    }
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="e.g., Review urgent follow-up"
-                    autoCapitalize="sentences"
-                    error={errors.actionMessage?.message}
-                  />
-                )}
-              />
+        <Controller
+          control={control}
+          name="actionType"
+          render={({ field }) => (
+            <Select<"capture_inbox" | "fire_blocking_alert" | "log_event">
+              label="Action"
+              value={field.value}
+              options={ACTION_TYPE_OPTIONS}
+              onChange={field.onChange}
+            />
+          )}
+        />
 
-              <Button
-                label={saving ? "Saving..." : "Save Rule"}
-                loading={saving}
-                disabled={saving}
-                onPress={() => void handleSubmit(onCreateSubmit)()}
-              />
-            </Card>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        <Controller
+          control={control}
+          name="actionMessage"
+          render={({ field }) => (
+            <Input
+              label={
+                watchedActionType === "capture_inbox"
+                  ? "Follow-up Text"
+                  : watchedActionType === "fire_blocking_alert"
+                    ? "Blocking Alert Message"
+                    : "Audit Message"
+              }
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              placeholder="e.g., Review urgent follow-up"
+              autoCapitalize="sentences"
+              error={errors.actionMessage?.message}
+            />
+          )}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -616,6 +714,16 @@ const createStyles = (palette: ThemePalette) =>
     },
     ruleHeaderText: { flex: 1, gap: 6, alignItems: "flex-start" },
     actionsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    flowRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
+    flowChip: {
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.bgSecondary,
+    },
+    flowChipText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: "700", color: palette.fg },
     actionBtn: {
       paddingHorizontal: 12,
       paddingVertical: 7,

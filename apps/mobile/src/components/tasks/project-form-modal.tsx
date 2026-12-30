@@ -3,21 +3,13 @@ import { type CreateProjectInput, type LocalEntityRecord, getProjectPayload } fr
 import { ProjectStatusSchema } from "@spine/types";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Modal, Text as RNText, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { ModalSafeArea, NavHeader, SwitchRow } from "../primitives";
-import {
-  Button,
-  Card,
-  DatePicker,
-  Input,
-  MarkdownEditor,
-  Select,
-  type SelectOption,
-  Text,
-} from "../ui";
+import { BottomSheet } from "../hud";
+import { SwitchRow } from "../primitives";
+import { Button, DatePicker, Input, MarkdownEditor, Select, type SelectOption } from "../ui";
 
 const projectFormSchema = z.object({
   title: z.string().trim().min(1, "Project title is required").max(160, "Max 160 characters"),
@@ -113,109 +105,105 @@ export function ProjectFormModal({
   });
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ModalSafeArea style={styles.safe}>
-        <NavHeader title={editingProject ? "Edit Project" : "New Project"} onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Controller
-            control={control}
-            name="title"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <Input
-                label="Project Title"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="e.g. Spine v1 Launch"
-                error={errors.title?.message}
-              />
-            )}
-          />
-
-          <Controller
-            control={control}
-            name="description"
-            render={({ field: { value, onChange } }) => (
-              <MarkdownEditor
-                label="Description (Markdown)"
-                value={value}
-                onChangeText={onChange}
-                placeholder="Goal, milestones, or scope..."
-                error={errors.description?.message}
-              />
-            )}
-          />
-
-          <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="status"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    label="Status"
-                    value={value}
-                    options={PROJECT_STATUS_OPTIONS}
-                    onChange={onChange}
-                    error={errors.status?.message}
-                  />
-                )}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Controller
-                control={control}
-                name="target_deadline"
-                render={({ field: { value, onChange } }) => (
-                  <DatePicker
-                    label="Target Deadline"
-                    value={value}
-                    onChange={onChange}
-                    error={errors.target_deadline?.message}
-                  />
-                )}
-              />
-            </View>
-          </View>
-
-          <Controller
-            control={control}
-            name="is_template"
-            render={({ field: { value, onChange } }) => (
-              <SwitchRow
-                bordered
-                label="Save as Reusable Template"
-                description="Clone this project & its tasks anytime"
-                value={value}
-                onValueChange={onChange}
-              />
-            )}
-          />
-
+    <BottomSheet
+      visible={visible}
+      tall
+      title={editingProject ? "Edit Project" : "New Project"}
+      subtitle="Organize quests, milestones, and target deadlines."
+      onClose={onClose}
+      footer={
+        <>
           {submitError ? <RNText style={styles.submitError}>{submitError}</RNText> : null}
-
           <Button
             label={isSubmitting ? "Saving..." : editingProject ? "Save Changes" : "Create Project"}
+            variant="accent"
             loading={isSubmitting}
             disabled={!isValid || isSubmitting}
             onPress={() => void onSubmit()}
           />
-        </ScrollView>
-      </ModalSafeArea>
-    </Modal>
+        </>
+      }
+    >
+      <Controller
+        control={control}
+        name="title"
+        render={({ field: { value, onChange, onBlur } }) => (
+          <Input
+            label="Project Title"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="e.g. Spine v1 Launch"
+            error={errors.title?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="description"
+        render={({ field: { value, onChange } }) => (
+          <MarkdownEditor
+            label="Description (Markdown)"
+            value={value}
+            onChangeText={onChange}
+            placeholder="Goal, milestones, or scope..."
+            error={errors.description?.message}
+          />
+        )}
+      />
+
+      <View style={styles.twoCol}>
+        <View style={{ flex: 1 }}>
+          <Controller
+            control={control}
+            name="status"
+            render={({ field: { value, onChange } }) => (
+              <Select
+                label="Status"
+                value={value}
+                options={PROJECT_STATUS_OPTIONS}
+                onChange={onChange}
+                error={errors.status?.message}
+              />
+            )}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Controller
+            control={control}
+            name="target_deadline"
+            render={({ field: { value, onChange } }) => (
+              <DatePicker
+                label="Target Deadline"
+                value={value}
+                onChange={onChange}
+                error={errors.target_deadline?.message}
+              />
+            )}
+          />
+        </View>
+      </View>
+
+      <Controller
+        control={control}
+        name="is_template"
+        render={({ field: { value, onChange } }) => (
+          <SwitchRow
+            bordered
+            label="Save as Reusable Template"
+            description="Clone this project & its tasks anytime"
+            value={value}
+            onValueChange={onChange}
+          />
+        )}
+      />
+    </BottomSheet>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: palette.bg },
-    content: { padding: 16, gap: 12, paddingBottom: 40 },
     twoCol: { flexDirection: "row", gap: 10 },
-    switchRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
-    },
     submitError: { color: palette.danger, fontSize: 13, fontWeight: "600" },
   });

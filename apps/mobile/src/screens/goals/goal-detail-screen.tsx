@@ -6,16 +6,25 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { GoalFormModal } from "../../components/goals/goal-form-modal";
-import { NavHeader, Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
+import {
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  ProgressBar,
+  StatTile,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { NavHeader, Screen, SectionLabel } from "../../components/primitives";
 import {
   Badge,
   Button,
-  Card,
   ErrorBanner,
   Input,
   LoadingState,
   MarkdownPreview,
-  Select,
   Text,
 } from "../../components/ui";
 import {
@@ -25,8 +34,16 @@ import {
   numericProgressSchema,
 } from "../../schemas/app-form-schemas";
 import { useGoalsStore } from "../../state/goals-store";
-import { useThemePalette, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
+
+const STATUS_OPTIONS: readonly { value: GoalStatus; label: string }[] = [
+  { value: "ACTIVE", label: "Active" },
+  { value: "PAUSED", label: "Paused" },
+  { value: "COMPLETED", label: "Done" },
+  { value: "ARCHIVED", label: "Archive" },
+];
 
 export function GoalDetailScreen({ goalId }: { goalId: string }) {
   const palette = useThemePalette();
@@ -48,6 +65,9 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
   } = useGoalsStore();
 
   const [editOpen, setEditOpen] = useState(false);
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+  const [milestoneSort, setMilestoneSort] = useState<TableSort>({ key: "status", dir: "asc" });
+  const goalsAccent = getModuleAccent("goals", palette.isDark).fg;
 
   const milestoneForm = useForm<AddMilestoneValues>({
     resolver: zodResolver(addMilestoneSchema),
@@ -70,31 +90,108 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
 
   if (!item) {
     return (
-      <Screen header={<NavHeader title="Goal" onBack={() => router.back()} />}>
+      <Screen header={<NavHeader title="Campaign" onBack={() => router.back()} />}>
         {loading ? (
-          <LoadingState label="Loading goal..." />
+          <LoadingState label="Loading campaign..." />
         ) : (
-          <Card>
+          <HudCard>
             <Text variant="muted">Goal not found.</Text>
-          </Card>
+          </HudCard>
         )}
       </Screen>
     );
   }
 
   const { payload: p, progress } = item;
+  const paceColor =
+    progress.paceStatus === "AHEAD"
+      ? palette.success
+      : progress.paceStatus === "ON_TRACK"
+        ? goalsAccent
+        : progress.paceStatus === "BEHIND"
+          ? palette.warning
+          : progress.paceStatus === "OVERDUE"
+            ? palette.danger
+            : palette.fgMuted;
+
   const displayCurrent = p.is_currency_paise
     ? `₹${Math.round(progress.currentValue / 100).toLocaleString("en-IN")}`
     : `${progress.currentValue} ${p.unit}`;
   const displayTarget = p.is_currency_paise
     ? `₹${Math.round(progress.targetValue / 100).toLocaleString("en-IN")}`
     : `${progress.targetValue} ${p.unit}`;
+  const daysLabel =
+    progress.daysRemaining >= 0
+      ? `${progress.daysRemaining}d left`
+      : `${Math.abs(progress.daysRemaining)}d overdue`;
+
+  const sortedMilestones = [...p.milestones].sort((a, b) => {
+    let cmp = 0;
+    if (milestoneSort.key === "title") {
+      cmp = a.title.localeCompare(b.title);
+    } else {
+      cmp = Number(a.completed) - Number(b.completed);
+    }
+    return milestoneSort.dir === "asc" ? cmp : -cmp;
+  });
+
+  type MilestoneRow = (typeof p.milestones)[number];
+  const milestoneColumns: DataColumn<MilestoneRow>[] = [
+    {
+      key: "status",
+      label: "Done",
+      width: 52,
+      sortable: true,
+      align: "center",
+      render: (m) => (
+        <Ionicons
+          name={m.completed ? "checkmark-circle" : "ellipse-outline"}
+          size={19}
+          color={m.completed ? goalsAccent : palette.fgMuted}
+        />
+      ),
+    },
+    {
+      key: "title",
+      label: "Milestone",
+      sortable: true,
+      render: (m) => (
+        <CellText strike={m.completed} muted={m.completed}>
+          {m.title}
+        </CellText>
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      width: 36,
+      align: "right",
+      render: (m) => (
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            Alert.alert("Remove Milestone?", `Delete "${m.title}"?`, [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Remove",
+                style: "destructive",
+                onPress: () => void removeMilestone(goalId, m.id),
+              },
+            ]);
+          }}
+          hitSlop={8}
+        >
+          <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
+        </Pressable>
+      ),
+    },
+  ];
 
   return (
     <Screen
       header={
         <NavHeader
-          title="Goal"
+          title="Campaign"
           onBack={() => router.back()}
           right={
             <Pressable onPress={() => setEditOpen(true)} style={styles.editBtn}>
@@ -106,7 +203,7 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
     >
       <View style={styles.stack}>
         <ErrorBanner message={error} onDismiss={clearError} />
-        <Card style={styles.card}>
+        <HudCard accent={paceColor}>
           <View style={styles.rowBetween}>
             <View style={styles.badges}>
               <Badge label={p.category} />
@@ -116,83 +213,66 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                 inverted={progress.paceStatus === "AHEAD" || progress.paceStatus === "OVERDUE"}
               />
             </View>
-            <RNText style={styles.percent}>{progress.percent}%</RNText>
+            <RNText style={[styles.percent, { color: paceColor }, TABULAR_NUMS]}>
+              {progress.percent}%
+            </RNText>
           </View>
+
           <Text variant="title">{p.title}</Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress.percent}%` }]} />
+
+          <ProgressBar pct={progress.percent} color={paceColor} height={10} />
+
+          <View style={styles.statsRow}>
+            <StatTile
+              icon="trophy-outline"
+              label="Current"
+              value={`${displayCurrent} / ${displayTarget}`}
+              color={paceColor}
+            />
+            <StatTile
+              icon="speedometer-outline"
+              label="Expected"
+              value={`${progress.expectedPercent}%`}
+            />
+            <StatTile
+              icon="time-outline"
+              label="Timeline"
+              value={daysLabel}
+              color={progress.daysRemaining < 0 ? palette.danger : palette.fg}
+            />
           </View>
-          <View style={styles.rowBetween}>
-            <RNText style={styles.meta}>
-              {displayCurrent} / {displayTarget}
-            </RNText>
-            <RNText style={styles.meta}>
-              Expected {progress.expectedPercent}% ·{" "}
-              {progress.daysRemaining >= 0
-                ? `${progress.daysRemaining}d left`
-                : `${Math.abs(progress.daysRemaining)}d overdue`}
-            </RNText>
-          </View>
+
           {progress.sourceLabel ? (
             <View style={styles.sourcePill}>
               <Ionicons name="sync-outline" size={13} color={palette.fgMuted} />
               <RNText style={styles.sourceText}>{progress.sourceLabel}</RNText>
             </View>
           ) : null}
-        </Card>
+        </HudCard>
 
-        <Select
-          label="Status"
+        <SectionLabel label="Campaign Status" />
+        <ChipRow
+          options={STATUS_OPTIONS}
           value={p.status}
-          onChange={(next) => void updateGoal(goalId, { status: next as GoalStatus })}
-          options={[
-            { value: "ACTIVE", label: "Active" },
-            { value: "PAUSED", label: "Paused" },
-            { value: "COMPLETED", label: "Done" },
-            { value: "ARCHIVED", label: "Archive" },
-          ]}
+          onChange={(next) => void updateGoal(goalId, { status: next })}
+          accent={goalsAccent}
         />
 
         {p.mode === "MILESTONE" ? (
           <>
-            <SectionLabel label="Milestones" />
-            <Card style={styles.card}>
-              {p.milestones.length === 0 ? (
-                <Text variant="muted">No milestones yet. Add one below.</Text>
-              ) : (
-                p.milestones.map((m) => (
-                  <View key={m.id} style={styles.milestoneRow}>
-                    <Pressable
-                      onPress={() => void toggleMilestone(goalId, m.id)}
-                      style={styles.milestoneToggle}
-                    >
-                      <Ionicons
-                        name={m.completed ? "checkbox" : "square-outline"}
-                        size={20}
-                        color={m.completed ? palette.fgMuted : palette.fg}
-                      />
-                      <RNText style={[styles.milestoneTitle, m.completed && styles.milestoneDone]}>
-                        {m.title}
-                      </RNText>
-                    </Pressable>
-                    <Pressable
-                      onPress={() =>
-                        Alert.alert("Remove Milestone?", `Delete "${m.title}"?`, [
-                          { text: "Cancel", style: "cancel" },
-                          {
-                            text: "Remove",
-                            style: "destructive",
-                            onPress: () => void removeMilestone(goalId, m.id),
-                          },
-                        ])
-                      }
-                      hitSlop={8}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={palette.fgMuted} />
-                    </Pressable>
-                  </View>
-                ))
-              )}
+            <DataTable
+              title="Milestones"
+              rows={sortedMilestones}
+              columns={milestoneColumns}
+              rowKey={(m) => m.id}
+              onRowPress={(m) => void toggleMilestone(goalId, m.id)}
+              density={density}
+              onDensityChange={setDensity}
+              sort={milestoneSort}
+              onSortChange={setMilestoneSort}
+              emptyLabel="No milestones yet. Add one below."
+            />
+            <HudCard>
               <View style={styles.inlineAdd}>
                 <View style={styles.flex}>
                   <Controller
@@ -212,6 +292,7 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                 <Button
                   label="Add"
                   size="sm"
+                  variant="accent"
                   loading={saving}
                   onPress={() =>
                     void milestoneForm.handleSubmit(async (values) => {
@@ -221,12 +302,12 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                   }
                 />
               </View>
-            </Card>
+            </HudCard>
           </>
         ) : p.auto_source === "NONE" ? (
           <>
             <SectionLabel label="Update Progress" />
-            <Card style={styles.card}>
+            <HudCard>
               <View style={styles.inlineAdd}>
                 <View style={styles.flex}>
                   <Controller
@@ -249,6 +330,7 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                 <Button
                   label="Update"
                   size="sm"
+                  variant="accent"
                   loading={saving}
                   onPress={() =>
                     void progressForm.handleSubmit(async (values) => {
@@ -260,35 +342,35 @@ export function GoalDetailScreen({ goalId }: { goalId: string }) {
                   }
                 />
               </View>
-            </Card>
+            </HudCard>
           </>
         ) : null}
 
         {p.why_md ? (
           <>
             <SectionLabel label="Why This Matters" />
-            <Card>
+            <HudCard accent={goalsAccent}>
               <MarkdownPreview markdown={p.why_md} />
-            </Card>
+            </HudCard>
           </>
         ) : null}
 
         {p.anti_goals.length > 0 ? (
           <>
             <SectionLabel label="Anti-Goals" />
-            <Card style={styles.card}>
+            <HudCard accent={palette.danger}>
               {p.anti_goals.map((ag) => (
                 <RNText key={`ag-${ag}`} style={styles.antiGoalText}>
                   ✕ {ag}
                 </RNText>
               ))}
-            </Card>
+            </HudCard>
           </>
         ) : null}
 
         <Button
           label="Delete Goal"
-          variant="outline"
+          variant="danger"
           onPress={() => {
             void deleteGoal(goalId).then(() => router.back());
           }}
@@ -330,15 +412,8 @@ const createStyles = (palette: ThemePalette) =>
       gap: 8,
     },
     badges: { flexDirection: "row", gap: 6, flexWrap: "wrap", flex: 1 },
-    percent: { fontSize: 18, fontWeight: "800", color: palette.fg },
-    progressTrack: {
-      height: 8,
-      borderRadius: 999,
-      backgroundColor: palette.surfaceAlt,
-      overflow: "hidden",
-    },
-    progressFill: { height: "100%", borderRadius: 999, backgroundColor: palette.invertedBg },
-    meta: { fontSize: 12, color: palette.fgMuted, fontWeight: "500" },
+    percent: { fontSize: 20, fontWeight: "900", fontFamily: MONO_FONT },
+    statsRow: { flexDirection: "row", gap: 8 },
     sourcePill: {
       flexDirection: "row",
       alignItems: "center",
@@ -347,19 +422,9 @@ const createStyles = (palette: ThemePalette) =>
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: 6,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
     },
     sourceText: { fontSize: 11.5, color: palette.fgMuted, fontWeight: "600" },
-    milestoneRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingVertical: 4,
-      gap: 10,
-    },
-    milestoneToggle: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
-    milestoneTitle: { fontSize: 14, color: palette.fg, flex: 1 },
-    milestoneDone: { textDecorationLine: "line-through", color: palette.fgMuted },
-    inlineAdd: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+    inlineAdd: { flexDirection: "row", alignItems: "center", gap: 8 },
     antiGoalText: { fontSize: 13.5, color: palette.fgMuted, lineHeight: 20 },
   });

@@ -1,10 +1,23 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
+import {
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+} from "../components/hud";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Badge, Button, Card, ErrorBanner, Text } from "../components/ui";
+import { Badge, Button, ErrorBanner, Text } from "../components/ui";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useXpStore } from "../state/xp-store";
+import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 function formatDate(ms: number): string {
@@ -17,6 +30,7 @@ function formatDate(ms: number): string {
 }
 
 export function SessionsScreen() {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const {
     sessions,
@@ -27,16 +41,79 @@ export function SessionsScreen() {
     revokeSession,
     revokeOtherSessions,
   } = useAuthStore();
+  const { summary: xpSummary, loadXp } = useXpStore();
   const router = useRouter();
 
   const [activeTarget, setActiveTarget] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+  const [sort, setSort] = useState<TableSort>({ key: "created", dir: "desc" });
+
+  const accent = getModuleAccent("today", palette.isDark).fg;
 
   useEffect(() => {
     clearError();
     void loadSessions();
-  }, [clearError, loadSessions]);
+    void loadXp();
+  }, [clearError, loadSessions, loadXp]);
 
   const otherCount = sessions.filter((s) => !s.is_current).length;
+
+  const sortedSessions = useMemo(() => {
+    const copy = [...sessions];
+    copy.sort((a, b) => {
+      let cmp = 0;
+      if (sort.key === "id") {
+        cmp = a.id.localeCompare(b.id);
+      } else if (sort.key === "expires") {
+        cmp = a.expires_at_ms - b.expires_at_ms;
+      } else {
+        cmp = a.created_at_ms - b.created_at_ms;
+      }
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [sessions, sort]);
+
+  const sessionColumns = useMemo<DataColumn<(typeof sessions)[number]>[]>(
+    () => [
+      {
+        key: "id",
+        label: "Session",
+        sortable: true,
+        render: (s) => (
+          <CellText mono color={s.is_current ? accent : undefined}>
+            {s.id.slice(0, 8)}
+            {s.is_current ? " ★" : ""}
+          </CellText>
+        ),
+      },
+      {
+        key: "created",
+        label: "Signed In",
+        width: 105,
+        sortable: true,
+        render: (s) => (
+          <CellText muted mono>
+            {formatDate(s.created_at_ms)}
+          </CellText>
+        ),
+      },
+      {
+        key: "expires",
+        label: "Expires",
+        width: 105,
+        align: "right",
+        sortable: true,
+        render: (s) => (
+          <CellText muted mono>
+            {formatDate(s.expires_at_ms)}
+          </CellText>
+        ),
+      },
+    ],
+    [accent],
+  );
 
   async function handleRevokeSession(id: string) {
     setActiveTarget(id);
@@ -94,33 +171,63 @@ export function SessionsScreen() {
         />
       }
     >
-      <View style={styles.intro}>
-        <Text variant="title">Signed-in devices</Text>
-        <Text variant="muted">
-          Review active sessions for your Spine account and revoke any device you no longer use.
-        </Text>
-      </View>
+      <HudHero
+        kicker="Account Security"
+        title="Signed-in Devices"
+        summary={xpSummary}
+        accent={accent}
+        stats={[
+          { label: "Active", value: `${sessions.length}`, color: accent },
+          { label: "Other Devices", value: `${otherCount}` },
+        ]}
+      />
 
       <ErrorBanner message={apiError} onDismiss={clearError} />
+
+      <ChipRow<"cards" | "table">
+        value={viewMode}
+        onChange={setViewMode}
+        accent={accent}
+        options={[
+          { value: "cards", label: `Cards (${sessions.length})` },
+          { value: "table", label: "Table View" },
+        ]}
+      />
 
       <SectionLabel label={`${sessions.length} Active`} />
 
       {sessions.length === 0 ? (
-        <Card>
-          <Text variant="muted">
-            {loading ? "Loading sessions..." : "No active sessions found."}
-          </Text>
-        </Card>
+        <HudEmpty
+          icon="phone-portrait-outline"
+          title={loading ? "Loading sessions..." : "No active sessions"}
+          hint="Active signed-in devices will appear here."
+        />
+      ) : viewMode === "table" ? (
+        <DataTable
+          title="Device Sessions"
+          rows={sortedSessions}
+          columns={sessionColumns}
+          rowKey={(item) => item.id}
+          density={density}
+          onDensityChange={setDensity}
+          sort={sort}
+          onSortChange={setSort}
+          onRowPress={(item) => confirmRevokeSession(item.id, item.is_current)}
+        />
       ) : (
-        sessions.map((item) => (
-          <Card key={item.id}>
+        sortedSessions.map((item) => (
+          <HudCard key={item.id} accent={item.is_current ? accent : undefined}>
             <View style={styles.rowHeader}>
               <View style={styles.rowInfo}>
                 <Text variant="subtitle">Session {item.id.slice(0, 8)}</Text>
-                <Text variant="muted">Signed in {formatDate(item.created_at_ms)}</Text>
-                <Text variant="caption">Expires {formatDate(item.expires_at_ms)}</Text>
+                <Text variant="muted" style={TABULAR_NUMS}>
+                  Signed in {formatDate(item.created_at_ms)}
+                </Text>
+                <Text variant="caption" style={TABULAR_NUMS}>
+                  Expires {formatDate(item.expires_at_ms)}
+                </Text>
               </View>
-              {item.is_current ? <Badge label="Current" /> : null}
+              {item.is_current ? <Badge label="Current" tone="accent" /> : null}
             </View>
             <Button
               label={
@@ -130,13 +237,13 @@ export function SessionsScreen() {
                     ? "Sign Out This Device"
                     : "Revoke Session"
               }
-              variant="outline"
+              variant={item.is_current ? "danger" : "outline"}
               size="sm"
               loading={activeTarget === item.id}
               disabled={loading}
               onPress={() => confirmRevokeSession(item.id, item.is_current)}
             />
-          </Card>
+          </HudCard>
         ))
       )}
 
@@ -147,7 +254,7 @@ export function SessionsScreen() {
               ? "Revoking..."
               : `Sign Out ${otherCount} Other Device${otherCount > 1 ? "s" : ""}`
           }
-          variant="outline"
+          variant="danger"
           loading={activeTarget === "others"}
           disabled={loading}
           onPress={confirmRevokeOthers}

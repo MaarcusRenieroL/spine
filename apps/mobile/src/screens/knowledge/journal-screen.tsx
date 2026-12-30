@@ -4,38 +4,18 @@ import type { JournalAttachment, JournalTemplate } from "@spine/types";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, Text as RNText, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { BottomSheet, HudCard, HudHero } from "../../components/hud";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
-import {
-  ModalSafeArea,
-  NavHeader,
-  Screen,
-  SectionLabel,
-  SwitchRow,
-} from "../../components/primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  DatePicker,
-  ErrorBanner,
-  Text,
-  TimePicker,
-} from "../../components/ui";
+import { NavHeader, Screen, SectionLabel, SwitchRow } from "../../components/primitives";
+import { Badge, Button, DatePicker, ErrorBanner, Text, TimePicker } from "../../components/ui";
 import { JOURNAL_TEMPLATES } from "../../lib/knowledge-markdown-io";
 import { setNightlyJournalReminder } from "../../lib/notifications";
-import { useAlertStore } from "../../state/alert-store";
 import { useKnowledgeStore } from "../../state/knowledge-store";
 import { useVaultKeyStore } from "../../state/vault-key-store";
+import { useXpStore } from "../../state/xp-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 function shiftIsoDate(iso: string, deltaDays: number): string {
@@ -57,6 +37,7 @@ export function JournalScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const knowledgeAccent = getModuleAccent("knowledge", palette.isDark);
 
   const journalEntries = useKnowledgeStore((s) => s.journalEntries);
   const journalPrefs = useKnowledgeStore((s) => s.journalPrefs);
@@ -68,11 +49,16 @@ export function JournalScreen() {
   const decryptJournalBody = useKnowledgeStore((s) => s.decryptJournalBody);
   const updateJournalPrefs = useKnowledgeStore((s) => s.updateJournalPrefs);
   const vaultUnlocked = useVaultKeyStore((s) => s.unlocked);
+  const { summary: xpSummary, loadXp } = useXpStore();
 
   const todayIso = toDateString();
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [mode, setMode] = useState<"EDIT" | "PREVIEW">("EDIT");
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    void loadXp();
+  }, [loadXp]);
 
   const entry = useMemo(
     () => journalEntries.find((e) => e.entryDate === selectedDate) ?? null,
@@ -112,6 +98,10 @@ export function JournalScreen() {
   const weekDays = useMemo(() => getWeekStrip(selectedDate), [selectedDate]);
   const entryDatesSet = useMemo(
     () => new Set(journalEntries.map((e) => e.entryDate)),
+    [journalEntries],
+  );
+  const encryptedCount = useMemo(
+    () => journalEntries.filter((e) => e.isEncrypted).length,
     [journalEntries],
   );
 
@@ -168,10 +158,12 @@ export function JournalScreen() {
             <View style={styles.headerRight}>
               <Pressable
                 onPress={() => setMode((m) => (m === "EDIT" ? "PREVIEW" : "EDIT"))}
-                style={styles.modePill}
+                style={[styles.modePill, { backgroundColor: knowledgeAccent.fg }]}
                 hitSlop={6}
               >
-                <RNText style={styles.modePillText}>{mode === "EDIT" ? "Preview" : "Edit"}</RNText>
+                <RNText style={[styles.modePillText, { color: palette.accentFg }]}>
+                  {mode === "EDIT" ? "Preview" : "Edit"}
+                </RNText>
               </Pressable>
               <Pressable onPress={() => setSettingsOpen(true)} hitSlop={8} style={styles.iconBtn}>
                 <Ionicons name="settings-outline" size={18} color={palette.fg} />
@@ -182,9 +174,25 @@ export function JournalScreen() {
       }
     >
       <View style={styles.stack}>
+        <HudHero
+          kicker="Zero-Knowledge Journal"
+          title={selectedDate}
+          summary={xpSummary}
+          accent={knowledgeAccent.fg}
+          stats={[
+            { label: "Entries", value: `${journalEntries.length}`, color: knowledgeAccent.fg },
+            { label: "Encrypted", value: `${encryptedCount}` },
+            {
+              label: "Today",
+              value: entryDatesSet.has(todayIso) ? "Logged" : "Open",
+              color: entryDatesSet.has(todayIso) ? palette.success : palette.fgMuted,
+            },
+          ]}
+        />
+
         <ErrorBanner message={error} onDismiss={clearError} />
 
-        <Card style={styles.dateCard}>
+        <HudCard accent={knowledgeAccent.fg} style={styles.dateCard}>
           <View style={styles.dateHeaderRow}>
             <Pressable
               onPress={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
@@ -219,14 +227,22 @@ export function JournalScreen() {
                 <Pressable
                   key={iso}
                   onPress={() => setSelectedDate(iso)}
-                  style={[styles.dayCell, active && styles.dayCellActive]}
+                  style={[
+                    styles.dayCell,
+                    active && {
+                      backgroundColor: knowledgeAccent.fg,
+                      borderColor: knowledgeAccent.fg,
+                    },
+                  ]}
                 >
-                  <RNText style={[styles.dayNum, active && styles.dayNumActive]}>{dayNum}</RNText>
+                  <RNText style={[styles.dayNum, active && { color: palette.accentFg }]}>
+                    {dayNum}
+                  </RNText>
                   <View
                     style={[
                       styles.dayDot,
                       hasEntry
-                        ? { backgroundColor: active ? palette.invertedFg : palette.accent }
+                        ? { backgroundColor: active ? palette.accentFg : knowledgeAccent.fg }
                         : { backgroundColor: "transparent" },
                     ]}
                   />
@@ -234,18 +250,18 @@ export function JournalScreen() {
               );
             })}
           </View>
-        </Card>
+        </HudCard>
 
         {decrypted.locked ? (
-          <Card style={styles.lockedCard}>
-            <Ionicons name="lock-closed" size={26} color={palette.accent} />
+          <HudCard accent={palette.warning} style={styles.lockedCard}>
+            <Ionicons name="lock-closed" size={26} color={knowledgeAccent.fg} />
             <Text variant="subtitle">Encrypted Journal Entry</Text>
             <Text variant="muted">
               This entry is encrypted with your Vault DEK (AES-256-GCM). Unlock Vault to read or
               edit.
             </Text>
-            <Button label="Unlock Vault" onPress={() => router.push("/vault")} />
-          </Card>
+            <Button label="Unlock Vault" variant="accent" onPress={() => router.push("/vault")} />
+          </HudCard>
         ) : (
           <>
             <ScrollView
@@ -259,9 +275,15 @@ export function JournalScreen() {
                   <Pressable
                     key={tplKey}
                     onPress={() => applyTemplate(tplKey)}
-                    style={[styles.tplPill, active && styles.tplPillActive]}
+                    style={[
+                      styles.tplPill,
+                      active && {
+                        backgroundColor: knowledgeAccent.fg,
+                        borderColor: knowledgeAccent.fg,
+                      },
+                    ]}
                   >
-                    <RNText style={[styles.tplText, active && styles.tplTextActive]}>
+                    <RNText style={[styles.tplText, active && { color: palette.accentFg }]}>
                       {JOURNAL_TEMPLATES[tplKey].label}
                     </RNText>
                   </Pressable>
@@ -269,7 +291,7 @@ export function JournalScreen() {
               })}
             </ScrollView>
 
-            <Card style={styles.metricsCard}>
+            <HudCard accent={knowledgeAccent.fg} style={styles.metricsCard}>
               <View style={styles.metricRow}>
                 <RNText style={styles.metricLabel}>Mood</RNText>
                 <View style={styles.scoreRow}>
@@ -279,9 +301,15 @@ export function JournalScreen() {
                       <Pressable
                         key={`m-${n}`}
                         onPress={() => setDraftMood(n)}
-                        style={[styles.scoreBtn, active && styles.scoreBtnActive]}
+                        style={[
+                          styles.scoreBtn,
+                          active && {
+                            backgroundColor: knowledgeAccent.fg,
+                            borderColor: knowledgeAccent.fg,
+                          },
+                        ]}
                       >
-                        <RNText style={[styles.scoreText, active && styles.scoreTextActive]}>
+                        <RNText style={[styles.scoreText, active && { color: palette.accentFg }]}>
                           {n}
                         </RNText>
                       </Pressable>
@@ -299,9 +327,15 @@ export function JournalScreen() {
                       <Pressable
                         key={`e-${n}`}
                         onPress={() => setDraftEnergy(n)}
-                        style={[styles.scoreBtn, active && styles.scoreBtnActive]}
+                        style={[
+                          styles.scoreBtn,
+                          active && {
+                            backgroundColor: knowledgeAccent.fg,
+                            borderColor: knowledgeAccent.fg,
+                          },
+                        ]}
                       >
-                        <RNText style={[styles.scoreText, active && styles.scoreTextActive]}>
+                        <RNText style={[styles.scoreText, active && { color: palette.accentFg }]}>
                           {n}
                         </RNText>
                       </Pressable>
@@ -324,7 +358,7 @@ export function JournalScreen() {
                   <Ionicons
                     name={draftEncrypted ? "lock-closed" : "lock-open-outline"}
                     size={14}
-                    color={draftEncrypted ? palette.accent : palette.fgMuted}
+                    color={draftEncrypted ? knowledgeAccent.fg : palette.fgMuted}
                   />
                   <RNText style={styles.encryptText}>
                     {draftEncrypted ? "AES-256-GCM Encrypted" : "Plaintext (Tap to Encrypt)"}
@@ -333,14 +367,15 @@ export function JournalScreen() {
                 <Button
                   label={saving ? "Saving..." : "Save Entry"}
                   size="sm"
+                  variant="accent"
                   loading={saving}
                   disabled={saving}
                   onPress={() => void handleSave()}
                 />
               </View>
-            </Card>
+            </HudCard>
 
-            <Card>
+            <HudCard>
               {mode === "EDIT" ? (
                 <TextInput
                   value={draftBody}
@@ -354,10 +389,10 @@ export function JournalScreen() {
               ) : (
                 <RichMarkdownView markdown={draftBody} />
               )}
-            </Card>
+            </HudCard>
 
             <SectionLabel label={`Attachments (${entry?.attachments.length ?? 0})`} />
-            <Card style={styles.attachCard}>
+            <HudCard accent={palette.borderStrong} style={styles.attachCard}>
               <View style={styles.attachActions}>
                 <Button
                   label="+ Photo"
@@ -396,53 +431,46 @@ export function JournalScreen() {
                   </Pressable>
                 </View>
               ))}
-            </Card>
+            </HudCard>
           </>
         )}
       </View>
 
-      <Modal
+      <BottomSheet
         visible={settingsOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setSettingsOpen(false)}
+        title="Journal Settings"
+        subtitle="Encryption & nightly action gate"
+        onClose={() => setSettingsOpen(false)}
+        footer={<Button label="Done" variant="accent" onPress={() => setSettingsOpen(false)} />}
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Text variant="subtitle">Journal Settings</Text>
-            <Button label="Done" size="sm" onPress={() => setSettingsOpen(false)} />
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody}>
-            <SwitchRow
-              label="Encrypt New Entries by Default"
-              description="Uses Vault DEK (AES-256-GCM + XChaCha20). Requires Vault unlocked."
-              value={journalPrefs.encryptByDefault}
-              onValueChange={(v) => void updateJournalPrefs({ encryptByDefault: v })}
-            />
-            <SwitchRow
-              label="Nightly Journal Blocking Alert"
-              description="Triggers an Action Gate if today's journal entry hasn't been logged."
-              value={journalPrefs.nightlyAlertEnabled}
-              onValueChange={(v) => {
-                void updateJournalPrefs({ nightlyAlertEnabled: v });
-                void setNightlyJournalReminder(v, journalPrefs.nightlyCutoffHhmm);
-              }}
-            />
-            <TimePicker
-              label="Nightly Cutoff Time"
-              value={journalPrefs.nightlyCutoffHhmm}
-              onChange={(hhmm) => {
-                if (!hhmm) return;
-                void updateJournalPrefs({ nightlyCutoffHhmm: hhmm });
-                // Keep the armed reminder on the new cutoff time.
-                if (journalPrefs.nightlyAlertEnabled) {
-                  void setNightlyJournalReminder(true, hhmm);
-                }
-              }}
-            />
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+        <SwitchRow
+          label="Encrypt New Entries by Default"
+          description="Uses Vault DEK (AES-256-GCM + XChaCha20). Requires Vault unlocked."
+          value={journalPrefs.encryptByDefault}
+          onValueChange={(v) => void updateJournalPrefs({ encryptByDefault: v })}
+        />
+        <SwitchRow
+          label="Nightly Journal Blocking Alert"
+          description="Triggers an Action Gate if today's journal entry hasn't been logged."
+          value={journalPrefs.nightlyAlertEnabled}
+          onValueChange={(v) => {
+            void updateJournalPrefs({ nightlyAlertEnabled: v });
+            void setNightlyJournalReminder(v, journalPrefs.nightlyCutoffHhmm);
+          }}
+        />
+        <TimePicker
+          label="Nightly Cutoff Time"
+          value={journalPrefs.nightlyCutoffHhmm}
+          onChange={(hhmm) => {
+            if (!hhmm) return;
+            void updateJournalPrefs({ nightlyCutoffHhmm: hhmm });
+            // Keep the armed reminder on the new cutoff time.
+            if (journalPrefs.nightlyAlertEnabled) {
+              void setNightlyJournalReminder(true, hhmm);
+            }
+          }}
+        />
+      </BottomSheet>
     </Screen>
   );
 }
@@ -460,12 +488,11 @@ const createStyles = (palette: ThemePalette) =>
       justifyContent: "center",
     },
     modePill: {
-      paddingHorizontal: 11,
-      paddingVertical: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
       borderRadius: 999,
-      backgroundColor: palette.invertedBg,
     },
-    modePillText: { fontSize: 12, fontWeight: "700", color: palette.invertedFg },
+    modePillText: { fontSize: 12, fontWeight: "800" },
     dateCard: { gap: 12 },
     dateHeaderRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     navArrow: {
@@ -483,49 +510,45 @@ const createStyles = (palette: ThemePalette) =>
       alignItems: "center",
       paddingVertical: 8,
       borderRadius: 10,
-      backgroundColor: palette.surfaceAlt,
+      borderWidth: 1,
+      borderColor: palette.border,
+      backgroundColor: palette.bgSecondary,
       gap: 4,
     },
-    dayCellActive: { backgroundColor: palette.invertedBg },
     dayNum: { fontSize: 13, fontWeight: "700", color: palette.fg, ...TABULAR_NUMS },
-    dayNumActive: { color: palette.invertedFg },
     dayDot: { width: 5, height: 5, borderRadius: 2.5 },
     lockedCard: { alignItems: "center", gap: 10, padding: 20 },
     templateStrip: { gap: 8, paddingVertical: 2 },
     tplPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: palette.border,
       backgroundColor: palette.surface,
     },
-    tplPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    tplText: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted },
-    tplTextActive: { color: palette.invertedFg },
+    tplText: { fontSize: 12.5, fontWeight: "700", color: palette.fgMuted },
     metricsCard: { gap: 12 },
     metricRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    metricLabel: { fontSize: 13, fontWeight: "700", color: palette.fg },
+    metricLabel: { fontSize: 13, fontWeight: "800", color: palette.fg },
     scoreRow: { flexDirection: "row", gap: 6 },
     scoreBtn: {
       width: 32,
       height: 30,
-      borderRadius: 8,
+      borderRadius: 9,
       borderWidth: 1,
       borderColor: palette.border,
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
       alignItems: "center",
       justifyContent: "center",
     },
-    scoreBtnActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
     scoreText: { fontSize: 13, fontWeight: "700", color: palette.fg, ...TABULAR_NUMS },
-    scoreTextActive: { color: palette.invertedFg },
     encryptRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: 8,
-      paddingTop: 4,
+      paddingTop: 6,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: palette.border,
     },
@@ -536,16 +559,4 @@ const createStyles = (palette: ThemePalette) =>
     attachActions: { flexDirection: "row", gap: 8 },
     attachRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     attachLabel: { flex: 1, fontSize: 13, fontWeight: "600", color: palette.fg },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    modalBody: { padding: 16, gap: 16 },
   });

@@ -2,13 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { addDays, getTaskPayload, toDateString } from "@spine/core";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { HudCard, HudHero, ProgressBar, StatTile } from "../components/hud";
 import { ListGroup, ListRow, NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, LoadingState, Text } from "../components/ui";
 import { useHabitsStore } from "../state/habits-store";
 import { useKnowledgeStore } from "../state/knowledge-store";
 import { useTasksStore } from "../state/tasks-store";
+import { useXpStore } from "../state/xp-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 const JOURNAL_PROMPT = "What actually happened today?";
@@ -21,7 +24,9 @@ export function EndOfDayScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const reviewsAccent = getModuleAccent("reviews", palette.isDark).fg;
 
+  const { summary: xpSummary, loadXp } = useXpStore();
   const { routineView, loadHabits, toggleHabit } = useHabitsStore();
   const {
     views: taskViews,
@@ -50,7 +55,8 @@ export function EndOfDayScreen() {
     void loadHabits();
     void loadTasks();
     void loadKnowledge();
-  }, [loadHabits, loadTasks, loadKnowledge]);
+    void loadXp();
+  }, [loadHabits, loadTasks, loadKnowledge, loadXp]);
 
   const outstandingHabits = useMemo(
     () =>
@@ -117,6 +123,7 @@ export function EndOfDayScreen() {
 
   const habitsDone = routineView.completedCount;
   const habitsTotal = routineView.scheduledCount;
+  const habitPct = habitsTotal > 0 ? Math.round((habitsDone / habitsTotal) * 100) : 100;
 
   return (
     <Screen
@@ -126,16 +133,56 @@ export function EndOfDayScreen() {
         void loadHabits();
         void loadTasks();
         void loadKnowledge();
+        void loadXp();
       }}
     >
       <View style={styles.stack}>
         <ErrorBanner message={journalError} onDismiss={clearError} />
 
-        <View style={styles.summaryStrip}>
-          <SummaryStat label="HABITS" value={`${habitsDone}/${habitsTotal}`} />
-          <SummaryStat label="DONE" value={`${completedToday.length}`} />
-          <SummaryStat label="SLIPPED" value={`${slippedTasks.length}`} />
-        </View>
+        <HudHero
+          kicker="Daily Debrief"
+          title="End of Day"
+          summary={xpSummary}
+          accent={reviewsAccent}
+          stats={[
+            { label: "Habits", value: `${habitsDone}/${habitsTotal}`, color: reviewsAccent },
+            { label: "Done", value: `${completedToday.length}`, color: palette.success },
+            {
+              label: "Slipped",
+              value: `${slippedTasks.length}`,
+              color: slippedTasks.length > 0 ? palette.warning : palette.fg,
+            },
+          ]}
+        />
+
+        <HudCard accent={reviewsAccent}>
+          <View style={styles.statsGrid}>
+            <StatTile
+              icon="flame-outline"
+              label="Habit Rate"
+              value={`${habitPct}%`}
+              color={reviewsAccent}
+            />
+            <StatTile
+              icon="checkmark-done-outline"
+              label="Completed"
+              value={`${completedToday.length}`}
+              color={palette.success}
+            />
+            <StatTile
+              icon="alert-circle-outline"
+              label="Slipped"
+              value={`${slippedTasks.length}`}
+              color={slippedTasks.length > 0 ? palette.warning : palette.fg}
+            />
+            <StatTile
+              icon="calendar-outline"
+              label="Tomorrow"
+              value={`${tomorrowTopTasks.length}`}
+            />
+          </View>
+          <ProgressBar pct={habitPct} color={reviewsAccent} height={8} />
+        </HudCard>
 
         <SectionLabel
           label={`Habits — ${habitsDone} of ${habitsTotal} done${
@@ -156,13 +203,13 @@ export function EndOfDayScreen() {
             ))}
           </ListGroup>
         ) : (
-          <Card>
+          <HudCard>
             <Text variant="muted">
               {habitsTotal > 0
                 ? "Every habit is checked in. Day closed."
                 : "No habits are scheduled today."}
             </Text>
-          </Card>
+          </HudCard>
         )}
 
         <SectionLabel label={`Completed Today (${completedToday.length})`} />
@@ -180,9 +227,9 @@ export function EndOfDayScreen() {
             ))}
           </ListGroup>
         ) : (
-          <Card>
+          <HudCard>
             <Text variant="muted">Nothing completed today yet.</Text>
-          </Card>
+          </HudCard>
         )}
 
         <SectionLabel label={`Slipped — Overdue & Due Today (${slippedTasks.length})`} />
@@ -204,13 +251,13 @@ export function EndOfDayScreen() {
             ))}
           </ListGroup>
         ) : (
-          <Card>
+          <HudCard>
             <Text variant="muted">Nothing slipped — today's list is clear.</Text>
-          </Card>
+          </HudCard>
         )}
 
         <SectionLabel label="Journal" />
-        <Card style={styles.journalCard}>
+        <HudCard accent={reviewsAccent}>
           <Text variant="subtitle">{JOURNAL_PROMPT}</Text>
           {todaysBody.locked ? (
             <>
@@ -236,13 +283,14 @@ export function EndOfDayScreen() {
               <Button
                 label={journalSaving ? "Saving..." : "Save Entry"}
                 size="sm"
+                variant="accent"
                 loading={journalSaving}
                 disabled={journalSaving || journalDraft.trim().length === 0}
                 onPress={() => void onSaveJournal()}
               />
             </>
           )}
-        </Card>
+        </HudCard>
 
         <SectionLabel label="Tomorrow — Top 3" />
         {tomorrowTopTasks.length > 0 ? (
@@ -261,7 +309,7 @@ export function EndOfDayScreen() {
             ))}
           </ListGroup>
         ) : (
-          <Card>
+          <HudCard>
             <Text variant="muted">Tomorrow is empty. Add something tonight.</Text>
             <Button
               label="+ Add Task"
@@ -269,7 +317,7 @@ export function EndOfDayScreen() {
               variant="outline"
               onPress={() => router.push("/modules/tasks")}
             />
-          </Card>
+          </HudCard>
         )}
 
         {tasksLoading && allTasks.length === 0 ? <LoadingState label="Loading the day..." /> : null}
@@ -278,35 +326,8 @@ export function EndOfDayScreen() {
   );
 }
 
-function SummaryStat({ label, value }: { label: string; value: string }) {
-  const palette = useThemePalette();
-  const styles = useThemedStyles(createStyles);
-  return (
-    <View
-      style={[
-        styles.summaryStat,
-        { backgroundColor: palette.surface, borderColor: palette.border },
-      ]}
-    >
-      <RNText style={[styles.summaryValue, { color: palette.fg }]}>{value}</RNText>
-      <RNText style={[styles.summaryLabel, { color: palette.fgMuted }]}>{label}</RNText>
-    </View>
-  );
-}
-
-const createStyles = (palette: ThemePalette) =>
+const createStyles = (_palette: ThemePalette) =>
   StyleSheet.create({
     stack: { gap: 12 },
-    summaryStrip: { flexDirection: "row", gap: 10 },
-    summaryStat: {
-      flex: 1,
-      alignItems: "center",
-      gap: 2,
-      paddingVertical: 12,
-      borderRadius: 12,
-      borderWidth: 1,
-    },
-    summaryValue: { fontSize: 18, fontWeight: "800" },
-    summaryLabel: { fontSize: 11, fontWeight: "600", letterSpacing: 0.4 },
-    journalCard: { gap: 10 },
+    statsGrid: { flexDirection: "row", gap: 8 },
   });

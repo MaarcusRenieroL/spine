@@ -8,15 +8,19 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { copySensitiveToClipboard } from "../../lib/clipboard";
 import { useVaultStore } from "../../state/vault-store";
-import { MONO_FONT, useThemedStyles } from "../../theme/bw";
+import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
+import { HudCard, ProgressBar } from "../hud";
 import { ListGroup, ListRow, SectionLabel, SegmentedControl, SwitchRow } from "../primitives";
 import { Badge, Button, Card, Text } from "../ui";
 
 type GeneratorMode = "password" | "passphrase" | "pin";
 
 export function VaultGeneratorTab() {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const vaultAccent = getModuleAccent("vault", palette.isDark);
   const generatorHistory = useVaultStore((s) => s.generatorHistory);
   const recordGeneratedValue = useVaultStore((s) => s.recordGeneratedValue);
 
@@ -84,6 +88,9 @@ export function VaultGeneratorTab() {
   }, [regenerate]);
 
   const strength = classifyPasswordStrength(generated);
+  const strengthPct = Math.min(100, Math.round((strength.bits / 128) * 100));
+  const strengthColor =
+    strengthPct >= 75 ? palette.success : strengthPct >= 45 ? vaultAccent.fg : palette.danger;
 
   const handleCopy = (val: string) => {
     void copySensitiveToClipboard(val);
@@ -102,13 +109,14 @@ export function VaultGeneratorTab() {
         ]}
       />
 
-      <Card>
+      <HudCard accent={vaultAccent.fg}>
         <View style={styles.rowBetween}>
           <Badge label={`${strength.label} (${strength.bits} bits)`} inverted />
           {copiedMsg ? <RNText style={styles.copiedText}>{copiedMsg}</RNText> : null}
         </View>
+        <ProgressBar pct={strengthPct} color={strengthColor} height={6} />
         <View style={styles.outputBox}>
-          <RNText selectable style={styles.outputText}>
+          <RNText selectable style={[styles.outputText, TABULAR_NUMS]}>
             {generated}
           </RNText>
         </View>
@@ -117,10 +125,10 @@ export function VaultGeneratorTab() {
             <Button label="Regenerate" variant="outline" onPress={() => regenerate(true)} />
           </View>
           <View style={styles.flex}>
-            <Button label="Copy" onPress={() => handleCopy(generated)} />
+            <Button label="Copy" variant="accent" onPress={() => handleCopy(generated)} />
           </View>
         </View>
-      </Card>
+      </HudCard>
 
       {mode === "password" ? (
         <Card>

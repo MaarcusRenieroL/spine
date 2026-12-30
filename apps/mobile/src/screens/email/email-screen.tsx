@@ -1,32 +1,29 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isFollowUpDue, toDateString } from "@spine/core";
+import type { EmailReminderPayload } from "@spine/types";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  Alert,
-  Modal,
-  Pressable,
-  Text as RNText,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
-import { ModalSafeArea, Screen, SectionLabel } from "../../components/primitives";
 import {
-  Badge,
-  Button,
-  Card,
-  ErrorBanner,
-  HeroBanner,
-  Input,
-  Select,
-  Text,
-} from "../../components/ui";
-import { useCareerCrmStore } from "../../state/career-crm-store";
+  BottomSheet,
+  CellText,
+  ChipRow,
+  type DataColumn,
+  DataTable,
+  HudCard,
+  HudEmpty,
+  HudHero,
+  type TableDensity,
+  type TableSort,
+} from "../../components/hud";
+import { Screen, SectionLabel, SegmentedControl } from "../../components/primitives";
+import { Badge, Button, ErrorBanner, Input } from "../../components/ui";
+import { type CrmItem, useCareerCrmStore } from "../../state/career-crm-store";
+import { useXpStore } from "../../state/xp-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
@@ -46,6 +43,20 @@ const OUTREACH_TEMPLATES = [
   },
 ] as const;
 
+type EmailFilter = "ALL" | "DUE" | "WAITING" | "REPLIED" | "CLOSED";
+
+function statusRailColor(
+  em: CrmItem<EmailReminderPayload>,
+  todayIso: string,
+  accent: string,
+  palette: ThemePalette,
+): string {
+  if (isFollowUpDue(em.payload, todayIso)) return palette.danger;
+  if (em.payload.status === "REPLIED") return palette.success;
+  if (em.payload.status === "CLOSED") return palette.fgSubtle;
+  return accent;
+}
+
 const emailSchema = z.object({
   recipientName: z.string().trim().min(1, "Recipient is required").max(120),
   recipientEmail: z.string().max(200),
@@ -58,6 +69,7 @@ type EmailValues = z.infer<typeof emailSchema>;
 export function EmailScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const accent = getModuleAccent("email", palette.isDark).fg;
 
   const {
     emailReminders,
@@ -69,9 +81,14 @@ export function EmailScreen() {
     updateEmailStatus,
     deleteEmailReminder,
   } = useCareerCrmStore();
+  const { summary: xpSummary, loadXp } = useXpStore();
 
-  const [filter, setFilter] = useState<"ALL" | "DUE" | "WAITING" | "REPLIED">("ALL");
+  const [view, setView] = useState<"CARDS" | "TABLE">("CARDS");
+  const [filter, setFilter] = useState<EmailFilter>("ALL");
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+  const [sort, setSort] = useState<TableSort>({ key: "sent", dir: "desc" });
   const [addOpen, setAddOpen] = useState(false);
+  const [detailEmailId, setDetailEmailId] = useState<string | null>(null);
   const [copiedTpl, setCopiedTpl] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,7 +100,8 @@ export function EmailScreen() {
 
   useEffect(() => {
     void loadCareerCrm();
-  }, [loadCareerCrm]);
+    void loadXp();
+  }, [loadCareerCrm, loadXp]);
 
   const form = useForm<EmailValues>({
     resolver: zodResolver(emailSchema),
@@ -98,13 +116,109 @@ export function EmailScreen() {
   );
   const waitingCount = emailReminders.filter((e) => e.payload.status === "WAITING").length;
   const repliedCount = emailReminders.filter((e) => e.payload.status === "REPLIED").length;
+  const closedCount = emailReminders.filter((e) => e.payload.status === "CLOSED").length;
+
+  const filterOptions = useMemo<{ value: EmailFilter; label: string }[]>(
+    () => [
+      { value: "ALL", label: `All (${emailReminders.length})` },
+      { value: "DUE", label: `Due (${dueCount})` },
+      { value: "WAITING", label: `Waiting (${waitingCount})` },
+      { value: "REPLIED", label: `Replied (${repliedCount})` },
+      { value: "CLOSED", label: `Closed (${closedCount})` },
+    ],
+    [emailReminders.length, dueCount, waitingCount, repliedCount, closedCount],
+  );
 
   const filtered = useMemo(() => {
-    if (filter === "DUE") return emailReminders.filter((e) => isFollowUpDue(e.payload, todayIso));
-    if (filter === "WAITING") return emailReminders.filter((e) => e.payload.status === "WAITING");
-    if (filter === "REPLIED") return emailReminders.filter((e) => e.payload.status === "REPLIED");
-    return emailReminders;
-  }, [emailReminders, filter, todayIso]);
+    const base =
+      filter === "DUE"
+        ? emailReminders.filter((e) => isFollowUpDue(e.payload, todayIso))
+        : filter === "WAITING"
+          ? emailReminders.filter((e) => e.payload.status === "WAITING")
+          : filter === "REPLIED"
+            ? emailReminders.filter((e) => e.payload.status === "REPLIED")
+            : filter === "CLOSED"
+              ? emailReminders.filter((e) => e.payload.status === "CLOSED")
+              : emailReminders;
+
+    const sorted = [...base];
+    sorted.sort((a, b) => {
+      let cmp = 0;
+      if (sort.key === "subject") {
+        cmp = a.payload.subject.localeCompare(b.payload.subject);
+      } else if (sort.key === "recipient") {
+        cmp = a.payload.recipient_name.localeCompare(b.payload.recipient_name);
+      } else if (sort.key === "status") {
+        cmp = a.payload.status.localeCompare(b.payload.status);
+      } else {
+        cmp = a.payload.sent_date.localeCompare(b.payload.sent_date);
+      }
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+    return sorted;
+  }, [emailReminders, filter, todayIso, sort]);
+
+  const detailEmail = useMemo(
+    () => (detailEmailId ? (emailReminders.find((e) => e.id === detailEmailId) ?? null) : null),
+    [emailReminders, detailEmailId],
+  );
+
+  const columns = useMemo<DataColumn<CrmItem<EmailReminderPayload>>[]>(
+    () => [
+      {
+        key: "subject",
+        label: "Subject",
+        sortable: true,
+        render: (row) => (
+          <View style={styles.cellStack}>
+            <CellText>{row.payload.subject}</CellText>
+            <RNText style={styles.cellSub} numberOfLines={1}>
+              {row.payload.recipient_name}
+            </RNText>
+          </View>
+        ),
+      },
+      {
+        key: "sent",
+        label: "Sent",
+        width: 88,
+        sortable: true,
+        render: (row) => (
+          <CellText mono muted>
+            {row.payload.sent_date}
+          </CellText>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        width: 78,
+        align: "right",
+        sortable: true,
+        render: (row) => {
+          const due = isFollowUpDue(row.payload, todayIso);
+          return (
+            <CellText mono color={statusRailColor(row, todayIso, accent, palette)}>
+              {due ? "DUE" : row.payload.status}
+            </CellText>
+          );
+        },
+      },
+    ],
+    [todayIso, accent, palette, styles.cellStack, styles.cellSub],
+  );
+
+  const submitEmail = form.handleSubmit(async (v) => {
+    await createEmailReminder({
+      recipientName: v.recipientName,
+      recipientEmail: v.recipientEmail,
+      subject: v.subject,
+      sentDate: todayIso,
+      followUpDays: Math.max(1, Number(v.followUpDays) || 5),
+    });
+    form.reset();
+    setAddOpen(false);
+  });
 
   return (
     <Screen
@@ -113,19 +227,29 @@ export function EmailScreen() {
       onRefresh={loadCareerCrm}
     >
       <View style={styles.container}>
-        <HeroBanner
+        <HudHero
           kicker="Email Follow-Ups"
           title={`${dueCount} Due Today`}
-          accentColor={getModuleAccent("email", palette.isDark).fg}
+          summary={xpSummary}
+          accent={accent}
           right={
-            <Pressable onPress={() => setAddOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
-              <Ionicons name="add" size={20} color={palette.invertedBg} />
+            <Pressable
+              onPress={() => setAddOpen(true)}
+              style={[styles.heroAddBtn, { backgroundColor: accent }]}
+              hitSlop={8}
+              accessibilityLabel="Track email follow-up"
+            >
+              <Ionicons name="add" size={20} color={palette.accentFg} />
             </Pressable>
           }
-          metrics={[
-            { label: "Due", value: `${dueCount}` },
+          stats={[
+            {
+              label: "Due",
+              value: `${dueCount}`,
+              color: dueCount > 0 ? palette.danger : undefined,
+            },
             { label: "Waiting", value: `${waitingCount}` },
-            { label: "Replied", value: `${repliedCount}` },
+            { label: "Replied", value: `${repliedCount}`, color: palette.success },
           ]}
         />
 
@@ -138,56 +262,68 @@ export function EmailScreen() {
           contentContainerStyle={styles.tplStrip}
         >
           {OUTREACH_TEMPLATES.map((tpl) => (
-            <Pressable
+            <HudCard
               key={tpl.name}
+              accent={accent}
               onPress={() => {
                 void Clipboard.setStringAsync(tpl.body);
                 setCopiedTpl(tpl.name);
                 if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
                 copyTimerRef.current = setTimeout(() => setCopiedTpl(null), 1400);
               }}
+              style={styles.tplCard}
             >
-              <Card style={styles.tplCard}>
-                <RNText style={styles.tplName}>
-                  {copiedTpl === tpl.name ? "Copied!" : tpl.name}
-                </RNText>
-                <RNText style={styles.tplBody} numberOfLines={2}>
-                  {tpl.body}
-                </RNText>
-              </Card>
-            </Pressable>
+              <RNText style={styles.tplName}>
+                {copiedTpl === tpl.name ? "Copied!" : tpl.name}
+              </RNText>
+              <RNText style={styles.tplBody} numberOfLines={2}>
+                {tpl.body}
+              </RNText>
+            </HudCard>
           ))}
         </ScrollView>
 
-        <Select
-          label="Filter"
-          value={filter}
-          onChange={(v) => setFilter(v as typeof filter)}
+        <SegmentedControl<"CARDS" | "TABLE">
+          value={view}
+          onChange={setView}
           options={[
-            { value: "ALL", label: `All (${emailReminders.length})` },
-            { value: "DUE", label: `Due (${dueCount})` },
-            { value: "WAITING", label: `Waiting (${waitingCount})` },
-            { value: "REPLIED", label: `Replied (${repliedCount})` },
-            {
-              value: "CLOSED",
-              label: `Closed (${emailReminders.filter((e) => e.payload.status === "CLOSED").length})`,
-            },
+            { value: "CARDS", label: "Reminders" },
+            { value: "TABLE", label: "Table" },
           ]}
         />
 
+        <ChipRow options={filterOptions} value={filter} onChange={setFilter} accent={accent} />
+
         {filtered.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <Text variant="subtitle">No Follow-Ups Here</Text>
-            <Text variant="muted">
-              Log sent outreach emails to get automatic "No reply in N days" nudges.
-            </Text>
-            <Button label="+ Track Email" onPress={() => setAddOpen(true)} />
-          </Card>
+          <HudEmpty
+            icon="mail-outline"
+            title="No Follow-Ups Here"
+            hint='Log sent outreach emails to get automatic "No reply in N days" nudges.'
+            action={
+              <Button label="+ Track Email" variant="accent" onPress={() => setAddOpen(true)} />
+            }
+          />
+        ) : view === "TABLE" ? (
+          <DataTable
+            title="Outreach Log"
+            rows={filtered}
+            columns={columns}
+            rowKey={(r) => r.id}
+            density={density}
+            onDensityChange={setDensity}
+            sort={sort}
+            onSortChange={setSort}
+            onRowPress={(em) => setDetailEmailId(em.id)}
+          />
         ) : (
           filtered.map((em) => {
             const due = isFollowUpDue(em.payload, todayIso);
             return (
-              <Card key={em.id} style={styles.card}>
+              <HudCard
+                key={em.id}
+                accent={statusRailColor(em, todayIso, accent, palette)}
+                style={styles.card}
+              >
                 <View style={styles.rowBetween}>
                   <RNText style={styles.subject} numberOfLines={1}>
                     {em.payload.subject}
@@ -204,6 +340,7 @@ export function EmailScreen() {
                     <Button
                       label="Mark Replied"
                       size="sm"
+                      variant="accent"
                       onPress={() => void updateEmailStatus(em.id, "REPLIED")}
                     />
                   ) : null}
@@ -231,130 +368,170 @@ export function EmailScreen() {
                     <Ionicons name="trash-outline" size={18} color={palette.danger} />
                   </Pressable>
                 </View>
-              </Card>
+              </HudCard>
             );
           })
         )}
       </View>
 
-      <Modal
+      <BottomSheet
         visible={addOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setAddOpen(false)}
+        title="Track Outreach"
+        subtitle="Automatic nudge if no reply arrives"
+        onClose={() => setAddOpen(false)}
+        footer={
+          <Button label="Save Follow-Up" variant="accent" onPress={() => void submitEmail()} />
+        }
       >
-        <ModalSafeArea style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Pressable onPress={() => setAddOpen(false)} hitSlop={8}>
-              <Text variant="muted">Cancel</Text>
-            </Pressable>
-            <Text variant="subtitle">Track Outreach</Text>
-            <Button
-              label="Save"
-              size="sm"
-              onPress={() =>
-                void form.handleSubmit(async (v) => {
-                  await createEmailReminder({
-                    recipientName: v.recipientName,
-                    recipientEmail: v.recipientEmail,
-                    subject: v.subject,
-                    sentDate: todayIso,
-                    followUpDays: Math.max(1, Number(v.followUpDays) || 5),
-                  });
-                  form.reset();
-                  setAddOpen(false);
-                })()
-              }
+        <Controller
+          control={form.control}
+          name="recipientName"
+          render={({ field }) => (
+            <Input
+              label="Recipient Name"
+              value={field.value}
+              onChangeText={field.onChange}
+              placeholder="e.g. Sarah Chen"
+              error={form.formState.errors.recipientName?.message}
             />
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Controller
-              control={form.control}
-              name="recipientName"
-              render={({ field }) => (
-                <Input
-                  label="Recipient Name"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  placeholder="e.g. Sarah Chen"
-                  error={form.formState.errors.recipientName?.message}
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="recipientEmail"
+          render={({ field }) => (
+            <Input
+              label="Recipient Email"
+              value={field.value}
+              onChangeText={field.onChange}
+              placeholder="sarah@company.com"
+              autoCapitalize="none"
+            />
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="subject"
+          render={({ field }) => (
+            <Input
+              label="Subject"
+              value={field.value}
+              onChangeText={field.onChange}
+              placeholder="e.g. Following up on SWE role"
+              error={form.formState.errors.subject?.message}
+            />
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="followUpDays"
+          render={({ field }) => (
+            <Input
+              label="Follow-up after (days)"
+              value={field.value}
+              onChangeText={field.onChange}
+              keyboardType="numeric"
+              error={form.formState.errors.followUpDays?.message}
+            />
+          )}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={detailEmail !== null}
+        title={detailEmail?.payload.subject ?? "Follow-Up"}
+        subtitle={
+          detailEmail
+            ? `${detailEmail.payload.recipient_name}${
+                detailEmail.payload.recipient_email
+                  ? ` · ${detailEmail.payload.recipient_email}`
+                  : ""
+              }`
+            : undefined
+        }
+        onClose={() => setDetailEmailId(null)}
+        footer={
+          detailEmail ? (
+            <View style={styles.detailFooter}>
+              {detailEmail.payload.status === "WAITING" ? (
+                <View style={styles.flex}>
+                  <Button
+                    label="Mark Replied"
+                    variant="accent"
+                    onPress={() => {
+                      void updateEmailStatus(detailEmail.id, "REPLIED");
+                      setDetailEmailId(null);
+                    }}
+                  />
+                </View>
+              ) : null}
+              {detailEmail.payload.status !== "CLOSED" ? (
+                <Button
+                  label="Close"
+                  variant="outline"
+                  onPress={() => {
+                    void updateEmailStatus(detailEmail.id, "CLOSED");
+                    setDetailEmailId(null);
+                  }}
                 />
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="recipientEmail"
-              render={({ field }) => (
-                <Input
-                  label="Recipient Email"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  placeholder="sarah@company.com"
-                  autoCapitalize="none"
-                />
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="subject"
-              render={({ field }) => (
-                <Input
-                  label="Subject"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  placeholder="e.g. Following up on SWE role"
-                  error={form.formState.errors.subject?.message}
-                />
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="followUpDays"
-              render={({ field }) => (
-                <Input
-                  label="Follow-up after (days)"
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  keyboardType="numeric"
-                  error={form.formState.errors.followUpDays?.message}
-                />
-              )}
-            />
-          </ScrollView>
-        </ModalSafeArea>
-      </Modal>
+              ) : null}
+              <Button
+                label="Delete"
+                variant="danger"
+                onPress={() =>
+                  Alert.alert("Delete Follow-Up?", `Remove "${detailEmail.payload.subject}"?`, [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Delete",
+                      style: "destructive",
+                      onPress: () => {
+                        void deleteEmailReminder(detailEmail.id);
+                        setDetailEmailId(null);
+                      },
+                    },
+                  ])
+                }
+              />
+            </View>
+          ) : undefined
+        }
+      >
+        {detailEmail ? (
+          <HudCard accent={statusRailColor(detailEmail, todayIso, accent, palette)}>
+            <View style={styles.rowBetween}>
+              <RNText style={styles.meta}>Sent {detailEmail.payload.sent_date}</RNText>
+              <Badge
+                label={
+                  isFollowUpDue(detailEmail.payload, todayIso) ? "Due" : detailEmail.payload.status
+                }
+                inverted={isFollowUpDue(detailEmail.payload, todayIso)}
+              />
+            </View>
+            <RNText style={styles.meta}>
+              Nudge after {detailEmail.payload.follow_up_days} days
+            </RNText>
+          </HudCard>
+        ) : null}
+      </BottomSheet>
     </Screen>
   );
 }
 
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
+    flex: { flex: 1 },
     container: { gap: 14 },
     heroAddBtn: {
       width: 34,
       height: 34,
       borderRadius: 17,
-      backgroundColor: palette.invertedFg,
       alignItems: "center",
       justifyContent: "center",
     },
     tplStrip: { gap: 10, paddingRight: 4 },
-    tplCard: { width: 190, padding: 12, gap: 4 },
+    tplCard: { width: 196, padding: 12, gap: 4 },
     tplName: { fontSize: 13.5, fontWeight: "700", color: palette.fg },
     tplBody: { fontSize: 11.5, color: palette.fgMuted, lineHeight: 16 },
-    filterStrip: { gap: 8, paddingVertical: 2 },
-    filterPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    filterPillActive: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
-    filterText: { fontSize: 12.5, fontWeight: "600", color: palette.fgMuted, ...TABULAR_NUMS },
-    filterTextActive: { color: palette.invertedFg },
-    emptyCard: { gap: 10, alignItems: "flex-start" },
     card: { gap: 6 },
     rowBetween: {
       flexDirection: "row",
@@ -365,16 +542,7 @@ const createStyles = (palette: ThemePalette) =>
     subject: { fontSize: 15, fontWeight: "700", color: palette.fg, flex: 1 },
     meta: { fontSize: 12, color: palette.fgMuted, ...TABULAR_NUMS },
     actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
-    modalRoot: { flex: 1, backgroundColor: palette.bg },
-    modalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: palette.border,
-      backgroundColor: palette.surface,
-    },
-    modalBody: { padding: 16, gap: 12 },
+    cellStack: { gap: 1 },
+    cellSub: { fontSize: 11.5, color: palette.fgMuted },
+    detailFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
   });
