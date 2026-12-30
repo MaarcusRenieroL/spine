@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isFollowUpDue, toDateString } from "@spine/core";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
@@ -72,6 +72,13 @@ export function EmailScreen() {
   const [filter, setFilter] = useState<"ALL" | "DUE" | "WAITING" | "REPLIED">("ALL");
   const [addOpen, setAddOpen] = useState(false);
   const [copiedTpl, setCopiedTpl] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     void loadCareerCrm();
@@ -134,7 +141,8 @@ export function EmailScreen() {
               onPress={() => {
                 void Clipboard.setStringAsync(tpl.body);
                 setCopiedTpl(tpl.name);
-                setTimeout(() => setCopiedTpl(null), 1400);
+                if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                copyTimerRef.current = setTimeout(() => setCopiedTpl(null), 1400);
               }}
             >
               <Card style={styles.tplCard}>

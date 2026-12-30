@@ -15,6 +15,7 @@ import {
 } from "@spine/core";
 import type { TaskStatus } from "@spine/types";
 import { create } from "zustand";
+import { recordDiagnosticError } from "../lib/diagnostics";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
@@ -231,10 +232,12 @@ export const useTasksStore = create<TasksState>((set, get) => {
         const db = await getLocalDb(op.scopeId);
         const service = new TaskService(db);
         const existing = await service.getTask(taskId);
+        let completedNow = false;
         if (existing && getTaskPayload(existing).status === "DONE") {
           await service.reopenTask(taskId);
         } else {
           await service.completeTask(taskId);
+          completedNow = true;
         }
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);
@@ -247,6 +250,27 @@ export const useTasksStore = create<TasksState>((set, get) => {
         }
         set({ ...snapshot, saving: false });
         triggerBackgroundSync(op.scopeId);
+        if (completedNow && existing) {
+          const tp = getTaskPayload(existing);
+          void Promise.all([import("./xp-store"), import("@spine/core")])
+            .then(([{ useXpStore }, { XP_REWARDS }]) => {
+              const baseXp =
+                tp.priority === "P1"
+                  ? XP_REWARDS.TASK_P1
+                  : tp.priority === "P2"
+                    ? XP_REWARDS.TASK_P2
+                    : tp.priority === "P3"
+                      ? XP_REWARDS.TASK_P3
+                      : XP_REWARDS.TASK_P4;
+              return useXpStore.getState().awardXp({
+                sourceType: "TASK",
+                sourceId: taskId,
+                baseXp,
+                label: tp.title,
+              });
+            })
+            .catch((err) => recordDiagnosticError("tasks.awardXp", err));
+        }
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);

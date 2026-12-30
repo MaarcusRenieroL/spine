@@ -15,6 +15,7 @@ import {
 } from "@spine/core";
 import type { HabitCheckinPayload } from "@spine/types";
 import { create } from "zustand";
+import { recordDiagnosticError } from "../lib/diagnostics";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
@@ -278,7 +279,7 @@ export const useHabitsStore = create<HabitsState>((set, get) => {
       set({ saving: true, error: null });
       try {
         const db = await getLocalDb(op.scopeId);
-        await new HabitService(db).toggleBinaryCheckin(habitId, targetDate);
+        const checkin = await new HabitService(db).toggleBinaryCheckin(habitId, targetDate);
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);
           return;
@@ -290,6 +291,21 @@ export const useHabitsStore = create<HabitsState>((set, get) => {
         }
         set({ ...snapshot, saving: false });
         triggerBackgroundSync(op.scopeId);
+        if (checkin.completed) {
+          const habitRec = snapshot.allHabits.find((h) => h.record.id === habitId);
+          const habitTitle = habitRec?.payload.title ?? "Habit";
+          void Promise.all([import("./xp-store"), import("@spine/core")])
+            .then(([{ useXpStore }, { XP_REWARDS }]) =>
+              useXpStore.getState().awardXp({
+                sourceType: "HABIT",
+                sourceId: habitId,
+                baseXp: XP_REWARDS.HABIT,
+                label: habitTitle,
+                dateStr: targetDate,
+              }),
+            )
+            .catch((err) => recordDiagnosticError("habits.awardXp", err));
+        }
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);

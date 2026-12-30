@@ -29,14 +29,14 @@ export function HeroBanner({
   const palette = useThemePalette();
   return (
     <View style={[styles.hero, { backgroundColor: palette.invertedBg }, style]}>
+      <View style={[styles.accentRail, { backgroundColor: palette.accent }]} />
       <View style={styles.topRow}>
         <View style={styles.titleCol}>
-          <RNText
-            style={[styles.kicker, { color: palette.invertedFg, opacity: 0.7 }]}
-            numberOfLines={1}
-          >
-            {kicker}
-          </RNText>
+          <View style={[styles.kickerPill, { backgroundColor: palette.invertedSurface }]}>
+            <RNText style={[styles.kicker, { color: palette.invertedFg }]} numberOfLines={1}>
+              {kicker}
+            </RNText>
+          </View>
           <RNText style={[styles.title, { color: palette.invertedFg }]} numberOfLines={2}>
             {title}
           </RNText>
@@ -85,14 +85,23 @@ const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     hero: {
       backgroundColor: palette.invertedBg,
-      borderRadius: 20,
+      borderRadius: 22,
       padding: 18,
       gap: 14,
+      overflow: "hidden",
       shadowColor: "#000000",
-      shadowOpacity: 0.14,
-      shadowRadius: 16,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 6,
+      shadowOpacity: 0.18,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 7,
+    },
+    accentRail: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 3,
+      opacity: 0.9,
     },
     topRow: {
       flexDirection: "row",
@@ -102,19 +111,24 @@ const createStyles = (palette: ThemePalette) =>
     },
     titleCol: {
       flex: 1,
-      gap: 4,
+      gap: 6,
+      alignItems: "flex-start",
     },
     rightCol: {
       alignItems: "flex-end",
       justifyContent: "center",
     },
+    kickerPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+    },
     kicker: {
       fontFamily: MONO_FONT,
-      fontSize: 10.5,
+      fontSize: 10,
       fontWeight: "700",
       letterSpacing: 0.9,
       textTransform: "uppercase",
-      color: palette.invertedFgMuted,
     },
     title: {
       fontSize: 22,

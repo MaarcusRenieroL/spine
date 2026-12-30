@@ -1,5 +1,6 @@
 import { getBlockerPermissionsStatus } from "../../modules/spine-blocker";
 import { syncBlockerToNative } from "./blocker-sync";
+import { recordDiagnosticError } from "./diagnostics";
 
 /**
  * Contract for OS-level enforcement (Android Accessibility + Overlay, iOS Screen
@@ -43,11 +44,11 @@ const nativeOrInAppBridge: EnforcementBridge = {
   },
   async apply() {
     const perms = getBlockerPermissionsStatus();
-    await syncBlockerToNative().catch(() => {});
+    await syncBlockerToNative().catch((err) => recordDiagnosticError("enforcement.apply", err));
     return perms.supported && perms.accessibilityEnabled;
   },
   async clear() {
-    await syncBlockerToNative().catch(() => {});
+    await syncBlockerToNative().catch((err) => recordDiagnosticError("enforcement.clear", err));
   },
 };
 

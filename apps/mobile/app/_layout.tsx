@@ -21,6 +21,7 @@ import { LiveSurfacePill } from "../src/components/live-surface-pill";
 import { ModuleSwitcherModal } from "../src/components/module-switcher";
 import { ModuleOnboardingHost } from "../src/components/onboarding/module-onboarding-host";
 import { UpdateBanner } from "../src/components/update-banner";
+import { XpToastBanner } from "../src/components/xp/xp-toast-banner";
 import { resolveRedirect } from "../src/lib/auth-routing";
 import { syncBlockerToNative } from "../src/lib/blocker-sync";
 import { useLiveSurfaceStore } from "../src/lib/live-surface";
@@ -356,6 +357,7 @@ export default function RootLayout() {
           {showChrome ? <BottomTabBar /> : null}
           <ModuleSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
           {hasSession && !locked && onboardingStep === null ? <LiveSurfacePill /> : null}
+          {hasSession && !locked && onboardingStep === null ? <XpToastBanner /> : null}
           {hasSession && !locked && onboardingStep === null ? <ModuleOnboardingHost /> : null}
           {hasSession && !locked && onboardingStep === null ? <JarvisSheet /> : null}
           <BlockingAlertGate />

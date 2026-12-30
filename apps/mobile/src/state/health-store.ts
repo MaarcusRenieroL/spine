@@ -33,6 +33,7 @@ import type {
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { syncBlockerToNative } from "../lib/blocker-sync";
+import { recordDiagnosticError } from "../lib/diagnostics";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { useAlertStore } from "./alert-store";
@@ -300,7 +301,7 @@ export const useHealthStore = create<HealthState>((set, get) => {
         if (evalRes.createdAlertId && guard.isCurrent(op)) {
           await useAlertStore.getState().loadAlerts();
         }
-        void syncBlockerToNative().catch(() => {});
+        void syncBlockerToNative().catch((err) => recordDiagnosticError("health.syncBlocker", err));
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);
@@ -328,7 +329,7 @@ export const useHealthStore = create<HealthState>((set, get) => {
       } catch {
         // non-fatal
       }
-      void syncBlockerToNative().catch(() => {});
+      void syncBlockerToNative().catch((err) => recordDiagnosticError("health.syncBlocker", err));
     },
 
     createCustomExercise: async (input) => {
@@ -359,6 +360,16 @@ export const useHealthStore = create<HealthState>((set, get) => {
       await mutate("Failed to finish workout", undefined, async (service) => {
         await service.updateWorkout(id, { ended_at_ms: Date.now() });
       });
+      void Promise.all([import("./xp-store"), import("@spine/core")])
+        .then(([{ useXpStore }, { XP_REWARDS }]) =>
+          useXpStore.getState().awardXp({
+            sourceType: "WORKOUT",
+            sourceId: id,
+            baseXp: XP_REWARDS.WORKOUT,
+            label: "Workout Completed",
+          }),
+        )
+        .catch((err) => recordDiagnosticError("health.awardXp", err));
     },
 
     deleteWorkout: async (id) => {
@@ -461,7 +472,18 @@ export const useHealthStore = create<HealthState>((set, get) => {
           void useAlertStore.getState().loadAlerts();
         }
       });
-      void syncBlockerToNative().catch(() => {});
+      void syncBlockerToNative().catch((err) => recordDiagnosticError("health.syncBlocker", err));
+      void Promise.all([import("./xp-store"), import("@spine/core")])
+        .then(([{ useXpStore }, { XP_REWARDS }]) =>
+          useXpStore.getState().awardXp({
+            sourceType: "HYDRATION",
+            sourceId: `hydration:${logDate}`,
+            baseXp: XP_REWARDS.HYDRATION,
+            label: `Hydration (${amountMl} ml)`,
+            dateStr: logDate,
+          }),
+        )
+        .catch((err) => recordDiagnosticError("health.awardXp", err));
     },
 
     deleteHydrationLog: async (id) => {

@@ -108,6 +108,11 @@ describe("blocker-sync", () => {
         reelsBlockedToday: 0,
         antiTamperLockUntilMs: nowMs + 3_600_000,
         isAntiTamperActive: true,
+        fullPhoneLockdown: false,
+        lockdownUntilMs: null,
+        lockdownScheduleStartHHMM: null,
+        lockdownScheduleEndHHMM: null,
+        isLockdownActiveNow: false,
       },
     });
 
@@ -256,5 +261,79 @@ describe("blocker-sync", () => {
     expect((withOpenHydration.scheduledHardBlocks ?? []).some((b) => b.id === "hydration-3h")).toBe(
       false,
     );
+  });
+
+  it("projects full-phone lockdown and active XP unlock passes", () => {
+    const now = 1_700_000_000_000;
+    const policy = buildNativeBlockerPolicy({
+      nowMs: now,
+      activeHardBlock: null,
+      activeFocusSession: null,
+      blocker: {
+        allowlistRule: null,
+        reelsRule: null,
+        nsfwRule: null,
+        appLimits: [],
+        weeklyGraceMins: 0,
+        usedGraceMins: 0,
+        remainingGraceMins: 0,
+        earnToUnlockEnabled: false,
+        earnToUnlockSatisfied: true,
+        reelsBlockedToday: 0,
+        antiTamperLockUntilMs: null,
+        isAntiTamperActive: false,
+        fullPhoneLockdown: true,
+        lockdownUntilMs: now + 3_600_000,
+        lockdownScheduleStartHHMM: null,
+        lockdownScheduleEndHHMM: null,
+        isLockdownActiveNow: true,
+      },
+      xpSummary: {
+        totalEarnedXp: 150,
+        spentXp: 35,
+        availableXp: 115,
+        todayXp: 60,
+        dailyStreakDays: 2,
+        streakMultiplier: 1.2,
+        levelInfo: {
+          level: 2,
+          rankTitle: "Initiate",
+          levelStartXp: 100,
+          nextLevelXp: 400,
+          progressPct: 16,
+        },
+        unlockedTiers: [],
+        nextTier: null,
+        recentEvents: [],
+        activePasses: [
+          {
+            id: "pass-1",
+            entity_type: "app_unlock_pass",
+            created_at_ms: now - 60_000,
+            updated_at_ms: now - 60_000,
+            deleted_at_ms: null,
+            version: 1,
+            server_seq: null,
+            payload: {
+              package_name: "com.instagram.android",
+              app_label: "Instagram",
+              xp_cost: 35,
+              duration_mins: 15,
+              started_at_ms: now - 60_000,
+              expires_at_ms: now + 14 * 60_000,
+              status: "ACTIVE",
+            },
+          },
+        ],
+      },
+    });
+
+    expect(policy.fullPhoneLockdown).toBe(true);
+    expect(policy.lockdownUntilMs).toBe(now + 3_600_000);
+    expect(policy.availableXp).toBe(115);
+    expect(policy.todayXp).toBe(60);
+    expect(policy.level).toBe(2);
+    expect(policy.activeUnlockPasses).toHaveLength(1);
+    expect(policy.activeUnlockPasses?.[0]?.packageName).toBe("com.instagram.android");
   });
 });

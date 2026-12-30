@@ -4,26 +4,45 @@ import { useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 import { Text } from "./text";
 
+export type CardVariant = "default" | "elevated" | "accent";
+
 export function Card({
   children,
+  variant = "default",
   style,
 }: {
   children: ReactNode;
+  variant?: CardVariant;
   style?: ViewStyle;
 }) {
   const styles = useThemedStyles(createStyles);
   const palette = useThemePalette();
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: palette.surface, borderColor: palette.border },
-        style,
-      ]}
-    >
-      {children}
-    </View>
-  );
+
+  const variantStyle: ViewStyle =
+    variant === "elevated"
+      ? {
+          backgroundColor: palette.elevated,
+          borderColor: palette.borderStrong,
+          shadowOpacity: palette.isDark ? 0.24 : 0.08,
+          shadowRadius: 16,
+          elevation: 4,
+        }
+      : variant === "accent"
+        ? {
+            backgroundColor: palette.elevated,
+            borderColor: palette.accent,
+            borderWidth: 1.5,
+            shadowColor: palette.accent,
+            shadowOpacity: palette.isDark ? 0.18 : 0.08,
+            shadowRadius: 16,
+            elevation: 4,
+          }
+        : {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+          };
+
+  return <View style={[styles.card, variantStyle, style]}>{children}</View>;
 }
 
 export function CardHeader({ children }: { children: ReactNode }) {
@@ -55,11 +74,11 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 16,
+      borderRadius: 18,
       padding: 16,
       gap: 14,
       shadowColor: "#000000",
-      shadowOpacity: 0.04,
+      shadowOpacity: 0.05,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },
     },

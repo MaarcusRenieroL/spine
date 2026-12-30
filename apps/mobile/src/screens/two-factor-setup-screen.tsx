@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
 import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
@@ -24,6 +24,13 @@ export function TwoFactorSetupScreen() {
     skipTwoFactorSetup,
   } = useAuthStore();
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const {
     control,
@@ -92,7 +99,8 @@ export function TwoFactorSetupScreen() {
             if (!totpSecret) return;
             void copyToClipboard(totpSecret);
             setCopiedSecret(true);
-            setTimeout(() => setCopiedSecret(false), 2000);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopiedSecret(false), 2000);
           }}
         />
       </Card>

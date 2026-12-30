@@ -1,13 +1,20 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { expandOccurrencesForRange, getFocusSessionPayload, toDateString } from "@spine/core";
+import {
+  XP_REWARDS,
+  expandOccurrencesForRange,
+  getAppUnlockPassPayload,
+  getFocusSessionPayload,
+  toDateString,
+} from "@spine/core";
 import { useRouter } from "expo-router";
-import { type ComponentProps, useEffect, useMemo } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, HeroBanner, Input, Text } from "../components/ui";
+import { XpHudCard } from "../components/xp/xp-hud-card";
 import { buildDayTimeline } from "../lib/day-timeline";
 import { CAPTURE_ROUTE_LABELS, parseCapture } from "../lib/nlp-capture";
 import { useAuthStore } from "../state/auth-store";
@@ -18,6 +25,7 @@ import { useHabitsStore } from "../state/habits-store";
 import { useInboxStore } from "../state/inbox-store";
 import { type SyncConfidenceKind, computeSyncConfidence, useSyncStore } from "../state/sync-store";
 import { useTasksStore } from "../state/tasks-store";
+import { useXpStore } from "../state/xp-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import type { ThemePalette } from "../theme/themes";
 
@@ -88,7 +96,9 @@ export function TodayView({
     pauseSession,
     resumeSession,
     completeSession,
+    setFullPhoneLockdown,
   } = useFocusStore();
+  const { summary: xpSummary, loadXp } = useXpStore();
   const { views: taskViews, loadTasks, quickAddTask, toggleTask } = useTasksStore();
   const { allEvents, loadEvents } = useCalendarStore();
   const { goals, loadGoals } = useGoalsStore();
@@ -102,6 +112,8 @@ export function TodayView({
     syncNow,
   } = useSyncStore();
 
+  const [nowTickMs, setNowTickMs] = useState(() => Date.now());
+
   useEffect(() => {
     if (hydrating || !userId) return;
     void loadHabits();
@@ -109,7 +121,14 @@ export function TodayView({
     void loadTasks();
     void loadEvents();
     void loadGoals();
-  }, [hydrating, userId, loadHabits, loadFocus, loadTasks, loadEvents, loadGoals]);
+    void loadXp();
+  }, [hydrating, userId, loadHabits, loadFocus, loadTasks, loadEvents, loadGoals, loadXp]);
+
+  useEffect(() => {
+    if (!xpSummary?.activePasses.length) return;
+    const id = setInterval(() => setNowTickMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [xpSummary?.activePasses.length]);
 
   const {
     control,
@@ -225,18 +244,149 @@ export function TodayView({
     .join(" · ");
 
   const activeFocusPayload = activeSession ? getFocusSessionPayload(activeSession) : null;
+  const firstActivePass = xpSummary?.activePasses[0]
+    ? getAppUnlockPassPayload(xpSummary.activePasses[0])
+    : null;
+  const activePassRemainingSec = firstActivePass
+    ? Math.max(0, Math.floor((firstActivePass.expires_at_ms - nowTickMs) / 1000))
+    : 0;
+  const isLockdownActive = Boolean(blocker?.isLockdownActiveNow);
 
   return (
     <View style={styles.container}>
       <HeroBanner
         kicker={formatTodayDate(now)}
         title={`${greeting}, ${displayName || "Owner"}`}
+        right={
+          <View style={styles.heroSyncPill}>
+            <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>
+              LVL {xpSummary?.levelInfo.level ?? 1} · {xpSummary?.availableXp ?? 0} XP
+            </RNText>
+          </View>
+        }
         metrics={[
           { label: "Tasks Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
           { label: "Habits", value: `${routineView.completionPct}%` },
           { label: "Focus Today", value: `${focusStats.todayFocusMins}m` },
         ]}
       />
+
+      <XpHudCard summary={xpSummary} compact />
+
+      {/* 2x2 Cyber-Minimal Tactile Bento Grid */}
+      <View style={styles.bentoGrid}>
+        <Pressable
+          onPress={() => void setFullPhoneLockdown({ enabled: !blocker?.fullPhoneLockdown })}
+          onLongPress={() => router.push("/modules/focus?tab=lockdown" as never)}
+          style={({ pressed }) => [
+            styles.bentoTile,
+            {
+              backgroundColor: isLockdownActive ? palette.dangerSurface : palette.surface,
+              borderColor: isLockdownActive ? palette.danger : palette.border,
+            },
+            pressed && styles.bentoPressed,
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Ionicons
+              name={isLockdownActive ? "lock-closed" : "shield-outline"}
+              size={18}
+              color={isLockdownActive ? palette.danger : palette.accent}
+            />
+            <RNText
+              style={[
+                styles.bentoBadge,
+                { color: isLockdownActive ? palette.danger : palette.fgMuted },
+              ]}
+            >
+              {isLockdownActive ? "LOCKED" : "OFF"}
+            </RNText>
+          </View>
+          <RNText style={styles.bentoTitle}>Phone Shield</RNText>
+          <RNText style={styles.bentoSub} numberOfLines={1}>
+            {isLockdownActive ? "Tap to unlock phone" : "Tap to lock entire phone"}
+          </RNText>
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push("/modules/focus?tab=shop" as never)}
+          style={({ pressed }) => [
+            styles.bentoTile,
+            {
+              backgroundColor: firstActivePass ? palette.elevated : palette.surface,
+              borderColor: firstActivePass ? palette.accent : palette.border,
+            },
+            pressed && styles.bentoPressed,
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Ionicons name="flash" size={18} color={palette.accent} />
+            <RNText style={[styles.bentoBadge, { color: palette.accent }, TABULAR_NUMS]}>
+              {firstActivePass
+                ? formatClock(activePassRemainingSec)
+                : `${xpSummary?.availableXp ?? 0} XP`}
+            </RNText>
+          </View>
+          <RNText style={styles.bentoTitle}>XP Unlock Shop</RNText>
+          <RNText style={styles.bentoSub} numberOfLines={1}>
+            {firstActivePass ? `${firstActivePass.app_label} unlocked` : "Buy timed app passes"}
+          </RNText>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            if (activeFocusPayload) {
+              router.push("/modules/focus" as never);
+            } else {
+              void startSession({
+                mode: "POMODORO",
+                label: "Deep Focus",
+                planned_duration_sec: 1500,
+                strict_lock: true,
+              });
+            }
+          }}
+          style={({ pressed }) => [
+            styles.bentoTile,
+            {
+              backgroundColor: activeFocusPayload ? palette.elevated : palette.surface,
+              borderColor: activeFocusPayload ? palette.accent : palette.border,
+            },
+            pressed && styles.bentoPressed,
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Ionicons name="timer-outline" size={18} color={palette.accent} />
+            <RNText style={[styles.bentoBadge, { color: palette.fgMuted }, TABULAR_NUMS]}>
+              {activeFocusPayload ? formatClock(elapsedSec) : "+50 XP"}
+            </RNText>
+          </View>
+          <RNText style={styles.bentoTitle}>Deep Focus</RNText>
+          <RNText style={styles.bentoSub} numberOfLines={1}>
+            {activeFocusPayload ? `${activeFocusPayload.label}` : "Tap to start 25m sprint"}
+          </RNText>
+        </Pressable>
+
+        <Pressable
+          onPress={onOpenInbox}
+          style={({ pressed }) => [
+            styles.bentoTile,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+            pressed && styles.bentoPressed,
+          ]}
+        >
+          <View style={styles.bentoTop}>
+            <Ionicons name="file-tray-outline" size={18} color={palette.fg} />
+            <RNText style={[styles.bentoBadge, { color: palette.fgMuted }, TABULAR_NUMS]}>
+              {counts.pending}
+            </RNText>
+          </View>
+          <RNText style={styles.bentoTitle}>Universal Inbox</RNText>
+          <RNText style={styles.bentoSub} numberOfLines={1}>
+            {counts.pending > 0 ? `${counts.pending} waiting triage` : "Inbox clear"}
+          </RNText>
+        </Pressable>
+      </View>
 
       {syncConfidence.kind !== "synced" ? (
         <View
@@ -422,11 +572,26 @@ export function TodayView({
                 isLast={idx === topOpenTasks.length - 1}
                 onPress={() => void toggleTask(task.record.id)}
                 right={
-                  <Ionicons
-                    name={isDone ? "checkbox" : "square-outline"}
-                    size={22}
-                    color={isDone ? palette.fg : palette.fgMuted}
-                  />
+                  <View style={styles.xpRowRight}>
+                    {!isDone ? (
+                      <Badge
+                        label={`+${
+                          p.priority === "P1"
+                            ? XP_REWARDS.TASK_P1
+                            : p.priority === "P2"
+                              ? XP_REWARDS.TASK_P2
+                              : p.priority === "P3"
+                                ? XP_REWARDS.TASK_P3
+                                : XP_REWARDS.TASK_P4
+                        } XP`}
+                      />
+                    ) : null}
+                    <Ionicons
+                      name={isDone ? "checkbox" : "square-outline"}
+                      size={22}
+                      color={isDone ? palette.fg : palette.fgMuted}
+                    />
+                  </View>
                 }
               />
             );
@@ -457,7 +622,12 @@ export function TodayView({
               subtitle={`${item.payload.routine_slot.toLowerCase()} · ${item.stats.currentStreak}d streak`}
               isLast={idx === remainingHabits.length - 1}
               onPress={() => void toggleHabit(item.record.id)}
-              right={<Ionicons name="ellipse-outline" size={22} color={palette.fgMuted} />}
+              right={
+                <View style={styles.xpRowRight}>
+                  <Badge label={`+${XP_REWARDS.HABIT} XP`} />
+                  <Ionicons name="ellipse-outline" size={22} color={palette.fgMuted} />
+                </View>
+              }
             />
           ))}
         </ListGroup>
@@ -630,4 +800,52 @@ const createStyles = (palette: ThemePalette) =>
     },
     timelineTimeNext: { color: palette.fg },
     timelineTimeDone: { textDecorationLine: "line-through", color: palette.fgSubtle },
+    bentoGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
+    bentoTile: {
+      width: "48.4%",
+      borderRadius: 18,
+      borderWidth: 1,
+      padding: 14,
+      gap: 6,
+      shadowColor: "#000000",
+      shadowOpacity: 0.06,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
+    },
+    bentoPressed: {
+      opacity: 0.82,
+      transform: [{ scale: 0.98 }],
+    },
+    bentoTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 4,
+    },
+    bentoBadge: {
+      fontFamily: MONO_FONT,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+    bentoTitle: {
+      fontSize: 14.5,
+      fontWeight: "800",
+      color: palette.fg,
+      letterSpacing: -0.2,
+    },
+    bentoSub: {
+      fontSize: 11.5,
+      color: palette.fgMuted,
+    },
+    xpRowRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
   });

@@ -111,7 +111,7 @@ const DEFAULT_CONFIG: JarvisConfig = {
   provider: "offline",
   nvidiaApiKey: "",
   nvidiaModel: NVIDIA_DEFAULT_MODELS[0],
-  ollamaUrl: "http://127.0.0.1:11434",
+  ollamaUrl: "",
   ollamaModel: "llama3.2",
   autoApproveTier2: false,
   voiceId: "",

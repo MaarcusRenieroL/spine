@@ -3,8 +3,10 @@ import {
   HYDRATION_ACTION_TYPE,
   type LocalEntityRecord,
   SAFETY_WHITELIST_PACKAGES,
+  type XpSummary,
   computeHydrationDeadlineMs,
   expandOccurrencesForRange,
+  getAppUnlockPassPayload,
   getBlockerRulePayload,
   getFocusSessionPayload,
   getHabitPayload,
@@ -16,6 +18,7 @@ import type { BlockingAlertRecord } from "@spine/types";
 import {
   type NativeBlockerPolicy,
   type NativeScheduledHardBlock,
+  type NativeUnlockPass,
   syncBlockerPolicy,
 } from "../../modules/spine-blocker";
 
@@ -34,6 +37,40 @@ const DEFAULT_ADULT_DOMAINS = [
   "xhamster.com",
   "redtube.com",
   "youporn.com",
+  "tube8.com",
+  "spankbang.com",
+  "eporner.com",
+  "hqporner.com",
+  "txxx.com",
+  "beeg.com",
+  "tnaflix.com",
+  "sunporno.com",
+  "drtuber.com",
+  "nuvid.com",
+  "keezmovies.com",
+  "extremetube.com",
+  "slutload.com",
+  "porntrex.com",
+  "xnxx.tv",
+  "xhamster.desi",
+  "xhamster2.com",
+  "pornhub.org",
+  "youjizz.com",
+  "motherless.com",
+  "brazzers.com",
+  "bangbros.com",
+  "naughtyamerica.com",
+  "realitykings.com",
+  "chaturbate.com",
+  "stripchat.com",
+  "bongacams.com",
+  "cam4.com",
+  "livejasmin.com",
+  "myfreecams.com",
+  "onlyfans.com",
+  "rule34.xxx",
+  "nhentai.net",
+  "hanime.tv",
 ];
 
 function parseLocalDateTimeMs(dateStr: string, hhmm: string | null): number | null {
@@ -116,6 +153,7 @@ export interface BlockerSyncInput {
   habits?: BlockerSyncHabitInput[];
   tasks?: BlockerSyncTaskInput[];
   events?: BlockerSyncEventInput[];
+  xpSummary?: XpSummary | null;
   nowMs?: number;
 }
 
@@ -266,6 +304,15 @@ export function buildNativeBlockerPolicy(input: BlockerSyncInput): NativeBlocker
     .sort((a, b) => a.triggerAtMs - b.triggerAtMs)
     .slice(0, 32);
 
+  const activeUnlockPasses: NativeUnlockPass[] = (input.xpSummary?.activePasses ?? [])
+    .map((rec) => getAppUnlockPassPayload(rec))
+    .filter((p) => p.status === "ACTIVE" && p.expires_at_ms > nowMs)
+    .map((p) => ({
+      packageName: p.package_name.trim().toLowerCase(),
+      appLabel: p.app_label,
+      expiresAtMs: p.expires_at_ms,
+    }));
+
   return {
     hardBlockActive,
     hardBlockTitle:
@@ -275,6 +322,15 @@ export function buildNativeBlockerPolicy(input: BlockerSyncInput): NativeBlocker
     hardBlockDeepLink:
       hardBlockActive && input.activeHardBlock ? deepLinkForAlert(input.activeHardBlock) : null,
     scheduledHardBlocks,
+    fullPhoneLockdown: Boolean(blocker?.isLockdownActiveNow),
+    lockdownUntilMs: blocker?.lockdownUntilMs ?? null,
+    lockdownScheduleStartHHMM: blocker?.lockdownScheduleStartHHMM ?? null,
+    lockdownScheduleEndHHMM: blocker?.lockdownScheduleEndHHMM ?? null,
+    activeUnlockPasses,
+    availableXp: input.xpSummary?.availableXp ?? 0,
+    todayXp: input.xpSummary?.todayXp ?? 0,
+    level: input.xpSummary?.levelInfo.level ?? 1,
+    rankTitle: input.xpSummary?.levelInfo.rankTitle ?? "Initiate",
     strictFocusActive,
     allowlistEnabled: allowRule?.is_enabled ?? false,
     allowedPackages,
@@ -298,6 +354,7 @@ export async function syncBlockerToNative(): Promise<void> {
     { useHabitsStore },
     { useTasksStore },
     { useCalendarStore },
+    { useXpStore },
   ] = await Promise.all([
     import("../state/focus-store"),
     import("../state/alert-store"),
@@ -305,6 +362,7 @@ export async function syncBlockerToNative(): Promise<void> {
     import("../state/habits-store"),
     import("../state/tasks-store"),
     import("../state/calendar-store"),
+    import("../state/xp-store"),
   ]);
 
   const nowMs = Date.now();
@@ -315,6 +373,7 @@ export async function syncBlockerToNative(): Promise<void> {
   const habitsState = useHabitsStore.getState();
   const tasksState = useTasksStore.getState();
   const calendarState = useCalendarStore.getState();
+  const xpState = useXpStore.getState();
 
   const latestLogMs = healthState.hydrationLogs[0]?.payload.logged_at_ms ?? null;
 
@@ -374,6 +433,7 @@ export async function syncBlockerToNative(): Promise<void> {
     habits,
     tasks,
     events,
+    xpSummary: xpState.summary,
     nowMs,
   });
 

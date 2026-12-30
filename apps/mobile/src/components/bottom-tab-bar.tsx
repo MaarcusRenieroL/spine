@@ -165,8 +165,6 @@ export function BottomTabBar() {
 
   if (keyboardVisible) return null;
 
-  if (keyboardVisible) return null;
-
   return (
     <View
       pointerEvents="box-none"
@@ -248,7 +246,6 @@ export function BottomTabBar() {
           {/* Middle Slots: Starred Modules (up to 3) */}
           {starredEntries.map((mod) => {
             const active = pathname === mod.route;
-            if (keyboardVisible) return null;
 
             return (
               <Pressable

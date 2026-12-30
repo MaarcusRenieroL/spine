@@ -1,8 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { SAFETY_WHITELIST_APPS, getBlockerRulePayload, getFocusSessionPayload } from "@spine/core";
+import {
+  SAFETY_WHITELIST_APPS,
+  UNLOCK_PASS_CATALOG,
+  type UnlockPassCatalogItem,
+  getAppUnlockPassPayload,
+  getBlockerRulePayload,
+  getFocusSessionPayload,
+  getXpEventPayload,
+} from "@spine/core";
 import type { FocusMode } from "@spine/types";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
@@ -29,6 +37,7 @@ import {
   stopDnsVpn,
 } from "../../../modules/spine-blocker";
 import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
+import { InstalledAppPickerModal } from "../../components/focus/installed-app-picker-modal";
 import { type PickedTask, TaskPickerModal } from "../../components/focus/task-picker";
 import { ProgressRing } from "../../components/habits/progress-ring";
 import {
@@ -42,6 +51,7 @@ import {
   SwitchRow,
 } from "../../components/primitives";
 import { Badge, Button, Card, ErrorBanner, Input, LoadingState, Text } from "../../components/ui";
+import { XpHudCard } from "../../components/xp/xp-hud-card";
 import {
   type BlockerKeywordValues,
   type FocusSessionStartValues,
@@ -54,10 +64,11 @@ import {
   submitAppLimitRuleForm,
   useFocusStore,
 } from "../../state/focus-store";
+import { useXpStore } from "../../state/xp-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
-type FocusTab = "timer" | "blocker" | "history";
+type FocusTab = "timer" | "lockdown" | "shop" | "history";
 
 const PRESETS: ReadonlyArray<{ id: string; label: string; mode: FocusMode; sec: number }> = [
   { id: "pomo25", label: "Pomodoro 25m", mode: "POMODORO", sec: 1500 },
@@ -77,6 +88,7 @@ export function FocusScreen() {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const {
     error,
     loading,
@@ -103,16 +115,48 @@ export function FocusScreen() {
     addAppLimit,
     deleteRule,
     setEarnToUnlock,
+    setFullPhoneLockdown,
+    updateAllowedApps,
     clearError,
   } = useFocusStore();
+  const {
+    summary: xpSummary,
+    saving: xpSaving,
+    error: xpError,
+    loadXp,
+    purchasePass,
+    revokePass,
+    clearError: clearXpError,
+  } = useXpStore();
 
-  const [tab, setTab] = useState<FocusTab>("timer");
+  const [tab, setTab] = useState<FocusTab>(() => {
+    if (params.tab === "lockdown" || params.tab === "blocker") return "lockdown";
+    if (params.tab === "shop") return "shop";
+    if (params.tab === "history") return "history";
+    return "timer";
+  });
   const [presetId, setPresetId] = useState("pomo25");
   const [addRuleOpen, setAddRuleOpen] = useState(false);
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
+  const [allowPickerOpen, setAllowPickerOpen] = useState(false);
+  const [pendingPassItem, setPendingPassItem] = useState<UnlockPassCatalogItem | null>(null);
+  const [schedStart, setSchedStart] = useState("22:00");
+  const [schedEnd, setSchedEnd] = useState("07:00");
+  const [nowTickMs, setNowTickMs] = useState(() => Date.now());
   const [osPerms, setOsPerms] = useState<BlockerPermissionsStatus>(() =>
     getBlockerPermissionsStatus(),
   );
+
+  useEffect(() => {
+    if (params.tab === "lockdown" || params.tab === "blocker") setTab("lockdown");
+    else if (params.tab === "shop") setTab("shop");
+    else if (params.tab === "history") setTab("history");
+  }, [params.tab]);
+
+  useEffect(() => {
+    if (blocker?.lockdownScheduleStartHHMM) setSchedStart(blocker.lockdownScheduleStartHHMM);
+    if (blocker?.lockdownScheduleEndHHMM) setSchedEnd(blocker.lockdownScheduleEndHHMM);
+  }, [blocker?.lockdownScheduleStartHHMM, blocker?.lockdownScheduleEndHHMM]);
 
   const refreshOsPerms = () => setOsPerms(getBlockerPermissionsStatus());
 
@@ -183,14 +227,22 @@ export function FocusScreen() {
 
   useEffect(() => {
     void loadFocus();
-  }, [loadFocus]);
+    void loadXp();
+  }, [loadFocus, loadXp]);
+
+  const shouldTick =
+    (activeSession ? getFocusSessionPayload(activeSession).status === "RUNNING" : false) ||
+    Boolean(blocker?.lockdownUntilMs && blocker.lockdownUntilMs > Date.now()) ||
+    Boolean(xpSummary?.activePasses.length);
 
   useEffect(() => {
+    if (!shouldTick) return;
     const interval = setInterval(() => {
       tick();
+      setNowTickMs(Date.now());
     }, 1000);
     return () => clearInterval(interval);
-  }, [tick]);
+  }, [shouldTick, tick]);
 
   const activePayload = activeSession ? getFocusSessionPayload(activeSession) : null;
   const selectedPreset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]!;
@@ -229,12 +281,23 @@ export function FocusScreen() {
         onChange={(v) => setTab(v as FocusTab)}
         options={[
           { value: "timer", label: "Timer" },
-          { value: "blocker", label: "Blocker" },
+          { value: "lockdown", label: "Lockdown" },
+          { value: "shop", label: "XP Shop" },
           { value: "history", label: "History" },
         ]}
       />
 
-      <ErrorBanner message={error} onRetry={() => void loadFocus()} onDismiss={clearError} />
+      <ErrorBanner
+        message={error ?? xpError}
+        onRetry={() => {
+          void loadFocus();
+          void loadXp();
+        }}
+        onDismiss={() => {
+          clearError();
+          clearXpError();
+        }}
+      />
 
       {loading && !activeSession && sessions.length === 0 ? (
         <LoadingState label="Loading focus session..." />
@@ -432,8 +495,86 @@ export function FocusScreen() {
         </View>
       ) : null}
 
-      {tab === "blocker" ? (
+      {tab === "lockdown" ? (
         <View style={styles.stack}>
+          {/* Full-Phone Lockdown Mode */}
+          <Card
+            variant={blocker?.isLockdownActiveNow ? "accent" : "elevated"}
+            style={styles.blockerCard}
+          >
+            <View style={styles.osHeader}>
+              <View style={styles.cardHeader}>
+                <Ionicons
+                  name={blocker?.isLockdownActiveNow ? "lock-closed" : "shield-checkmark-outline"}
+                  size={18}
+                  color={blocker?.isLockdownActiveNow ? palette.danger : palette.accent}
+                />
+                <RNText style={styles.rowTitle}>Full-Phone Lockdown</RNText>
+              </View>
+              <Badge
+                label={blocker?.isLockdownActiveNow ? "LOCKED" : "READY"}
+                inverted={Boolean(blocker?.isLockdownActiveNow)}
+              />
+            </View>
+            <Text variant="muted">
+              Locks Home Launcher, Settings, and all non-emergency apps. Dialer, UPI, Maps, Camera &
+              SOS remain accessible on the Safety Dock.
+            </Text>
+
+            <SwitchRow
+              label="Lock Entire Phone Now"
+              description={
+                blocker?.lockdownUntilMs && blocker.lockdownUntilMs > nowTickMs
+                  ? `Timed lockdown: ${formatMmSs(Math.floor((blocker.lockdownUntilMs - nowTickMs) / 1000))} remaining`
+                  : "Override launcher & settings until turned off or unlocked via XP"
+              }
+              value={Boolean(blocker?.fullPhoneLockdown)}
+              onValueChange={(next) => void setFullPhoneLockdown({ enabled: next })}
+            />
+
+            <View style={styles.btnRow}>
+              {[30, 60, 120].map((mins) => (
+                <Button
+                  key={mins}
+                  label={`${mins >= 60 ? `${mins / 60}h` : `${mins}m`} Lock`}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => void setFullPhoneLockdown({ enabled: true, durationMins: mins })}
+                />
+              ))}
+            </View>
+
+            <View style={styles.scheduleRow}>
+              <View style={styles.scheduleInput}>
+                <Input
+                  label="Daily Start"
+                  value={schedStart}
+                  onChangeText={setSchedStart}
+                  placeholder="22:00"
+                />
+              </View>
+              <View style={styles.scheduleInput}>
+                <Input
+                  label="Daily End"
+                  value={schedEnd}
+                  onChangeText={setSchedEnd}
+                  placeholder="07:00"
+                />
+              </View>
+              <Button
+                label="Save"
+                size="sm"
+                onPress={() =>
+                  void setFullPhoneLockdown({
+                    enabled: Boolean(blocker?.fullPhoneLockdown),
+                    scheduleStartHHMM: schedStart.trim() || null,
+                    scheduleEndHHMM: schedEnd.trim() || null,
+                  })
+                }
+              />
+            </View>
+          </Card>
+
           {/* OS-Level Enforcement (SPINE-1.3.x) */}
           <Card style={styles.osCard}>
             <View style={styles.osHeader}>
@@ -584,11 +725,24 @@ export function FocusScreen() {
 
               <View style={styles.chipWrap}>
                 {allowRule.allowed_apps.map((app) => (
-                  <Badge key={app} label={app} />
+                  <Pressable
+                    key={app}
+                    onPress={() =>
+                      void updateAllowedApps(allowRule.allowed_apps.filter((a) => a !== app))
+                    }
+                    style={styles.kwChip}
+                  >
+                    <RNText style={styles.kwChipText}>{app} ×</RNText>
+                  </Pressable>
                 ))}
               </View>
 
               <View style={styles.btnRow}>
+                <Button
+                  label="Pick Allowed Apps"
+                  size="sm"
+                  onPress={() => setAllowPickerOpen(true)}
+                />
                 <Button
                   label="Use 15m Grace"
                   variant="outline"
@@ -762,6 +916,100 @@ export function FocusScreen() {
         </View>
       ) : null}
 
+      {tab === "shop" ? (
+        <View style={styles.stack}>
+          <XpHudCard summary={xpSummary} />
+
+          <SectionLabel label="Active Unlock Passes" />
+          {xpSummary && xpSummary.activePasses.length > 0 ? (
+            <ListGroup>
+              {xpSummary.activePasses.map((rec, idx) => {
+                const p = getAppUnlockPassPayload(rec);
+                const remSec = Math.max(0, Math.floor((p.expires_at_ms - nowTickMs) / 1000));
+                return (
+                  <ListRow
+                    key={rec.id}
+                    label={p.app_label}
+                    subtitle={`${p.package_name} · ${formatMmSs(remSec)} left`}
+                    isLast={idx === xpSummary.activePasses.length - 1}
+                    right={
+                      <Button
+                        label="End Early"
+                        variant="outline"
+                        size="sm"
+                        onPress={() => void revokePass(rec.id)}
+                      />
+                    }
+                  />
+                );
+              })}
+            </ListGroup>
+          ) : (
+            <Card>
+              <Text variant="muted">
+                No active app unlock passes. Earn XP from Habits, Focus, Tasks, and Workouts, then
+                buy a timed pass below.
+              </Text>
+            </Card>
+          )}
+
+          <SectionLabel label="Buy Timed App Pass" />
+          <View style={styles.shopGrid}>
+            {UNLOCK_PASS_CATALOG.map((item) => {
+              const canAfford = (xpSummary?.availableXp ?? 0) >= item.xpCost;
+              return (
+                <Card
+                  key={item.id}
+                  variant={canAfford ? "elevated" : "default"}
+                  style={styles.shopCard}
+                >
+                  <View style={styles.shopCardTop}>
+                    <RNText style={styles.shopDuration}>{item.durationMins}m</RNText>
+                    <Badge label={`${item.xpCost} XP`} inverted={canAfford} />
+                  </View>
+                  <RNText style={styles.shopSub}>
+                    {canAfford
+                      ? "Tap to pick an app to unlock"
+                      : `Need ${item.xpCost - (xpSummary?.availableXp ?? 0)} more XP`}
+                  </RNText>
+                  <Button
+                    label={`Unlock App (${item.xpCost} XP)`}
+                    size="sm"
+                    disabled={!canAfford || xpSaving}
+                    onPress={() => setPendingPassItem(item)}
+                  />
+                </Card>
+              );
+            })}
+          </View>
+
+          <SectionLabel label="Recent XP Ledger" />
+          {xpSummary && xpSummary.recentEvents.length > 0 ? (
+            <ListGroup>
+              {xpSummary.recentEvents.map((rec, idx) => {
+                const p = getXpEventPayload(rec);
+                const isGain = p.delta_xp > 0;
+                return (
+                  <ListRow
+                    key={rec.id}
+                    label={p.label}
+                    subtitle={`${p.source_type} · ${p.date_str}`}
+                    value={`${isGain ? "+" : ""}${p.delta_xp} XP`}
+                    isLast={idx === xpSummary.recentEvents.length - 1}
+                  />
+                );
+              })}
+            </ListGroup>
+          ) : (
+            <Card>
+              <Text variant="muted">
+                Complete a habit, task, or focus sprint to earn your first XP.
+              </Text>
+            </Card>
+          )}
+        </View>
+      ) : null}
+
       {tab === "history" ? (
         <View style={styles.stack}>
           <View style={styles.summaryRow}>
@@ -804,6 +1052,37 @@ export function FocusScreen() {
         visible={taskPickerOpen}
         onClose={() => setTaskPickerOpen(false)}
         onPick={handleTaskPicked}
+      />
+
+      <InstalledAppPickerModal
+        visible={allowPickerOpen}
+        mode="multi"
+        title="Always Allowed Apps"
+        subtitle="Selected apps stay accessible during Allowlist & Strict Focus"
+        selectedPackages={allowRule?.allowed_apps ?? []}
+        onClose={() => setAllowPickerOpen(false)}
+        onSaveMulti={(packages) => void updateAllowedApps(packages)}
+      />
+
+      <InstalledAppPickerModal
+        visible={pendingPassItem !== null}
+        mode="single"
+        title={
+          pendingPassItem
+            ? `Unlock App for ${pendingPassItem.durationMins}m (${pendingPassItem.xpCost} XP)`
+            : "Unlock App"
+        }
+        subtitle="Pick any app to grant an immediate OS-enforced timed pass"
+        onClose={() => setPendingPassItem(null)}
+        onSelectSingle={(app) => {
+          if (!pendingPassItem) return;
+          void purchasePass({
+            packageName: app.packageName,
+            appLabel: app.label,
+            durationMins: pendingPassItem.durationMins,
+            xpCost: pendingPassItem.xpCost,
+          });
+        }}
       />
 
       <Modal
@@ -1076,4 +1355,33 @@ const createStyles = (palette: ThemePalette) =>
     modalRoot: { flex: 1, backgroundColor: palette.bg },
     modalBodyFlex: { flex: 1 },
     modalBody: { padding: 16, gap: 12, paddingBottom: 40 },
+    scheduleRow: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      gap: 8,
+    },
+    scheduleInput: {
+      flex: 1,
+    },
+    shopGrid: {
+      gap: 10,
+    },
+    shopCard: {
+      gap: 8,
+    },
+    shopCardTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    shopDuration: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: palette.fg,
+      ...TABULAR_NUMS,
+    },
+    shopSub: {
+      fontSize: 12,
+      color: palette.fgMuted,
+    },
   });

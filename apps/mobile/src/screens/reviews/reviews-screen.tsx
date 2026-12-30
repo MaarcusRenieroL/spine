@@ -5,7 +5,6 @@ import { BOTTOM_DOCK_CLEARANCE } from "../../components/bottom-tab-bar";
 import { RichMarkdownView } from "../../components/knowledge/rich-markdown-view";
 import { Screen, SectionLabel } from "../../components/primitives";
 import { Badge, Button, Card, ErrorBanner, HeroBanner, Text } from "../../components/ui";
-import { useAlertStore } from "../../state/alert-store";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";

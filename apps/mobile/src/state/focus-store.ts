@@ -5,6 +5,7 @@ import {
   type FocusStats,
   type LocalEntityRecord,
   type StartFocusSessionInput,
+  XP_REWARDS,
   computeFocusElapsedSec,
   getBlockerRulePayload,
   getFocusSessionPayload,
@@ -14,6 +15,7 @@ import {
 import { z } from "zod";
 import { create } from "zustand";
 import { syncBlockerToNative } from "../lib/blocker-sync";
+import { recordDiagnosticError } from "../lib/diagnostics";
 import { getLocalDb } from "../lib/local-db";
 import { createScopeGuard, triggerBackgroundSync } from "../lib/store-scope";
 import { registerPostSyncHook } from "./sync-store";
@@ -49,6 +51,13 @@ export interface FocusState extends FocusAccountState {
   addAppLimit: (name: string, packageOrDomain: string, dailyCapMins: number) => Promise<void>;
   deleteRule: (ruleId: string) => Promise<void>;
   setEarnToUnlock: (enabled: boolean) => Promise<void>;
+  setFullPhoneLockdown: (options: {
+    enabled: boolean;
+    durationMins?: number | null;
+    scheduleStartHHMM?: string | null;
+    scheduleEndHHMM?: string | null;
+  }) => Promise<void>;
+  updateAllowedApps: (packages: string[]) => Promise<void>;
   clearError: () => void;
   resetFocusState: () => void;
 }
@@ -146,7 +155,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
         return;
       }
       set({ ...snapshot, saving: false });
-      void syncBlockerToNative().catch(() => {});
+      void syncBlockerToNative().catch((err) => recordDiagnosticError("focus.syncBlocker", err));
       triggerBackgroundSync(op.scopeId);
     } catch (err) {
       if (!guard.isCurrent(op)) {
@@ -181,7 +190,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
           return;
         }
         set({ ...snapshot, loading: false });
-        void syncBlockerToNative().catch(() => {});
+        void syncBlockerToNative().catch((err) => recordDiagnosticError("focus.syncBlocker", err));
       } catch (err) {
         if (!guard.isCurrent(op)) {
           guard.discardIfStale(op, set, get);
@@ -226,11 +235,24 @@ export const useFocusStore = create<FocusState>((set, get) => {
     completeSession: async (notes = null) => {
       const { activeSession, elapsedSec } = get();
       if (!activeSession) return;
-      const taskId = getFocusSessionPayload(activeSession).linked_task_id;
+      const payload = getFocusSessionPayload(activeSession);
+      const taskId = payload.linked_task_id;
       await runMutation("Failed to complete session", async (db) => {
         await new FocusService(db).completeSession(activeSession.id, elapsedSec, notes);
       });
       await completeBoundTask(taskId);
+      const mins = Math.max(1, Math.round(elapsedSec / 60));
+      const baseXp = Math.max(XP_REWARDS.FOCUS_MIN, mins * XP_REWARDS.FOCUS_PER_MIN);
+      void import("./xp-store")
+        .then(({ useXpStore }) =>
+          useXpStore.getState().awardXp({
+            sourceType: "FOCUS",
+            sourceId: activeSession.id,
+            baseXp,
+            label: `${payload.label} (${mins}m)`,
+          }),
+        )
+        .catch((err) => recordDiagnosticError("focus.awardXp", err));
     },
 
     cancelSession: async () => {
@@ -319,6 +341,18 @@ export const useFocusStore = create<FocusState>((set, get) => {
           id: allowRule.id,
           earn_to_unlock_enabled: enabled,
         });
+      });
+    },
+
+    setFullPhoneLockdown: async (options) => {
+      await runMutation("Failed to update Phone Lockdown", async (db) => {
+        await new BlockerService(db).setFullPhoneLockdown(options);
+      });
+    },
+
+    updateAllowedApps: async (packages) => {
+      await runMutation("Failed to update allowed apps", async (db) => {
+        await new BlockerService(db).updateAllowedApps(packages);
       });
     },
   };
