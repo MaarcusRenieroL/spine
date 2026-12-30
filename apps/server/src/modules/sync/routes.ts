@@ -2,13 +2,20 @@ import type { ServerDbAdapter } from "@spine/db";
 import { SyncPullQuerySchema, SyncPushRequestSchema } from "@spine/types";
 import { Hono } from "hono";
 import type { ServerConfig } from "../../config.js";
+import { createRateLimiter } from "../auth/rate-limit.js";
 import { type AuthContextVariables, createRequireAuth } from "../auth/routes.js";
 
 export function createSyncRoutes(db: ServerDbAdapter, config: ServerConfig) {
   const app = new Hono<{ Variables: AuthContextVariables }>();
   const requireAuth = createRequireAuth(db, config);
+  const syncRateLimit = createRateLimiter({
+    windowMs: 60_000,
+    max: config.rateLimitMax ?? 120,
+    enabled: config.rateLimitEnabled,
+    trustProxy: config.trustProxy,
+  });
 
-  app.use("*", requireAuth);
+  app.use("*", syncRateLimit, requireAuth);
 
   app.post("/push", async (c) => {
     const user = c.get("authUser");

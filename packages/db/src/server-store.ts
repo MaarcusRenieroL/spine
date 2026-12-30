@@ -131,6 +131,7 @@ export interface DbTwoFactorRecord {
   secret_enc_json: string;
   backup_codes_json: string;
   verified: boolean;
+  last_used_totp_step?: number | null;
   created_at_ms: number;
   updated_at_ms: number;
 }
@@ -215,6 +216,7 @@ export interface ServerDbAdapter {
     backupCodesJson: string,
     updatedAtMs: number,
   ): Promise<void>;
+  updateTwoFactorLastUsedStep(userId: string, step: number, updatedAtMs: number): Promise<void>;
 
   createVerification(record: DbVerificationRecord): Promise<void>;
   consumeVerification(
@@ -244,6 +246,9 @@ export interface ServerDbAdapter {
     nowMs: number,
   ): Promise<SyncPushResponse>;
   pullSyncChanges(userId: string, afterSeq: number, limit: number): Promise<SyncPullResponse>;
+  hasLedgerDedupHash(userId: string, dedupHash: string): Promise<boolean>;
+  findDefaultLedgerAccountId(userId: string): Promise<string>;
+  listEntityRecordsByType(userId: string, entityType: SyncEntityType): Promise<SyncRecord[]>;
 
   getGmailConnection(
     userId: string,
@@ -708,6 +713,10 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
       secret_enc_json: String(row.secret_enc_json),
       backup_codes_json: String(row.backup_codes_json),
       verified: Boolean(row.verified),
+      last_used_totp_step:
+        row.last_used_totp_step === null || row.last_used_totp_step === undefined
+          ? null
+          : Number(row.last_used_totp_step),
       created_at_ms: Number(row.created_at_ms),
       updated_at_ms: Number(row.updated_at_ms),
     };
@@ -749,6 +758,18 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     this.db
       .prepare("UPDATE two_factors SET backup_codes_json = ?, updated_at_ms = ? WHERE user_id = ?")
       .run(backupCodesJson, updatedAtMs, userId);
+  }
+
+  async updateTwoFactorLastUsedStep(
+    userId: string,
+    step: number,
+    updatedAtMs: number,
+  ): Promise<void> {
+    this.db
+      .prepare(
+        "UPDATE two_factors SET last_used_totp_step = ?, updated_at_ms = ? WHERE user_id = ?",
+      )
+      .run(step, updatedAtMs, userId);
   }
 
   async createVerification(record: DbVerificationRecord): Promise<void> {
@@ -1154,6 +1175,33 @@ export class SqliteServerDbAdapter implements ServerDbAdapter {
     const records = allRecords.slice(0, limit);
     const nextSeq = records.length > 0 ? records[records.length - 1]!.server_seq : afterSeq;
     return { records, next_seq: nextSeq, has_more: hasMore };
+  }
+
+  async hasLedgerDedupHash(userId: string, dedupHash: string): Promise<boolean> {
+    const row = this.db
+      .prepare(
+        "SELECT 1 FROM ledger_entries WHERE user_id = ? AND deleted_at_ms IS NULL AND deduplication_hash = ? LIMIT 1",
+      )
+      .get(userId, dedupHash);
+    return row !== undefined;
+  }
+
+  async findDefaultLedgerAccountId(userId: string): Promise<string> {
+    const row = this.db
+      .prepare(
+        "SELECT id FROM ledger_accounts WHERE user_id = ? AND deleted_at_ms IS NULL AND is_hidden = 0 ORDER BY created_at_ms ASC LIMIT 1",
+      )
+      .get(userId) as { id?: string } | undefined;
+    return row?.id ? String(row.id) : "pending_unassigned";
+  }
+
+  async listEntityRecordsByType(userId: string, entityType: SyncEntityType): Promise<SyncRecord[]> {
+    const spec = getServerSyncTableSpec(entityType);
+    if (!spec) throw new Error(`Unknown entity type: ${entityType}`);
+    const rows = this.db
+      .prepare(`SELECT * FROM ${spec.tableName} WHERE user_id = ? ORDER BY server_seq ASC`)
+      .all(userId) as Record<string, unknown>[];
+    return rows.map((row) => rowToSyncRecord(spec, row));
   }
 
   async getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null> {
@@ -1646,6 +1694,10 @@ export class PgServerDbAdapter implements ServerDbAdapter {
       secret_enc_json: String(row.secret_enc_json),
       backup_codes_json: String(row.backup_codes_json),
       verified: Boolean(row.verified),
+      last_used_totp_step:
+        row.last_used_totp_step === null || row.last_used_totp_step === undefined
+          ? null
+          : Number(row.last_used_totp_step),
       created_at_ms: Number(row.created_at_ms),
       updated_at_ms: Number(row.updated_at_ms),
     };
@@ -1687,6 +1739,17 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     await this.pool.query(
       "UPDATE two_factors SET backup_codes_json = $1, updated_at_ms = $2 WHERE user_id = $3",
       [backupCodesJson, updatedAtMs, userId],
+    );
+  }
+
+  async updateTwoFactorLastUsedStep(
+    userId: string,
+    step: number,
+    updatedAtMs: number,
+  ): Promise<void> {
+    await this.pool.query(
+      "UPDATE two_factors SET last_used_totp_step = $1, updated_at_ms = $2 WHERE user_id = $3",
+      [step, updatedAtMs, userId],
     );
   }
 
@@ -2109,6 +2172,33 @@ export class PgServerDbAdapter implements ServerDbAdapter {
     const records = allRecords.slice(0, limit);
     const nextSeq = records.length > 0 ? records[records.length - 1]!.server_seq : afterSeq;
     return { records, next_seq: nextSeq, has_more: hasMore };
+  }
+
+  async hasLedgerDedupHash(userId: string, dedupHash: string): Promise<boolean> {
+    const res = await this.pool.query(
+      "SELECT 1 FROM ledger_entries WHERE user_id = $1 AND deleted_at_ms IS NULL AND deduplication_hash = $2 LIMIT 1",
+      [userId, dedupHash],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async findDefaultLedgerAccountId(userId: string): Promise<string> {
+    const res = await this.pool.query(
+      "SELECT id FROM ledger_accounts WHERE user_id = $1 AND deleted_at_ms IS NULL AND is_hidden = 0 ORDER BY created_at_ms ASC LIMIT 1",
+      [userId],
+    );
+    const row = res.rows[0] as { id?: string } | undefined;
+    return row?.id ? String(row.id) : "pending_unassigned";
+  }
+
+  async listEntityRecordsByType(userId: string, entityType: SyncEntityType): Promise<SyncRecord[]> {
+    const spec = getServerSyncTableSpec(entityType);
+    if (!spec) throw new Error(`Unknown entity type: ${entityType}`);
+    const res = await this.pool.query(
+      `SELECT * FROM ${spec.tableName} WHERE user_id = $1 ORDER BY server_seq ASC`,
+      [userId],
+    );
+    return (res.rows as Record<string, unknown>[]).map((row) => rowToSyncRecord(spec, row));
   }
 
   async getVaultKeyBundle(userId: string): Promise<DbVaultKeyRecord | null> {

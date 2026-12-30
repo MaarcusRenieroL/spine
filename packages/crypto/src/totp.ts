@@ -118,6 +118,39 @@ export function generateTotpCode(
   return otp.toString().padStart(digits, "0");
 }
 
+export function verifyTotpCodeWithStep(
+  secretBase32: string,
+  code: string,
+  timestampMs = Date.now(),
+  window = 1,
+  stepSecs = 30,
+  digits = 6,
+  algorithm: TotpAlgorithmInput = "SHA1",
+): number | null {
+  const normalized = code.trim();
+  if (normalized.length !== digits || !/^\d+$/.test(normalized)) {
+    return null;
+  }
+  const encoder = new TextEncoder();
+  const actualBytes = encoder.encode(normalized);
+  const baseStep = Math.floor(timestampMs / 1000 / stepSecs);
+
+  for (let offset = -window; offset <= window; offset++) {
+    const step = baseStep + offset;
+    const candidate = generateTotpCode(
+      secretBase32,
+      step * stepSecs * 1000,
+      stepSecs,
+      digits,
+      algorithm,
+    );
+    if (constantTimeEqual(actualBytes, encoder.encode(candidate))) {
+      return step;
+    }
+  }
+  return null;
+}
+
 export function verifyTotpCode(
   secretBase32: string,
   code: string,
@@ -127,26 +160,10 @@ export function verifyTotpCode(
   digits = 6,
   algorithm: TotpAlgorithmInput = "SHA1",
 ): boolean {
-  const normalized = code.trim();
-  if (normalized.length !== digits || !/^\d+$/.test(normalized)) {
-    return false;
-  }
-  const encoder = new TextEncoder();
-  const actualBytes = encoder.encode(normalized);
-
-  for (let offset = -window; offset <= window; offset++) {
-    const candidate = generateTotpCode(
-      secretBase32,
-      timestampMs + offset * stepSecs * 1000,
-      stepSecs,
-      digits,
-      algorithm,
-    );
-    if (constantTimeEqual(actualBytes, encoder.encode(candidate))) {
-      return true;
-    }
-  }
-  return false;
+  return (
+    verifyTotpCodeWithStep(secretBase32, code, timestampMs, window, stepSecs, digits, algorithm) !==
+    null
+  );
 }
 
 export function buildOtpAuthUri(params: {

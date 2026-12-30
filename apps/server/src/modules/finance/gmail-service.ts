@@ -166,35 +166,8 @@ export function extractGmailMessageText(message: GmailMessageResponse): {
   return { subject, text, occurredAtMs };
 }
 
-async function collectExistingDedupHashes(
-  db: ServerDbAdapter,
-  userId: string,
-): Promise<Set<string>> {
-  const hashes = new Set<string>();
-  let afterSeq = 0;
-  for (;;) {
-    const page = await db.pullSyncChanges(userId, afterSeq, 500);
-    for (const rec of page.records) {
-      if (
-        rec.entity_type === "ledger_entry" &&
-        rec.deleted_at_ms === null &&
-        typeof rec.payload.deduplication_hash === "string"
-      ) {
-        hashes.add(rec.payload.deduplication_hash);
-      }
-    }
-    if (!page.has_more || page.next_seq <= afterSeq) break;
-    afterSeq = page.next_seq;
-  }
-  return hashes;
-}
-
 async function resolveDefaultAccountId(db: ServerDbAdapter, userId: string): Promise<string> {
-  const page = await db.pullSyncChanges(userId, 0, 500);
-  const acc = page.records.find(
-    (r) => r.entity_type === "ledger_account" && r.deleted_at_ms === null && !r.payload.is_hidden,
-  );
-  return acc?.entity_id ?? "pending_unassigned";
+  return db.findDefaultLedgerAccountId(userId);
 }
 
 export async function syncGmailForUser(
@@ -230,7 +203,7 @@ export async function syncGmailForUser(
   const listData = (await listRes.json()) as { messages?: Array<{ id: string }> };
   const messageIds = listData.messages ?? [];
 
-  const existingHashes = await collectExistingDedupHashes(db, userId);
+  const seenHashes = new Set<string>();
   const defaultAccountId = await resolveDefaultAccountId(db, userId);
 
   let scanned = 0;
@@ -262,12 +235,16 @@ export async function syncGmailForUser(
       continue;
     }
 
-    if (existingHashes.has(parsed.deduplication_hash)) {
+    if (
+      seenHashes.has(parsed.deduplication_hash) ||
+      (await db.hasLedgerDedupHash(userId, parsed.deduplication_hash))
+    ) {
+      seenHashes.add(parsed.deduplication_hash);
       skipped += 1;
       continue;
     }
+    seenHashes.add(parsed.deduplication_hash);
 
-    existingHashes.add(parsed.deduplication_hash);
     const nowMs = Date.now();
     const entryGroupId = uuidv7(parsed.occurred_at_ms);
     const legId = uuidv7(nowMs);

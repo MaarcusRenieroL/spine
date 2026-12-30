@@ -38,21 +38,28 @@ export function encryptDualLayer(
     `spine:aead:xchacha20poly1305:v1:${aadContext}`,
     32,
   );
+  let innerCiphertext: Uint8Array | null = null;
 
-  const innerCiphertext = gcm(aesKey, ivAes, aadBytes).encrypt(plaintextBytes);
-  const outerCiphertext = xchacha20poly1305(xchachaKey, nonceXchacha, aadBytes).encrypt(
-    innerCiphertext,
-  );
+  try {
+    innerCiphertext = gcm(aesKey, ivAes, aadBytes).encrypt(plaintextBytes);
+    const outerCiphertext = xchacha20poly1305(xchachaKey, nonceXchacha, aadBytes).encrypt(
+      innerCiphertext,
+    );
 
-  return {
-    v: 1,
-    alg: "AES-256-GCM+XChaCha20-Poly1305",
-    aad_context: aadContext,
-    salt_b64: toBase64(itemSalt),
-    iv_aes_b64: toBase64(ivAes),
-    nonce_xchacha_b64: toBase64(nonceXchacha),
-    ciphertext_b64: toBase64(outerCiphertext),
-  };
+    return {
+      v: 1,
+      alg: "AES-256-GCM+XChaCha20-Poly1305",
+      aad_context: aadContext,
+      salt_b64: toBase64(itemSalt),
+      iv_aes_b64: toBase64(ivAes),
+      nonce_xchacha_b64: toBase64(nonceXchacha),
+      ciphertext_b64: toBase64(outerCiphertext),
+    };
+  } finally {
+    aesKey.fill(0);
+    xchachaKey.fill(0);
+    innerCiphertext?.fill(0);
+  }
 }
 
 export function decryptDualLayer(
@@ -90,11 +97,18 @@ export function decryptDualLayer(
     `spine:aead:xchacha20poly1305:v1:${envelope.aad_context}`,
     32,
   );
+  let innerCiphertext: Uint8Array | null = null;
 
-  const innerCiphertext = xchacha20poly1305(xchachaKey, nonceXchacha, aadBytes).decrypt(
-    outerCiphertext,
-  );
-  return gcm(aesKey, ivAes, aadBytes).decrypt(innerCiphertext);
+  try {
+    innerCiphertext = xchacha20poly1305(xchachaKey, nonceXchacha, aadBytes).decrypt(
+      outerCiphertext,
+    );
+    return gcm(aesKey, ivAes, aadBytes).decrypt(innerCiphertext);
+  } finally {
+    aesKey.fill(0);
+    xchachaKey.fill(0);
+    innerCiphertext?.fill(0);
+  }
 }
 
 export function decryptDualLayerUtf8(

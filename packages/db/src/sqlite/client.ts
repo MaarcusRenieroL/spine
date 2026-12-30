@@ -278,6 +278,33 @@ function ensureSqliteGmailPurposeColumn(db: DatabaseSync): void {
   `);
 }
 
+function ensureSqliteLockdownTotpAndIndexes(db: DatabaseSync): void {
+  const tfCols = db.prepare("PRAGMA table_info(two_factors)").all() as Array<{ name?: string }>;
+  if (!tfCols.some((c) => c.name === "last_used_totp_step")) {
+    db.exec("ALTER TABLE two_factors ADD COLUMN last_used_totp_step INTEGER;");
+  }
+
+  const blockerCols = db.prepare("PRAGMA table_info(app_blocker_rules)").all() as Array<{
+    name?: string;
+  }>;
+  const blockerNames = new Set(blockerCols.map((c) => c.name));
+  const additions: Array<[string, string]> = [
+    ["full_phone_lockdown", "INTEGER NOT NULL DEFAULT 0"],
+    ["lockdown_until_ms", "INTEGER"],
+    ["lockdown_schedule_start_hhmm", "TEXT"],
+    ["lockdown_schedule_end_hhmm", "TEXT"],
+  ];
+  for (const [col, def] of additions) {
+    if (!blockerNames.has(col)) {
+      db.exec(`ALTER TABLE app_blocker_rules ADD COLUMN ${col} ${def};`);
+    }
+  }
+
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_ledger_entries_user_dedup ON ledger_entries(user_id, deduplication_hash);",
+  );
+}
+
 export function runSqliteMigrations(db: DatabaseSync): void {
   applySqliteMigration(db, "001_auth_settings", SQLITE_MIGRATION_001);
   applySqliteMigration(db, "002_sync_engine", SQLITE_MIGRATION_002);
@@ -291,4 +318,6 @@ export function runSqliteMigrations(db: DatabaseSync): void {
   ensureSqliteGmailPurposeColumn(db);
   applySqliteMigration(db, "009_gmail_connections_purpose", "SELECT 1;");
   db.exec(buildEntityTableDdl("sqlite", "server"));
+  ensureSqliteLockdownTotpAndIndexes(db);
+  applySqliteMigration(db, "010_lockdown_totp_and_dedup_index", "SELECT 1;");
 }

@@ -29,6 +29,8 @@ export interface DaemonConfig {
   unlockTtlSeconds: number;
   /** Optional SQLite path for persisting sessions, messages, tasks, and approvals. */
   dbPath?: string;
+  /** Optional bearer token required on HTTP/WS calls when set via MAC_DAEMON_TOKEN. */
+  authToken?: string;
 }
 
 function envInt(name: string, fallback: number): number {
@@ -72,6 +74,7 @@ export function loadDaemonConfig(overrides: Partial<DaemonConfig> = {}): DaemonC
     agentTimeoutMs: envInt("MAC_DAEMON_AGENT_TIMEOUT_MS", 120_000),
     unlockTtlSeconds: envInt("MAC_DAEMON_UNLOCK_TTL_SECONDS", 300),
     dbPath: overrides.dbPath ?? process.env.MAC_DAEMON_DB_PATH ?? "",
+    authToken: overrides.authToken ?? process.env.MAC_DAEMON_TOKEN ?? "",
     ...overrides,
   };
 }

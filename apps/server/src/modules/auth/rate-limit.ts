@@ -22,12 +22,20 @@ const MAX_BUCKETS = 10_000;
  * - When trustProxy is disabled, ignores proxy headers and uses connection info
  *   (or "local" in test environments).
  */
-function resolveClientIp(c: Context, trustProxy: boolean): string {
+export function resolveClientIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
     const realIp = c.req.header("x-real-ip")?.trim();
     if (realIp) return realIp;
+    const xff = c.req.header("x-forwarded-for");
+    if (xff) {
+      // Take the right-most proxy-appended IP, not the spoofable leftmost client header.
+      const parts = xff
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const rightMost = parts[parts.length - 1];
+      if (rightMost) return rightMost;
+    }
   }
 
   try {
@@ -72,6 +80,11 @@ export function createRateLimiter(options: RateLimiterOptions): MiddlewareHandle
 
     if (buckets.size >= MAX_BUCKETS) {
       pruneExpired(buckets, cutoff);
+      while (buckets.size >= MAX_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
+      }
     }
 
     const recent = (buckets.get(key) ?? []).filter((ts) => ts > cutoff);

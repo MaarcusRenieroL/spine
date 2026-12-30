@@ -236,6 +236,21 @@ ALTER TABLE gmail_connections
   ADD PRIMARY KEY (user_id, purpose);
 `;
 
+const PG_MIGRATION_010_POST_ENTITY = `
+ALTER TABLE two_factors
+  ADD COLUMN IF NOT EXISTS last_used_totp_step BIGINT;
+ALTER TABLE app_blocker_rules
+  ADD COLUMN IF NOT EXISTS full_phone_lockdown INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE app_blocker_rules
+  ADD COLUMN IF NOT EXISTS lockdown_until_ms BIGINT;
+ALTER TABLE app_blocker_rules
+  ADD COLUMN IF NOT EXISTS lockdown_schedule_start_hhmm TEXT;
+ALTER TABLE app_blocker_rules
+  ADD COLUMN IF NOT EXISTS lockdown_schedule_end_hhmm TEXT;
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_user_dedup
+  ON ledger_entries(user_id, deduplication_hash);
+`;
+
 export async function runPgMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -264,6 +279,16 @@ export async function runPgMigrations(pool: Pool): Promise<void> {
       }
     }
     await client.query(buildEntityTableDdl("pg", "server"));
+    await client.query(PG_MIGRATION_010_POST_ENTITY);
+    const m10 = await client.query("SELECT 1 FROM _spine_migrations WHERE name = $1", [
+      "010_lockdown_totp_and_dedup_index",
+    ]);
+    if (m10.rowCount === 0) {
+      await client.query("INSERT INTO _spine_migrations (name, applied_at_ms) VALUES ($1, $2)", [
+        "010_lockdown_totp_and_dedup_index",
+        Date.now(),
+      ]);
+    }
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

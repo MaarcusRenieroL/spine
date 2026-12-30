@@ -12,6 +12,7 @@
  * event multiplexes the socket onto `/api/v1/ws`.
  */
 
+import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
 import { hostname } from "node:os";
 import { serve } from "@hono/node-server";
@@ -77,11 +78,36 @@ export interface DaemonDeps {
   ) => Promise<import("@spine/types").Task | null>;
 }
 
+export function isDaemonTokenValid(
+  expected: string | undefined,
+  provided: string | null | undefined,
+): boolean {
+  if (!expected) return true;
+  if (!provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export function createDaemonApp(deps: DaemonDeps): Hono {
   const app = new Hono();
   const { store, hub, config } = deps;
 
   app.get("/healthz", (c) => c.json({ ok: true, hostname: hostname() }));
+
+  app.use("/api/*", async (c, next) => {
+    if (!config.authToken) {
+      await next();
+      return;
+    }
+    const header = c.req.header("authorization") ?? "";
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!isDaemonTokenValid(config.authToken, token)) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+    await next();
+  });
 
   app.get("/api/v1/monitor", async (c) => {
     const agents = await deps.agentStatuses();
@@ -468,7 +494,7 @@ export function createDaemonApp(deps: DaemonDeps): Hono {
 }
 
 /** Attaches the WebSocket endpoint to a live Node server. */
-export function attachWebSocket(server: Server, hub: WsHub): WebSocketServer {
+export function attachWebSocket(server: Server, hub: WsHub, authToken?: string): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
   wss.on("connection", (ws: WebSocket) => {
@@ -478,16 +504,26 @@ export function attachWebSocket(server: Server, hub: WsHub): WebSocketServer {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    let pathname: string;
+    let url: URL;
     try {
-      pathname = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`).pathname;
+      url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     } catch {
       socket.destroy();
       return;
     }
-    if (pathname !== WS_PATH) {
+    if (url.pathname !== WS_PATH) {
       socket.destroy();
       return;
+    }
+    if (authToken) {
+      const header = req.headers.authorization ?? "";
+      const bearer = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+      const queryToken = url.searchParams.get("token") ?? "";
+      if (!isDaemonTokenValid(authToken, bearer || queryToken)) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.destroy();
+        return;
+      }
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       wss.emit("connection", ws, req);

@@ -208,32 +208,13 @@ function toGoogleEventBody(p: CalendarEventPayload, timeZone: string): Record<st
 }
 
 async function listAllCalendarRecords(db: ServerDbAdapter, userId: string) {
-  const byId = new Map<
-    string,
-    {
-      id: string;
-      version: number;
-      deleted_at_ms: number | null;
-      payload: CalendarEventPayload;
-    }
-  >();
-  let afterSeq = 0;
-  for (;;) {
-    const page = await db.pullSyncChanges(userId, afterSeq, 500);
-    for (const rec of page.records) {
-      if (rec.entity_type === "calendar_event") {
-        byId.set(rec.entity_id, {
-          id: rec.entity_id,
-          version: rec.version,
-          deleted_at_ms: rec.deleted_at_ms,
-          payload: rec.payload as unknown as CalendarEventPayload,
-        });
-      }
-    }
-    if (!page.has_more || page.next_seq <= afterSeq) break;
-    afterSeq = page.next_seq;
-  }
-  return Array.from(byId.values());
+  const rows = await db.listEntityRecordsByType(userId, "calendar_event");
+  return rows.map((rec) => ({
+    id: rec.entity_id,
+    version: rec.version,
+    deleted_at_ms: rec.deleted_at_ms,
+    payload: rec.payload as unknown as CalendarEventPayload,
+  }));
 }
 
 export async function syncGoogleCalendarForUser(

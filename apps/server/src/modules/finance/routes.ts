@@ -60,22 +60,7 @@ async function hasExistingDedupHash(
   userId: string,
   dedupHash: string,
 ): Promise<boolean> {
-  let afterSeq = 0;
-  for (;;) {
-    const page = await db.pullSyncChanges(userId, afterSeq, 500);
-    for (const rec of page.records) {
-      if (
-        rec.entity_type === "ledger_entry" &&
-        rec.deleted_at_ms === null &&
-        rec.payload.deduplication_hash === dedupHash
-      ) {
-        return true;
-      }
-    }
-    if (!page.has_more || page.next_seq <= afterSeq) break;
-    afterSeq = page.next_seq;
-  }
-  return false;
+  return db.hasLedgerDedupHash(userId, dedupHash);
 }
 
 async function resolveDefaultAccountId(
@@ -84,11 +69,7 @@ async function resolveDefaultAccountId(
   requestedAccountId?: string,
 ): Promise<string> {
   if (requestedAccountId) return requestedAccountId;
-  const page = await db.pullSyncChanges(userId, 0, 500);
-  const acc = page.records.find(
-    (r) => r.entity_type === "ledger_account" && r.deleted_at_ms === null && !r.payload.is_hidden,
-  );
-  return acc?.entity_id ?? "pending_unassigned";
+  return db.findDefaultLedgerAccountId(userId);
 }
 
 export interface CreateFinanceRoutesOptions {

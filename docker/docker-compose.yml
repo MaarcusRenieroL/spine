@@ -1,11 +1,25 @@
-# Spine stack. Requires the shared-services Postgres on the external `shared-dev-net`
-# network (start it first):  cd ~/Desktop/projects/shared-services && docker compose up -d
-# Always start it with the repo-root env file, or the secrets resolve blank and the
-# server refuses to boot in production:
+# Self-contained Spine stack. Start with a repo-root .env file:
 #   docker compose -f docker/docker-compose.yml --env-file .env up -d
 name: spine
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spine-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-spine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spine_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-spine}
+    volumes:
+      - spine_pgdata:/var/lib/postgresql/data
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spine} -d ${POSTGRES_DB:-spine}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   spine-server:
     build:
       context: ..
@@ -13,15 +27,14 @@ services:
     image: spine/server:latest
     container_name: spine-server
     restart: unless-stopped
-    networks:
-      - default
-      - shared-dev-net
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 3000
       SPINE_DB_MODE: ${SPINE_DB_MODE:-postgres}
-      DATABASE_URL: postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@root-postgres:5432/${POSTGRES_DB:-spine}
-      SPINE_STORAGE_DIR: /data/blobs
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-spine}:${POSTGRES_PASSWORD:-spine_dev_password}@postgres:5432/${POSTGRES_DB:-spine}}
       SPINE_JWT_SECRET: ${SPINE_JWT_SECRET}
       SPINE_SERVER_MASTER_KEY: ${SPINE_SERVER_MASTER_KEY}
       SPINE_PASSWORD_PEPPER: ${SPINE_PASSWORD_PEPPER}
@@ -36,8 +49,6 @@ services:
       SPINE_GCAL_REDIRECT_URI: ${SPINE_GCAL_REDIRECT_URI:-}
       SPINE_GCAL_TIMEZONE: ${SPINE_GCAL_TIMEZONE:-Asia/Kolkata}
       SPINE_GCAL_EXTRA_CALENDAR_IDS: ${SPINE_GCAL_EXTRA_CALENDAR_IDS:-}
-    volumes:
-      - spine_blobs:/data/blobs
     ports:
       - "${SPINE_PORT:-3000}:3000"
     mem_limit: 256m
@@ -79,21 +90,7 @@ services:
       - caddy_config:/config
     mem_limit: 64m
 
-  redis:
-    image: redis:7-alpine
-    container_name: spine-redis
-    profiles: ["cache"]
-    restart: unless-stopped
-    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
-    ports:
-      - "6379:6379"
-    mem_limit: 48m
-
 volumes:
-  spine_blobs:
+  spine_pgdata:
   caddy_data:
   caddy_config:
-
-networks:
-  shared-dev-net:
-    external: true

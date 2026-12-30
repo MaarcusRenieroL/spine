@@ -29,7 +29,7 @@ export async function startDaemon(overrides = {}): Promise<StartedDaemon> {
     hostname: runtime.config.bindHost,
   }) as Server;
 
-  const wss = attachWebSocket(server, runtime.hub);
+  const wss = attachWebSocket(server, runtime.hub, runtime.config.authToken);
 
   return {
     server,

@@ -13,7 +13,7 @@ import {
   normalizeRecoveryKey,
   verifyAndConsumeBackupCode,
   verifyPasswordArgon2id,
-  verifyTotpCode,
+  verifyTotpCodeWithStep,
 } from "@spine/crypto";
 import {
   type DbSessionRecord,
@@ -38,7 +38,7 @@ import {
 } from "@spine/types";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import type { ServerConfig } from "../../config.js";
-import { createRateLimiter } from "./rate-limit.js";
+import { createRateLimiter, resolveClientIp } from "./rate-limit.js";
 import { generateOpaqueToken, hashToken, signAccessToken, verifyAccessToken } from "./tokens.js";
 
 export interface AuthContextVariables {
@@ -103,7 +103,7 @@ async function issueSessionAndTokens(
     previous_refresh_token_hash: null,
     expires_at_ms: now + config.refreshTokenTtlSecs * 1000,
     revoked_at_ms: null,
-    ip_address: c.req.header("x-forwarded-for") ?? null,
+    ip_address: resolveClientIp(c, config.trustProxy),
     user_agent: c.req.header("user-agent") ?? null,
     created_at_ms: now,
     updated_at_ms: now,
@@ -541,11 +541,13 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
 
     const envelope = JSON.parse(twoFactor.secret_enc_json) as DualLayerEnvelope;
     const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope, `two_factor:${user.id}`);
-    if (!verifyTotpCode(secret, parsed.data.code)) {
+    const matchedStep = verifyTotpCodeWithStep(secret, parsed.data.code);
+    if (matchedStep === null) {
       return c.json({ error: "Invalid 6-digit authenticator code", code: "INVALID_TOTP" }, 401);
     }
 
     const now = Date.now();
+    await db.updateTwoFactorLastUsedStep(user.id, matchedStep, now);
     await db.markTwoFactorVerified(user.id, now);
     await db.setUserTwoFactorEnabled(user.id, true, now);
     return c.json({ two_factor_enabled: true });
@@ -580,9 +582,18 @@ export function createAuthRoutes(db: ServerDbAdapter, config: ServerConfig) {
 
     const envelope = JSON.parse(twoFactor.secret_enc_json) as DualLayerEnvelope;
     const secret = decryptDualLayerUtf8(config.serverMasterKey, envelope, `two_factor:${user.id}`);
-    if (!verifyTotpCode(secret, parsed.data.code)) {
+    const matchedStep = verifyTotpCodeWithStep(secret, parsed.data.code);
+    if (matchedStep === null) {
       return c.json({ error: "Invalid TOTP code", code: "INVALID_TOTP" }, 401);
     }
+    if (
+      twoFactor.last_used_totp_step !== null &&
+      twoFactor.last_used_totp_step !== undefined &&
+      matchedStep <= twoFactor.last_used_totp_step
+    ) {
+      return c.json({ error: "TOTP code already used", code: "TOTP_REPLAY" }, 401);
+    }
+    await db.updateTwoFactorLastUsedStep(user.id, matchedStep, Date.now());
 
     const { session, tokens } = await issueSessionAndTokens(db, config, user, c);
     return c.json({

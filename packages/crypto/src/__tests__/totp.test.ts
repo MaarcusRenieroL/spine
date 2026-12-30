@@ -4,6 +4,7 @@ import {
   generateTotpCode,
   normalizeTotpAlgorithm,
   verifyTotpCode,
+  verifyTotpCodeWithStep,
 } from "../index.js";
 
 const RFC_6238_SECRETS = {
@@ -46,5 +47,12 @@ describe("@spine/crypto TOTP algorithms", () => {
     });
     expect(uri).toContain("algorithm=SHA256");
     expect(uri).toContain("otpauth://totp/");
+  });
+
+  it("returns the matched time step for replay protection", () => {
+    const secret = RFC_6238_SECRETS.SHA1;
+    const code = generateTotpCode(secret, 60_000, 30, 6);
+    expect(verifyTotpCodeWithStep(secret, code, 60_000, 1, 30, 6)).toBe(2);
+    expect(verifyTotpCodeWithStep(secret, "000000", 60_000, 1, 30, 6)).toBeNull();
   });
 });
