@@ -32,6 +32,7 @@ import { ModalSafeArea, Screen, SectionLabel } from "../../components/primitives
 import { Badge, Button, Card, ErrorBanner, HeroBanner, Input, Text } from "../../components/ui";
 import { type CrmItem, useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const contactSchema = z.object({
@@ -166,6 +167,7 @@ export function ContactsScreen() {
         <HeroBanner
           kicker="Personal CRM"
           title={`${contacts.length} Contacts`}
+          accentColor={getModuleAccent("contacts", palette.isDark).fg}
           right={
             <Pressable onPress={() => setAddOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
               <Ionicons name="add" size={20} color={palette.invertedBg} />

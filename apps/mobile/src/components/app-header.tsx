@@ -87,9 +87,13 @@ export function AppHeader() {
             onPress={() => router.push("/settings")}
             hitSlop={8}
             accessibilityLabel="Settings"
-            style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.settingsBtn,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+              pressed && styles.pressed,
+            ]}
           >
-            <Ionicons name="settings-outline" size={20} color={palette.fg} />
+            <Ionicons name="settings-outline" size={18} color={palette.fg} />
           </Pressable>
         </View>
       </View>
@@ -102,8 +106,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   bar: {
-    height: 52,
-    paddingHorizontal: 16,
+    height: 54,
+    paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -112,24 +116,24 @@ const styles = StyleSheet.create({
   brandBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     flexShrink: 1,
   },
   logoBox: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
   logoText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
   },
   title: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "700",
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   rightActions: {
     flexDirection: "row",
@@ -137,9 +141,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   settingsBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },

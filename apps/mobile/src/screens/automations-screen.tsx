@@ -36,7 +36,8 @@ import type { FacetGroup } from "../lib/table-filter";
 import { type AutomationRuleValues, automationRuleSchema } from "../schemas/app-form-schemas";
 import { useAlertStore } from "../state/alert-store";
 import { type EnabledFacetValue, useAutomationStore } from "../state/automation-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 const TRIGGER_OPTIONS: readonly { value: AutomationTriggerEvent; label: string }[] = [
@@ -68,6 +69,7 @@ const ACTION_TYPE_OPTIONS: readonly SelectOption<
 
 export function AutomationsScreen() {
   const styles = useThemedStyles(createStyles);
+  const palette = useThemePalette();
   const {
     rules,
     runs,
@@ -260,6 +262,7 @@ export function AutomationsScreen() {
       <HeroBanner
         kicker="Automation Engine"
         title={`${rules.filter((r) => r.is_enabled).length} Active Rules`}
+        accentColor={getModuleAccent("automations", palette.isDark).fg}
         right={
           tab === "rules" ? (
             <Button

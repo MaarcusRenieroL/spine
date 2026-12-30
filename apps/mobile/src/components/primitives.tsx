@@ -174,7 +174,12 @@ export function Card({
 export function SectionLabel({ label }: { label: string }) {
   const styles = useThemedStyles(createStyles);
   const palette = useThemePalette();
-  return <Text style={[styles.sectionLabel, { color: palette.fgMuted }]}>{label}</Text>;
+  return (
+    <View style={styles.sectionLabelRow}>
+      <View style={[styles.sectionLabelDot, { backgroundColor: palette.accent }]} />
+      <Text style={[styles.sectionLabel, { color: palette.fgMuted }]}>{label}</Text>
+    </View>
+  );
 }
 
 export function ListGroup({ children }: { children: ReactNode }) {
@@ -182,7 +187,14 @@ export function ListGroup({ children }: { children: ReactNode }) {
   const palette = useThemePalette();
   return (
     <View
-      style={[styles.listGroup, { backgroundColor: palette.surface, borderColor: palette.border }]}
+      style={[
+        styles.listGroup,
+        {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+          borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
+        },
+      ]}
     >
       {children}
     </View>
@@ -678,29 +690,40 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 16,
-      padding: 16,
+      borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
+      borderRadius: 20,
+      padding: 18,
       gap: 14,
       shadowColor: "#000000",
-      shadowOpacity: 0.04,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: palette.isDark ? 0.28 : 0.06,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 3,
+    },
+    sectionLabelRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginLeft: 4,
+      marginTop: 4,
+    },
+    sectionLabelDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
     },
     sectionLabel: {
       color: palette.fgMuted,
       fontSize: 11,
-      fontWeight: "600",
-      letterSpacing: 0.7,
+      fontWeight: "700",
+      letterSpacing: 0.8,
       textTransform: "uppercase",
-      marginLeft: 4,
-      marginTop: 4,
-      marginBottom: 0,
     },
     listGroup: {
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 16,
+      borderRadius: 20,
       overflow: "hidden",
     },
     listRow: {
@@ -744,8 +767,8 @@ const createStyles = (palette: ThemePalette) =>
       lineHeight: 19,
     },
     btnBase: {
-      height: 48,
-      borderRadius: 12,
+      height: 46,
+      borderRadius: 14,
       paddingHorizontal: 18,
       flexDirection: "row",
       gap: 8,
@@ -755,8 +778,8 @@ const createStyles = (palette: ThemePalette) =>
     },
     btnCompact: {
       height: 36,
-      paddingHorizontal: 12,
-      borderRadius: 9,
+      paddingHorizontal: 13,
+      borderRadius: 11,
     },
     btnPrimary: {
       backgroundColor: palette.invertedBg,
@@ -781,10 +804,10 @@ const createStyles = (palette: ThemePalette) =>
     segmentTrack: {
       position: "relative",
       flexDirection: "row",
-      backgroundColor: palette.surfaceAlt,
+      backgroundColor: palette.bgSecondary,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 12,
+      borderRadius: 14,
       padding: 4,
     },
     segmentIndicator: {
@@ -792,12 +815,14 @@ const createStyles = (palette: ThemePalette) =>
       top: 4,
       bottom: 4,
       left: 4,
-      borderRadius: 9,
-      backgroundColor: palette.surface,
+      borderRadius: 10,
+      backgroundColor: palette.elevated,
+      borderWidth: 1,
+      borderColor: palette.borderStrong,
       shadowColor: "#000",
-      shadowOpacity: 0.06,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: palette.isDark ? 0.25 : 0.08,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
     },
     segmentItem: {
       flex: 1,

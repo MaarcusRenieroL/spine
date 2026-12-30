@@ -7,6 +7,7 @@ import { Screen, SectionLabel } from "../../components/primitives";
 import { Badge, Button, Card, ErrorBanner, HeroBanner, Text } from "../../components/ui";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 export function ReviewsScreen() {
@@ -43,6 +44,7 @@ export function ReviewsScreen() {
         <HeroBanner
           kicker="Reviews & Analytics"
           title={`${reviews.length} Scorecards`}
+          accentColor={getModuleAccent("reviews", palette.isDark).fg}
           metrics={[
             { label: "Tasks", value: latest ? `${latest.payload.tasks_completed}` : "0" },
             { label: "Habits", value: latest ? `${latest.payload.habits_checkins}` : "0" },

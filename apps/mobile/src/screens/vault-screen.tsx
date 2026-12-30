@@ -38,6 +38,7 @@ import { type VaultImportValues, vaultImportSchema } from "../schemas/app-form-s
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { useVaultStore } from "../state/vault-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 type VaultTab = "items" | "generator" | "watchtower" | "tools";
@@ -201,6 +202,7 @@ export function VaultScreen() {
           <HeroBanner
             kicker={travelMode ? "Zero-Knowledge Vault · Travel Mode" : "Zero-Knowledge Vault"}
             title={`${items.length} ${items.length === 1 ? "Secret" : "Secrets"}`}
+            accentColor={getModuleAccent("vault", palette.isDark).fg}
             right={
               <Pressable
                 onPress={lockVault}

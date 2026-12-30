@@ -18,6 +18,7 @@ import { useMacPilotStore } from "../state/mac-pilot-store";
 import { useSyncStore } from "../state/sync-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 import { shouldShowBottomDock } from "./bottom-tab-bar";
 import { ListGroup, ListRow, SectionLabel } from "./primitives";
@@ -141,8 +142,20 @@ export function ModuleSwitcherModal({
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="sunny-outline" size={17} color={palette.fg} />
+                <View
+                  style={[
+                    styles.quickIconBadge,
+                    {
+                      backgroundColor: getModuleAccent("today", palette.isDark).bg,
+                      borderColor: getModuleAccent("today", palette.isDark).border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="sunny-outline"
+                    size={17}
+                    color={getModuleAccent("today", palette.isDark).fg}
+                  />
                 </View>
                 <View style={styles.quickCopy}>
                   <RNText style={[styles.quickTitle, { color: palette.fg }]}>Today</RNText>
@@ -163,8 +176,20 @@ export function ModuleSwitcherModal({
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="file-tray-outline" size={17} color={palette.fg} />
+                <View
+                  style={[
+                    styles.quickIconBadge,
+                    {
+                      backgroundColor: getModuleAccent("email", palette.isDark).bg,
+                      borderColor: getModuleAccent("email", palette.isDark).border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="file-tray-outline"
+                    size={17}
+                    color={getModuleAccent("email", palette.isDark).fg}
+                  />
                 </View>
                 <View style={styles.quickCopy}>
                   <RNText style={[styles.quickTitle, { color: palette.fg }]}>Inbox</RNText>
@@ -185,8 +210,20 @@ export function ModuleSwitcherModal({
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="moon-outline" size={17} color={palette.fg} />
+                <View
+                  style={[
+                    styles.quickIconBadge,
+                    {
+                      backgroundColor: getModuleAccent("reviews", palette.isDark).bg,
+                      borderColor: getModuleAccent("reviews", palette.isDark).border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="moon-outline"
+                    size={17}
+                    color={getModuleAccent("reviews", palette.isDark).fg}
+                  />
                 </View>
                 <View style={styles.quickCopy}>
                   <RNText style={[styles.quickTitle, { color: palette.fg }]}>End of Day</RNText>
@@ -204,8 +241,20 @@ export function ModuleSwitcherModal({
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.quickIconBadge, { backgroundColor: palette.elevated }]}>
-                  <Ionicons name="settings-outline" size={17} color={palette.fg} />
+                <View
+                  style={[
+                    styles.quickIconBadge,
+                    {
+                      backgroundColor: getModuleAccent("settings", palette.isDark).bg,
+                      borderColor: getModuleAccent("settings", palette.isDark).border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="settings-outline"
+                    size={17}
+                    color={getModuleAccent("settings", palette.isDark).fg}
+                  />
                 </View>
                 <View style={styles.quickCopy}>
                   <RNText style={[styles.quickTitle, { color: palette.fg }]}>Settings</RNText>
@@ -242,63 +291,75 @@ export function ModuleSwitcherModal({
               </View>
             ) : (
               <ListGroup>
-                {pinnedEntries.map((mod, idx) => (
-                  <ListRow
-                    key={mod.id}
-                    label={mod.name}
-                    subtitle={`Slot ${idx + 1} · ${mod.shortName}`}
-                    left={<Ionicons name={mod.icon} size={18} color={palette.fg} />}
-                    right={
-                      <View style={styles.rowActions}>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            void reorderStarredModule(mod.id, "left");
-                          }}
-                          disabled={idx === 0}
-                          hitSlop={9}
-                          accessibilityLabel={`Move ${mod.name} left`}
+                {pinnedEntries.map((mod, idx) => {
+                  const accent = getModuleAccent(mod.id, palette.isDark);
+                  return (
+                    <ListRow
+                      key={mod.id}
+                      label={mod.name}
+                      subtitle={`Slot ${idx + 1} · ${mod.shortName}`}
+                      left={
+                        <View
                           style={[
-                            styles.reorderBtn,
-                            { borderColor: palette.border, backgroundColor: palette.elevated },
-                            idx === 0 && styles.reorderBtnDisabled,
+                            styles.moduleIconSquircle,
+                            { backgroundColor: accent.bg, borderColor: accent.border },
                           ]}
                         >
-                          <Ionicons name="chevron-back" size={15} color={palette.fg} />
-                        </Pressable>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            void reorderStarredModule(mod.id, "right");
-                          }}
-                          disabled={idx === pinnedEntries.length - 1}
-                          hitSlop={9}
-                          accessibilityLabel={`Move ${mod.name} right`}
-                          style={[
-                            styles.reorderBtn,
-                            { borderColor: palette.border, backgroundColor: palette.elevated },
-                            idx === pinnedEntries.length - 1 && styles.reorderBtnDisabled,
-                          ]}
-                        >
-                          <Ionicons name="chevron-forward" size={15} color={palette.fg} />
-                        </Pressable>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            void toggleStarModule(mod.id);
-                          }}
-                          hitSlop={9}
-                          accessibilityLabel={`Unstar ${mod.name}`}
-                          style={styles.starBtn}
-                        >
-                          <Ionicons name="star" size={18} color={palette.fg} />
-                        </Pressable>
-                      </View>
-                    }
-                    isLast={idx === pinnedEntries.length - 1}
-                    onPress={() => navigateTo(mod.route)}
-                  />
-                ))}
+                          <Ionicons name={mod.icon} size={17} color={accent.fg} />
+                        </View>
+                      }
+                      right={
+                        <View style={styles.rowActions}>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              void reorderStarredModule(mod.id, "left");
+                            }}
+                            disabled={idx === 0}
+                            hitSlop={9}
+                            accessibilityLabel={`Move ${mod.name} left`}
+                            style={[
+                              styles.reorderBtn,
+                              { borderColor: palette.border, backgroundColor: palette.elevated },
+                              idx === 0 && styles.reorderBtnDisabled,
+                            ]}
+                          >
+                            <Ionicons name="chevron-back" size={15} color={palette.fg} />
+                          </Pressable>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              void reorderStarredModule(mod.id, "right");
+                            }}
+                            disabled={idx === pinnedEntries.length - 1}
+                            hitSlop={9}
+                            accessibilityLabel={`Move ${mod.name} right`}
+                            style={[
+                              styles.reorderBtn,
+                              { borderColor: palette.border, backgroundColor: palette.elevated },
+                              idx === pinnedEntries.length - 1 && styles.reorderBtnDisabled,
+                            ]}
+                          >
+                            <Ionicons name="chevron-forward" size={15} color={palette.fg} />
+                          </Pressable>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              void toggleStarModule(mod.id);
+                            }}
+                            hitSlop={9}
+                            accessibilityLabel={`Unstar ${mod.name}`}
+                            style={styles.starBtn}
+                          >
+                            <Ionicons name="star" size={18} color={palette.fg} />
+                          </Pressable>
+                        </View>
+                      }
+                      isLast={idx === pinnedEntries.length - 1}
+                      onPress={() => navigateTo(mod.route)}
+                    />
+                  );
+                })}
               </ListGroup>
             )}
 
@@ -308,12 +369,22 @@ export function ModuleSwitcherModal({
                 <ListGroup>
                   {activeModules.map((mod, idx) => {
                     const isStarred = starredModules.includes(mod.id);
+                    const accent = getModuleAccent(mod.id, palette.isDark);
                     return (
                       <ListRow
                         key={mod.id}
                         label={mod.name}
                         subtitle={mod.description}
-                        left={<Ionicons name={mod.icon} size={18} color={palette.fgMuted} />}
+                        left={
+                          <View
+                            style={[
+                              styles.moduleIconSquircle,
+                              { backgroundColor: accent.bg, borderColor: accent.border },
+                            ]}
+                          >
+                            <Ionicons name={mod.icon} size={17} color={accent.fg} />
+                          </View>
+                        }
                         right={
                           <View style={styles.rowActions}>
                             <RNText style={[styles.rowBadgeText, { color: palette.fgMuted }]}>
@@ -454,15 +525,24 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 14,
+      borderRadius: 16,
       padding: 13,
       gap: 11,
     },
     quickIconBadge: {
-      width: 32,
-      height: 32,
-      borderRadius: 10,
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      borderWidth: 1,
       backgroundColor: palette.surfaceAlt,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    moduleIconSquircle: {
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
     },

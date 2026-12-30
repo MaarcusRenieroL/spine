@@ -33,6 +33,7 @@ import {
   useKnowledgeStore,
 } from "../../state/knowledge-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type KnowledgeTab = "NOTES" | "FOLDERS" | "TAGS";
@@ -162,6 +163,7 @@ export function KnowledgeScreen() {
         <HeroBanner
           kicker="Knowledge Base"
           title={`${notes.length} Notes · ${folders.length} Folders`}
+          accentColor={getModuleAccent("knowledge", palette.isDark).fg}
           right={
             <Pressable onPress={handleQuickCreate} style={styles.heroAddBtn} hitSlop={8}>
               <Ionicons name="add" size={20} color={palette.invertedBg} />

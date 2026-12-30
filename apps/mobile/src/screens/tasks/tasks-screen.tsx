@@ -45,6 +45,7 @@ import {
 import { type QuickAddTaskValues, quickAddTaskSchema } from "../../schemas/app-form-schemas";
 import { useTasksStore } from "../../state/tasks-store";
 import { MONO_FONT, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type TasksTab = "today" | "upcoming" | "projects" | "done";
@@ -364,6 +365,7 @@ export function TasksScreen() {
           <HeroBanner
             kicker="Tasks Overview"
             title={`${views.today.length + views.overdue.length} Open Today`}
+            accentColor={getModuleAccent("tasks", palette.isDark).fg}
             metrics={[
               { label: "Due Today", value: `${views.today.length}` },
               { label: "Overdue", value: `${views.overdue.length}` },

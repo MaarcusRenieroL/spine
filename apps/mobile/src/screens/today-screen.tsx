@@ -27,6 +27,7 @@ import { type SyncConfidenceKind, computeSyncConfidence, useSyncStore } from "..
 import { useTasksStore } from "../state/tasks-store";
 import { useXpStore } from "../state/xp-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 const quickCaptureSchema = z.object({
@@ -257,6 +258,7 @@ export function TodayView({
       <HeroBanner
         kicker={formatTodayDate(now)}
         title={`${greeting}, ${displayName || "Owner"}`}
+        accentColor={getModuleAccent("today", palette.isDark).fg}
         right={
           <View style={styles.heroSyncPill}>
             <RNText style={[styles.heroSyncText, TABULAR_NUMS]}>
@@ -288,11 +290,27 @@ export function TodayView({
           ]}
         >
           <View style={styles.bentoTop}>
-            <Ionicons
-              name={isLockdownActive ? "lock-closed" : "shield-outline"}
-              size={18}
-              color={isLockdownActive ? palette.danger : palette.accent}
-            />
+            <View
+              style={[
+                styles.bentoIconSquircle,
+                {
+                  backgroundColor: isLockdownActive
+                    ? palette.dangerSurface
+                    : getModuleAccent("focus", palette.isDark).bg,
+                  borderColor: isLockdownActive
+                    ? palette.danger
+                    : getModuleAccent("focus", palette.isDark).border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={isLockdownActive ? "lock-closed" : "shield-outline"}
+                size={17}
+                color={
+                  isLockdownActive ? palette.danger : getModuleAccent("focus", palette.isDark).fg
+                }
+              />
+            </View>
             <RNText
               style={[
                 styles.bentoBadge,
@@ -320,8 +338,28 @@ export function TodayView({
           ]}
         >
           <View style={styles.bentoTop}>
-            <Ionicons name="flash" size={18} color={palette.accent} />
-            <RNText style={[styles.bentoBadge, { color: palette.accent }, TABULAR_NUMS]}>
+            <View
+              style={[
+                styles.bentoIconSquircle,
+                {
+                  backgroundColor: getModuleAccent("goals", palette.isDark).bg,
+                  borderColor: getModuleAccent("goals", palette.isDark).border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="flash"
+                size={17}
+                color={getModuleAccent("goals", palette.isDark).fg}
+              />
+            </View>
+            <RNText
+              style={[
+                styles.bentoBadge,
+                { color: getModuleAccent("goals", palette.isDark).fg },
+                TABULAR_NUMS,
+              ]}
+            >
               {firstActivePass
                 ? formatClock(activePassRemainingSec)
                 : `${xpSummary?.availableXp ?? 0} XP`}
@@ -356,7 +394,21 @@ export function TodayView({
           ]}
         >
           <View style={styles.bentoTop}>
-            <Ionicons name="timer-outline" size={18} color={palette.accent} />
+            <View
+              style={[
+                styles.bentoIconSquircle,
+                {
+                  backgroundColor: getModuleAccent("habits", palette.isDark).bg,
+                  borderColor: getModuleAccent("habits", palette.isDark).border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="timer-outline"
+                size={17}
+                color={getModuleAccent("habits", palette.isDark).fg}
+              />
+            </View>
             <RNText style={[styles.bentoBadge, { color: palette.fgMuted }, TABULAR_NUMS]}>
               {activeFocusPayload ? formatClock(elapsedSec) : "+50 XP"}
             </RNText>
@@ -376,7 +428,21 @@ export function TodayView({
           ]}
         >
           <View style={styles.bentoTop}>
-            <Ionicons name="file-tray-outline" size={18} color={palette.fg} />
+            <View
+              style={[
+                styles.bentoIconSquircle,
+                {
+                  backgroundColor: getModuleAccent("email", palette.isDark).bg,
+                  borderColor: getModuleAccent("email", palette.isDark).border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="file-tray-outline"
+                size={17}
+                color={getModuleAccent("email", palette.isDark).fg}
+              />
+            </View>
             <RNText style={[styles.bentoBadge, { color: palette.fgMuted }, TABULAR_NUMS]}>
               {counts.pending}
             </RNText>
@@ -807,15 +873,24 @@ const createStyles = (palette: ThemePalette) =>
     },
     bentoTile: {
       width: "48.4%",
-      borderRadius: 18,
+      borderRadius: 20,
       borderWidth: 1,
-      padding: 14,
+      borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
+      padding: 15,
       gap: 6,
       shadowColor: "#000000",
-      shadowOpacity: 0.06,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 2,
+      shadowOpacity: palette.isDark ? 0.24 : 0.06,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 3,
+    },
+    bentoIconSquircle: {
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
     },
     bentoPressed: {
       opacity: 0.82,

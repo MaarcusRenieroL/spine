@@ -178,6 +178,7 @@ export function BottomTabBar() {
             {
               backgroundColor: palette.isDark ? palette.elevated : palette.surface,
               borderColor: palette.borderStrong,
+              borderTopColor: palette.isDark ? "rgba(255,255,255,0.12)" : palette.borderStrong,
             },
           ]}
           onLayout={(e) => {
@@ -283,8 +284,8 @@ export function BottomTabBar() {
             styles.jarvisOrb,
             {
               backgroundColor: palette.invertedBg,
-              borderColor: palette.borderStrong,
-              shadowColor: palette.fg,
+              borderColor: palette.accent,
+              shadowColor: palette.accent,
             },
             pressed && styles.pressed,
           ]}
@@ -315,16 +316,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   jarvisOrb: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    elevation: 10,
   },
   pillBar: {
     width: "100%",

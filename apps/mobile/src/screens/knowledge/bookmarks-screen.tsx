@@ -12,6 +12,7 @@ import { ModalSafeArea, NavHeader, Screen, SectionLabel } from "../../components
 import { Badge, Button, Card, HeroBanner, Input, Text } from "../../components/ui";
 import { normalizeTag, useKnowledgeStore } from "../../state/knowledge-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type StatusFilter = "ALL" | BookmarkStatus;
@@ -112,6 +113,7 @@ export function BookmarksScreen() {
         <HeroBanner
           kicker="Bookmarks & Reader"
           title={`${toReadCount + inProgressCount} In Queue`}
+          accentColor={getModuleAccent("knowledge", palette.isDark).fg}
           metrics={[
             { label: "To Read", value: `${toReadCount}` },
             { label: "Reading", value: `${inProgressCount}` },

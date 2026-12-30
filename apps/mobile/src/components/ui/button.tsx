@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, Text } from "react-
 import { useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
 
-export type ButtonVariant = "default" | "secondary" | "outline" | "ghost";
+export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "accent" | "danger";
 export type ButtonSize = "default" | "sm";
 
 export function Button({
@@ -29,11 +29,28 @@ export function Button({
   const containerVariantStyle =
     variant === "default"
       ? { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg }
-      : variant === "secondary"
-        ? { backgroundColor: palette.elevated, borderColor: palette.border }
-        : variant === "outline"
-          ? { backgroundColor: palette.card, borderColor: palette.borderStrong }
-          : undefined;
+      : variant === "accent"
+        ? { backgroundColor: palette.accent, borderColor: palette.accent }
+        : variant === "danger"
+          ? { backgroundColor: palette.dangerSurface, borderColor: palette.danger }
+          : variant === "secondary"
+            ? {
+                backgroundColor: palette.elevated,
+                borderColor: palette.border,
+                borderTopColor: palette.isDark ? "rgba(255,255,255,0.09)" : palette.border,
+              }
+            : variant === "outline"
+              ? { backgroundColor: palette.card, borderColor: palette.borderStrong }
+              : undefined;
+
+  const labelColor =
+    variant === "default"
+      ? palette.invertedFg
+      : variant === "accent"
+        ? palette.accentFg
+        : variant === "danger"
+          ? palette.danger
+          : palette.fg;
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -90,8 +107,8 @@ export function Button({
 const createStyles = (palette: ThemePalette) =>
   StyleSheet.create({
     base: {
-      height: 48,
-      borderRadius: 12,
+      height: 46,
+      borderRadius: 14,
       paddingHorizontal: 18,
       flexDirection: "row",
       gap: 8,
@@ -101,18 +118,20 @@ const createStyles = (palette: ThemePalette) =>
     },
     sm: {
       height: 36,
-      paddingHorizontal: 12,
-      borderRadius: 9,
+      paddingHorizontal: 13,
+      borderRadius: 11,
     },
     default: { backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
+    accent: { backgroundColor: palette.accent, borderColor: palette.accent },
+    danger: { backgroundColor: palette.dangerSurface, borderColor: palette.danger },
     secondary: { backgroundColor: palette.surfaceAlt, borderColor: palette.surfaceAlt },
     outline: { backgroundColor: palette.surface, borderColor: palette.borderStrong },
     ghost: { backgroundColor: "transparent", borderColor: "transparent", height: 40 },
-    pressed: { opacity: 0.72 },
+    pressed: { opacity: 0.78 },
     loading: { opacity: 0.75 },
     disabled: { opacity: 0.35 },
-    text: { fontSize: 15, fontWeight: "600" },
-    textSm: { fontSize: 13 },
+    text: { fontSize: 15, fontWeight: "700", letterSpacing: -0.1 },
+    textSm: { fontSize: 13, fontWeight: "600" },
     textInverted: { color: palette.invertedFg },
     textDefault: { color: palette.fg },
   });

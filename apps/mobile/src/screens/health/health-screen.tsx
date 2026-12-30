@@ -40,6 +40,7 @@ import { setBedtimeReminder, setHydrationReminder } from "../../lib/notification
 import { useAlertStore } from "../../state/alert-store";
 import { useHealthStore } from "../../state/health-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type HealthTab = "WORKOUTS" | "NUTRITION" | "HYDRATION" | "RECOVERY";
@@ -212,6 +213,7 @@ export function HealthScreen() {
         <HeroBanner
           kicker="Health & Fitness"
           title={`${Math.round(totals.calories)} kcal · ${totalWaterMl} ml`}
+          accentColor={getModuleAccent("health", palette.isDark).fg}
           right={
             <Pressable
               onPress={() => void handleStartWorkout("Quick Workout")}

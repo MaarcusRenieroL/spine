@@ -45,8 +45,8 @@ export function Input({
       <View
         style={[
           styles.box,
-          { backgroundColor: palette.elevated, borderColor: palette.border },
-          focused && { backgroundColor: palette.card, borderColor: palette.fg },
+          { backgroundColor: palette.bgSecondary, borderColor: palette.border },
+          focused && { backgroundColor: palette.surface, borderColor: palette.accent },
           error ? { borderColor: palette.danger } : null,
           props.multiline && styles.boxMultiline,
         ]}
@@ -109,12 +109,12 @@ const createStyles = (palette: ThemePalette) =>
     box: {
       flexDirection: "row",
       alignItems: "center",
-      minHeight: 44,
-      backgroundColor: palette.surfaceAlt,
-      borderWidth: 1,
-      borderColor: "transparent",
-      borderRadius: 10,
-      paddingHorizontal: 12,
+      minHeight: 46,
+      backgroundColor: palette.bgSecondary,
+      borderWidth: 1.5,
+      borderColor: palette.border,
+      borderRadius: 14,
+      paddingHorizontal: 14,
     },
     boxMultiline: { alignItems: "flex-start", paddingVertical: 8 },
     leftIcon: { marginRight: 8 },

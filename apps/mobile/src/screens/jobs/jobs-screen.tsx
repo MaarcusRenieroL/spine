@@ -30,6 +30,7 @@ import {
 } from "../../components/ui";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const STAGES: readonly JobStage[] = [
@@ -111,6 +112,7 @@ export function JobsScreen() {
         <HeroBanner
           kicker="Job Tracker CRM"
           title={`${funnel.activeCount} Active Roles`}
+          accentColor={getModuleAccent("jobs", palette.isDark).fg}
           right={
             <Pressable onPress={() => setAddOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
               <Ionicons name="add" size={20} color={palette.invertedBg} />

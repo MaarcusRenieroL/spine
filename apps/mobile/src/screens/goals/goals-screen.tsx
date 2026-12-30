@@ -30,6 +30,7 @@ import {
 } from "../../components/ui";
 import { type GoalViewItem, useGoalsStore } from "../../state/goals-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 type StatusFilter = "ACTIVE" | "COMPLETED" | "PAUSED" | "ALL";
@@ -163,6 +164,7 @@ export function GoalsScreen() {
         <HeroBanner
           kicker="Goals & Milestones"
           title={`${avgPercent}% Avg Progress`}
+          accentColor={getModuleAccent("goals", palette.isDark).fg}
           right={
             <Pressable onPress={() => setFormOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
               <Ionicons name="add" size={20} color={palette.invertedBg} />

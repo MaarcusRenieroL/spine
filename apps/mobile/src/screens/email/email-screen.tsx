@@ -28,6 +28,7 @@ import {
 } from "../../components/ui";
 import { useCareerCrmStore } from "../../state/career-crm-store";
 import { TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 
 const OUTREACH_TEMPLATES = [
@@ -115,6 +116,7 @@ export function EmailScreen() {
         <HeroBanner
           kicker="Email Follow-Ups"
           title={`${dueCount} Due Today`}
+          accentColor={getModuleAccent("email", palette.isDark).fg}
           right={
             <Pressable onPress={() => setAddOpen(true)} style={styles.heroAddBtn} hitSlop={8}>
               <Ionicons name="add" size={20} color={palette.invertedBg} />

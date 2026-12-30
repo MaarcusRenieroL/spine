@@ -40,6 +40,7 @@ export function Card({
         : {
             backgroundColor: palette.surface,
             borderColor: palette.border,
+            borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
           };
 
   return <View style={[styles.card, variantStyle, style]}>{children}</View>;
@@ -74,13 +75,15 @@ const createStyles = (palette: ThemePalette) =>
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.border,
-      borderRadius: 18,
-      padding: 16,
+      borderTopColor: palette.isDark ? "rgba(255,255,255,0.08)" : palette.border,
+      borderRadius: 20,
+      padding: 18,
       gap: 14,
       shadowColor: "#000000",
-      shadowOpacity: 0.05,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: palette.isDark ? 0.28 : 0.06,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 3,
     },
     header: { gap: 4 },
     content: { gap: 12 },

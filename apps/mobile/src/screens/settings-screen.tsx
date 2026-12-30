@@ -66,6 +66,7 @@ import { useThemeStore } from "../state/theme-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../theme/bw";
 import { FONT_LIST, FONT_PRESETS } from "../theme/fonts";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 import { THEME_LIST } from "../theme/themes";
 
@@ -314,6 +315,7 @@ export function SettingsScreen({ section }: { section?: SettingsSection } = {}) 
             kicker={serverReachable ? "Owner · Connected" : "Owner · Offline"}
             title={displayName || "Owner"}
             subtitle={email}
+            accentColor={getModuleAccent("settings", palette.isDark).fg}
             metrics={[
               { label: "2FA", value: twoFactorEnabled ? "On" : "Off" },
               { label: "Biometrics", value: biometricEnabled ? "On" : "Off" },
