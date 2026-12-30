@@ -86,7 +86,7 @@ const MILESTONES: MilestoneSeries[] = [
     title: "v1 Mobile Release, Autofill, Widgets & Deep OS Blocking",
     status: "Shipped",
     slices: [
-      "1.0.x: Android APK v1.0.0 (build 18), bootstrap QR CLI, automated nightly DB backups",
+      "1.0.x: Android APK v1.0.2 (build 20), bootstrap QR CLI, automated nightly DB backups",
       "1.1.x: Android Autofill Service, OS Share Sheet, 4 Quick Settings Tiles",
       "1.2.x: Home/lock-screen widgets & ongoing Live Surface countdown notifications",
       "1.3.x: Android Accessibility/Overlay/VPN DNS blocker & Device Admin anti-tamper guard",
@@ -132,7 +132,6 @@ export function RoadmapView() {
     <div className="container subpage-wrap">
       <motion.div
         className="page-hero"
-        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       >
@@ -140,7 +139,7 @@ export function RoadmapView() {
         <h1 className="page-title">Release Roadmap</h1>
         <p className="page-lead">
           Vertical build-out from <code>SPINE-0.1.0</code> through the shipped Android{" "}
-          <code>v1.0.0</code> milestone and upcoming Web, Tauri Desktop, and opt-in AI layers.
+          <code>v1.0.2</code> milestone and upcoming Web, Tauri Desktop, and opt-in AI layers.
         </p>
       </motion.div>
 
@@ -175,7 +174,6 @@ export function RoadmapView() {
             <motion.article
               key={item.series}
               layout
-              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.22 }}

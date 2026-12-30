@@ -94,7 +94,6 @@ export function HeroPhoneSim() {
   return (
     <motion.div
       className="phone-shell"
-      initial={{ opacity: 0, y: 24, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
     >
@@ -165,7 +164,6 @@ export function HeroPhoneSim() {
             {tab === "today" && (
               <motion.div
                 key="today"
-                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
@@ -198,7 +196,6 @@ export function HeroPhoneSim() {
             {tab === "ledger" && (
               <motion.div
                 key="ledger"
-                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
@@ -235,7 +232,6 @@ export function HeroPhoneSim() {
             {tab === "vault" && (
               <motion.div
                 key="vault"
-                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
@@ -271,7 +267,7 @@ export function HeroPhoneSim() {
                   </div>
                   <div className="phone-vault-card__secret">
                     {vaultUnlocked
-                      ? "Shipped v1.0.0 APK and verified Postgres delta sync."
+                      ? "Shipped v1.0.2 APK and verified Postgres delta sync."
                       : "aes256:31c4a09d12::88a1...4c21"}
                   </div>
                 </div>
@@ -281,7 +277,6 @@ export function HeroPhoneSim() {
             {tab === "focus" && (
               <motion.div
                 key="focus"
-                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}

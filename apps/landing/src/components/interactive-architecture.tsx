@@ -65,9 +65,6 @@ export function InteractiveArchitecture() {
       <div className="container">
         <motion.div
           className="section-head"
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="mono-kicker">01 · LOCAL-FIRST ARCHITECTURE</span>
@@ -82,7 +79,7 @@ export function InteractiveArchitecture() {
           </p>
         </motion.div>
 
-        <div className="arch-card">
+        <div className="arch-card" data-ui="sync-playground">
           <div className="arch-controls">
             <div className="arch-controls__left">
               <button
@@ -210,7 +207,6 @@ export function InteractiveArchitecture() {
                   <motion.div
                     key={item.id}
                     layout
-                    initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.22 }}

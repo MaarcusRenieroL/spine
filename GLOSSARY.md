@@ -84,6 +84,22 @@ _Avoid_: Default allowlist
 A default-deny app blocker that blocks all non-whitelisted apps once the user's **Weekly Grace Allowance** is exhausted.
 _Avoid_: Blacklist blocker
 
+**Phone Lockdown**:
+Full-phone OS-level enforcement mode that locks Home Launchers, Settings, notification shade, and all non-emergency apps while keeping the **Safety Whitelist** (Dialer, UPI/Banking, Maps, Camera, Emergency SOS) accessible on the native Safety Dock.
+_Avoid_: Brick mode, kiosk mode
+
+**XP Bank**:
+The spendable balance of experience points (`totalEarnedXp - spentXp`) earned deterministically from Habits, Tasks, Focus sessions, and Health actions.
+_Avoid_: Coins, points wallet
+
+**Unlock Pass**:
+A timed, OS-enforced exception (`15m`, `30m`, `60m`) purchased from the **XP Bank** for a specific Android package, automatically re-locking the app when its countdown expires.
+_Avoid_: Grace token, bypass ticket
+
+**Daily XP Tiers**:
+Daily XP milestone thresholds (`50`, `120`, `220 XP`) tracked in the XP HUD to reflect daily discipline progression.
+_Avoid_: Daily goals, battle pass
+
 ## Finance (INR)
 
 **Paise**:

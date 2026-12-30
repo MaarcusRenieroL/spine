@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { useState } from "react";
 
 const FAQS = [
@@ -34,54 +34,60 @@ export function FaqSection() {
     <section id="faq" className="section">
       <div className="container">
         <div className="faq-split">
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.45 }}
-          >
-            <span className="mono-kicker">05 · ARCHITECTURE FAQ</span>
+          <motion.div transition={{ duration: 0.45 }}>
+            <span className="mono-kicker">06 · ARCHITECTURE FAQ</span>
             <h2 className="section-title">
               Common questions. <span className="muted-inline">Honest guarantees.</span>
             </h2>
           </motion.div>
 
-          <div className="faq-list">
-            {FAQS.map((item, idx) => {
-              const isOpen = openIdx === idx;
-              return (
-                <div key={item.q} className={`faq-item ${isOpen ? "is-open" : ""}`}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenIdx(isOpen ? null : idx)}
-                    className="faq-trigger"
-                  >
-                    <span>{item.q}</span>
-                    <motion.span
-                      animate={{ rotate: isOpen ? 180 : 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="faq-chev"
+          <div className="faq-right">
+            <div className="faq-list">
+              {FAQS.map((item, idx) => {
+                const isOpen = openIdx === idx;
+                return (
+                  <div key={item.q} className={`faq-item ${isOpen ? "is-open" : ""}`}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenIdx(isOpen ? null : idx)}
+                      className="faq-trigger"
                     >
-                      <ChevronDown size={18} />
-                    </motion.span>
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        style={{ overflow: "hidden" }}
+                      <span>{item.q}</span>
+                      <motion.span
+                        animate={{ rotate: isOpen ? 180 : 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="faq-chev"
                       >
-                        <p className="faq-answer">{item.a}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
+                        <ChevronDown size={18} />
+                      </motion.span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          style={{ overflow: "hidden" }}
+                        >
+                          <p className="faq-answer">{item.a}</p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="faq-cta">
+              <a
+                className="btn btn-primary"
+                href="https://github.com/MaarcusRenieroL/spine/releases/latest"
+              >
+                <Download size={24} aria-hidden="true" />
+                Download Android APK
+              </a>
+            </div>
           </div>
         </div>
       </div>

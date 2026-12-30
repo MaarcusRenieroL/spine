@@ -82,11 +82,9 @@ Local-only execution log: `id`, `rule_id`, `trigger_event`, `status`,
   resulting status/version/seq.
 
 ### Entities
-The generated tables currently registered are:
-
-`universal_inbox_items`, `entity_links`, `automation_rules`, `blocking_alerts`.
-
-Their columns come from `EntitySpec.columns`:
+All **42** generated tables are registered in
+`packages/types/src/entity-specs.ts` (`ENTITY_SPECS`). Their columns come from
+`EntitySpec.columns`:
 
 - **universal_inbox_items:** `content_type`, `raw_text`, `url`, `media_ref`,
   `triaged_to_type`, `triaged_to_id`, `status`
@@ -111,7 +109,9 @@ Their columns come from `EntitySpec.columns`:
 - **app_blocker_rules:** `rule_type`, `name`, `is_enabled`, `package_or_domain`,
   `daily_cap_mins`, `weekly_grace_mins`, `used_grace_mins`,
   `earn_to_unlock_enabled`, `earn_habit_ids` (JSON), `reels_blocked_today`,
-  `nsfw_keywords` (JSON), `anti_tamper_lock_until_ms`, `allowed_apps` (JSON)
+  `nsfw_keywords` (JSON), `anti_tamper_lock_until_ms`, `allowed_apps` (JSON),
+  `full_phone_lockdown`, `lockdown_until_ms`, `lockdown_schedule_start_hhmm`,
+  `lockdown_schedule_end_hhmm`
 - **projects:** `title`, `description`, `status`, `target_deadline`, `icon`,
   `is_template`, `sort_order`
 - **tasks:** `project_id`, `parent_task_id`, `title`, `description_md`, `status`,
@@ -164,6 +164,51 @@ Their columns come from `EntitySpec.columns`:
 - **review_snapshots:** `period`, `period_label`, `start_date`, `end_date`,
   `tasks_completed`, `habits_checkins`, `focus_mins`, `workouts_count`,
   `journal_entries`, `jobs_applied`, `summary_md`, `saved_to_journal`
+- **xp_events:** `source_type`, `source_id`, `delta_xp`, `label`, `date_str`
+- **app_unlock_passes:** `package_name`, `app_label`, `xp_cost`, `duration_mins`,
+  `started_at_ms`, `expires_at_ms`, `status`
+- **vault_items:** `item_type`, `is_favorite`, `travel_hidden`, `expires_at_ms`,
+  `rotation_due_at_ms`, `encrypted_blob_json`
+- **vault_item_history:** `vault_item_id`, `changed_at_ms`,
+  `encrypted_blob_json`
+- **ledger_accounts:** `name`, `type`, `sub_type`, `currency`,
+  `balance_paise`, `credit_limit_paise`, `principal_paise`,
+  `remaining_tenure_months`, `emi_amount_paise`, `institution`,
+  `account_number_last4`, `upi_id`, `color`, `icon`, `sort_order`,
+  `is_hidden`, `is_closed`, `monthly_budget_paise`
+- **ledger_entries:** `entry_group_id`, `leg_number`, `total_legs`,
+  `entry_type`, `status`, `account_id`, `amount_paise`,
+  `counterparty_account_id`, `note`, `merchant`, `category`, `tags` (JSON),
+  `occurred_at_ms`, `posted_at_ms`, `is_reconciled`, `reconciled_at_ms`,
+  `source`, `source_ref`, `deduplication_hash`, `credit_card_id`,
+  `loan_emi_id`, `subscription_id`
+- **ledger_rules:** `name`, `is_enabled`, `priority`,
+  `match_merchant_contains`, `match_merchant_regex`, `match_note_contains`,
+  `match_amount_min_paise`, `match_amount_max_paise`, `match_account_id`,
+  `match_source`, `set_category`, `set_tags` (JSON), `set_account_id`,
+  `set_counterparty_account_id`
+- **budgets:** `category`, `period`, `period_start_ms`, `amount_paise`,
+  `rollover_enabled`, `alert_threshold_pct`, `trigger_blocking_alert`
+- **credit_cards:** `account_id`, `statement_day`, `payment_due_day`,
+  `current_statement_start_ms`, `current_statement_end_ms`,
+  `current_billed_paise`, `current_unbilled_paise`, `last_payment_paise`,
+  `last_payment_at_ms`, `utilization_alert_pct`,
+  `due_date_alert_days_before`, `trigger_blocking_alert_on_due`,
+  `trigger_blocking_alert_on_utilization`, `reward_program`, `reward_points`
+- **loan_emis:** `account_id`, `original_principal_paise`,
+  `interest_rate_annual_bps`, `tenure_months`, `emi_amount_paise`,
+  `remaining_principal_paise`, `remaining_tenure_months`, `next_due_at_ms`,
+  `total_paid_paise`, `total_interest_paid_paise`, `last_payment_paise`,
+  `last_payment_at_ms`, `due_date_alert_days_before`,
+  `trigger_blocking_alert_on_due`
+- **subscriptions:** `name`, `merchant`, `amount_paise`, `currency`,
+  `frequency`, `billing_day`, `start_at_ms`, `end_at_ms`, `category`,
+  `account_id`, `reminder_days_before`, `trigger_blocking_alert`,
+  `is_active`, `is_paused`
+- **finance_ious:** `person_name`, `contact_id`, `direction`,
+  `total_amount_paise`, `settled_amount_paise`, `currency`, `note`,
+  `occurred_at_ms`, `due_at_ms`, `status`, `account_id`,
+  `trigger_blocking_alert`
 
 Adding a spec automatically creates its local and server tables. No manual
 migration is required for a new entity.

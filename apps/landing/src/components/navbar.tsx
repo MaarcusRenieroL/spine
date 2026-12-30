@@ -33,7 +33,7 @@ export function Navbar() {
             S
           </span>
           <span className="nav-brand__name">Spine</span>
-          <span className="nav-brand__ver">v1.0.0</span>
+          <span className="nav-brand__ver">v1.0.2</span>
         </Link>
 
         <nav className="nav-links" aria-label="Primary navigation">
@@ -87,7 +87,6 @@ export function Navbar() {
         {open && (
           <motion.div
             className="nav-drawer"
-            initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
@@ -114,7 +113,7 @@ export function Navbar() {
                 className="btn btn-primary btn-full"
                 onClick={() => setOpen(false)}
               >
-                Download Android APK (78 MB)
+                Download Android APK (83 MB)
                 <ArrowUpRight size={16} />
               </a>
             </div>

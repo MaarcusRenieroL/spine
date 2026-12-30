@@ -16,10 +16,10 @@ const HUB_ITEMS = [
   },
   {
     href: "/docs",
-    kicker: "ARCHITECTURE & API",
+    kicker: "12 CHAPTERS · 42 ENTITYSPECS",
     title: "System Documentation",
     description:
-      "Deep dive into the monorepo topology, Argon2id + AES-256-GCM key hierarchy, delta sync protocol, and Hono HTTP endpoints.",
+      "12-chapter reference: deployment modes, Argon2id + AES-256-GCM key hierarchy, SQLite WAL delta sync, Android enforcement, all 42 EntitySpecs, HTTP API v1, and self-hosting.",
     cta: "Read Documentation",
     Icon: BookOpen,
   },
@@ -28,7 +28,7 @@ const HUB_ITEMS = [
     kicker: "SPINE-0.1.x → SPINE-3.2.x",
     title: "Release Roadmap",
     description:
-      "Track granular SemVer milestones from the shipped Android v1.0.0 release through Web, Tauri Desktop, and opt-in AI.",
+      "Track granular SemVer milestones from the shipped Android v1.0.2 release through Web, Tauri Desktop, and opt-in AI.",
     cta: "View Roadmap",
     Icon: GitBranch,
   },
@@ -40,9 +40,6 @@ export function ResourcesHub() {
       <div className="container">
         <motion.div
           className="section-head"
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="mono-kicker">05 · SPECIFICATIONS &amp; DOCUMENTATION</span>
@@ -56,15 +53,12 @@ export function ResourcesHub() {
           </p>
         </motion.div>
 
-        <div className="hub-grid">
+        <div className="hub-grid" data-ui="resource-cards">
           {HUB_ITEMS.map((item, idx) => {
             const Icon = item.Icon;
             return (
               <motion.div
                 key={item.href}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-60px" }}
                 transition={{ duration: 0.4, delay: idx * 0.06 }}
                 whileHover={{ y: -3 }}
               >

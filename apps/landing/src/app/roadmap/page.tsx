@@ -6,7 +6,7 @@ import { SiteFooter } from "../../components/site-footer";
 export const metadata: Metadata = {
   title: "Spine Roadmap: SPINE-0.1.x to SPINE-3.2.x Milestones",
   description:
-    "Granular SemVer release roadmap for Spine Personal OS, from shipped Android v1.0.0 and OS-level enforcement to Web, Tauri Desktop, and opt-in AI.",
+    "Granular SemVer release roadmap for Spine Personal OS, from shipped Android v1.0.2 and OS-level enforcement to Web, Tauri Desktop, and opt-in AI.",
 };
 
 export default function RoadmapPage() {

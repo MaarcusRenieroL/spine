@@ -1207,6 +1207,7 @@ code {
 }
 
 .module-card {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -1214,6 +1215,25 @@ code {
   display: grid;
   gap: 8px;
   align-content: start;
+}
+
+.module-card__icon {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.module-card__cat {
+  padding-right: 44px;
 }
 
 .module-card__cat {
@@ -2043,5 +2063,57 @@ code {
   .terminal-output__val,
   .terminal-output__status {
     grid-column: 2;
+  }
+}
+
+/* FAQ closing action */
+.faq-right {
+  display: grid;
+  gap: 20px;
+}
+
+.faq-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Keyboard focus: one consistent, high-contrast ring on every control */
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.phone-row:focus-visible,
+.phone-mini-btn:focus-visible,
+.phone-dock__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.fm-search:focus-within {
+  border-color: var(--ink);
+}
+
+/* Phone-width tap targets */
+@media (max-width: 639px) {
+  .terminal-tab {
+    min-height: 44px;
+  }
+
+  .status-toggle,
+  .phone-mini-btn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -22,7 +22,7 @@ export default function LandingPage() {
             <div className="hero-copy">
               <div className="hero-pill">
                 <span className="hero-pill__dot" aria-hidden="true" />
-                <span>Spine v1.0.0 (build 18) · Android &amp; Postgres 16</span>
+                <span>Spine v1.0.2 (build 20) · Android &amp; Postgres 16</span>
               </div>
 
               <h1 className="hero-title">
@@ -31,7 +31,7 @@ export default function LandingPage() {
               </h1>
 
               <p className="hero-lead">
-                17 integrated modules in one 78 MB Android app: Universal Inbox, INR integer paise
+                17 integrated modules in one 83 MB Android app: Universal Inbox, INR integer paise
                 ledger, Argon2id Vault, encrypted journal, and strict Focus gates synced to your own
                 Postgres 16 server.
               </p>
@@ -53,7 +53,7 @@ export default function LandingPage() {
                   <span>Unified OS modules</span>
                 </div>
                 <div className="hero-metric">
-                  <strong className="tabular-nums">78 MB</strong>
+                  <strong className="tabular-nums">83 MB</strong>
                   <span>Standalone Android APK</span>
                 </div>
               </div>

@@ -33,9 +33,6 @@ export function VaultAndFocus() {
       <div className="container">
         <motion.div
           className="section-head"
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="mono-kicker">02 · PRIVACY &amp; DISCIPLINE BOUNDARIES</span>
@@ -53,9 +50,7 @@ export function VaultAndFocus() {
           {/* Card 1: Zero-knowledge boundary */}
           <motion.div
             className="feature-panel"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
+            data-ui="zero-knowledge-envelope"
             transition={{ duration: 0.45 }}
           >
             <div className="feature-panel__head">
@@ -84,7 +79,6 @@ export function VaultAndFocus() {
                 <AnimatePresence mode="wait">
                   <motion.code
                     key={serverView ? "s1" : "d1"}
-                    initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.18 }}
@@ -105,7 +99,6 @@ export function VaultAndFocus() {
                 <AnimatePresence mode="wait">
                   <motion.code
                     key={serverView ? "s2" : "d2"}
-                    initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.18 }}
@@ -113,7 +106,7 @@ export function VaultAndFocus() {
                   >
                     {serverView
                       ? "v1:gcm:iv=7c11d904:tag=21ab99:ct=8810bc34fe1902..."
-                      : "Shipped v1.0.0 APK, verified Postgres delta outbox."}
+                      : "Shipped v1.0.2 APK, verified Postgres delta outbox."}
                   </motion.code>
                 </AnimatePresence>
               </div>
@@ -128,9 +121,7 @@ export function VaultAndFocus() {
           {/* Card 2: Blocking Action Gate & Safety Whitelist */}
           <motion.div
             className="feature-panel"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
+            data-ui="blocking-gate"
             transition={{ duration: 0.45, delay: 0.08 }}
           >
             <div className="feature-panel__head">
@@ -197,7 +188,6 @@ export function VaultAndFocus() {
               {gateStatus && (
                 <motion.div
                   key={gateStatus.id}
-                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   className={`gate-feedback ${gateStatus.allowed ? "is-safe" : "is-gated"}`}

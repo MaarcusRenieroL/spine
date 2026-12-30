@@ -27,9 +27,9 @@ const COMMANDS: Record<
     ],
   },
   apk: {
-    cmd: "curl -LO https://github.com/MaarcusRenieroL/spine/releases/download/v1.0.0/spine-v1.0.0-build18.apk",
+    cmd: "curl -LO https://github.com/MaarcusRenieroL/spine/releases/download/v1.0.2/spine-v1.0.2-build20.apk",
     lines: [
-      { label: "version", value: "v1.0.0 (build 18)", status: "78 MB APK" },
+      { label: "version", value: "v1.0.2 (build 20)", status: "83 MB APK" },
       { label: "crypto", value: "Argon2id + AES-256-GCM", status: "on-device" },
       { label: "sync", value: "Tailscale / LAN", status: "60s QR pair" },
     ],
@@ -52,27 +52,21 @@ export function InstallTerminal() {
     <section id="install" className="section">
       <div className="container">
         <div className="install-split">
-          <motion.div
-            className="install-copy"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.45 }}
-          >
+          <motion.div className="install-copy" transition={{ duration: 0.45 }}>
             <span className="mono-kicker">04 · SELF-HOST &amp; ANDROID RELEASE</span>
             <h2 className="section-title">
               Boot in one command.{" "}
               <span className="muted-inline">Pair over Tailscale in 60 seconds.</span>
             </h2>
             <p className="section-lead">
-              Run your own Postgres 16 + Hono sync backend with Docker Compose, then install the 78
+              Run your own Postgres 16 + Hono sync backend with Docker Compose, then install the 83
               MB standalone Android APK and scan the terminal QR code.
             </p>
 
             <div className="spec-rows">
               <div className="spec-row">
                 <span>Android APK</span>
-                <strong className="tabular-nums">v1.0.0 (build 18) · 78 MB</strong>
+                <strong className="tabular-nums">v1.0.2 (build 20) · 83 MB</strong>
               </div>
               <div className="spec-row">
                 <span>Sync Server</span>
@@ -108,9 +102,7 @@ export function InstallTerminal() {
 
           <motion.div
             className="terminal-card"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
+            data-ui="install-terminal"
             transition={{ duration: 0.45, delay: 0.08 }}
           >
             <div className="terminal-card__bar">
@@ -188,7 +180,6 @@ export function InstallTerminal() {
               <AnimatePresence mode="wait">
                 <motion.div
                   key={tab}
-                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.2 }}

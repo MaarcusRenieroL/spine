@@ -1,6 +1,26 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import {
+  BookOpen,
+  Briefcase,
+  CalendarDays,
+  Contact,
+  CreditCard,
+  Flame,
+  HeartPulse,
+  Inbox,
+  KeyRound,
+  ListChecks,
+  type LucideIcon,
+  Monitor,
+  MonitorSmartphone,
+  NotebookPen,
+  Settings2,
+  Timer,
+  Wallet,
+  Workflow,
+} from "lucide-react";
 import { useState } from "react";
 
 type Category =
@@ -123,6 +143,26 @@ const MODULES: SpineModule[] = [
   },
 ];
 
+const MODULE_ICONS: Record<string, LucideIcon> = {
+  inbox: Inbox,
+  tasks: ListChecks,
+  calendar: CalendarDays,
+  finance: Wallet,
+  budgets: CreditCard,
+  vault: KeyRound,
+  journal: NotebookPen,
+  knowledge: BookOpen,
+  habits: Flame,
+  focus: Timer,
+  wellbeing: MonitorSmartphone,
+  health: HeartPulse,
+  jobs: Briefcase,
+  contacts: Contact,
+  automation: Workflow,
+  "mac-pilot": Monitor,
+  backup: Settings2,
+};
+
 const CATEGORIES: Category[] = [
   "All",
   "Execution",
@@ -142,9 +182,6 @@ export function ModulesExplorer() {
       <div className="container">
         <motion.div
           className="section-head"
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="mono-kicker">03 · 17 PERSONAL OS MODULES</span>
@@ -182,19 +219,24 @@ export function ModulesExplorer() {
           })}
         </div>
 
-        <motion.div layout className="modules-grid">
+        <motion.div layout className="modules-grid" data-ui="module-directory">
           <AnimatePresence mode="popLayout">
             {visible.map((mod) => (
               <motion.article
                 key={mod.id}
                 layout
-                initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.22 }}
                 whileHover={{ y: -2 }}
                 className="module-card"
               >
+                <span className="module-card__icon" aria-hidden="true">
+                  {(() => {
+                    const Icon = MODULE_ICONS[mod.id] ?? BookOpen;
+                    return <Icon size={17} strokeWidth={1.8} />;
+                  })()}
+                </span>
                 <span className="module-card__cat">{mod.category}</span>
                 <h3>{mod.name}</h3>
                 <p>{mod.detail}</p>
