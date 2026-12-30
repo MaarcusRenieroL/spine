@@ -10,11 +10,31 @@ export interface NativeScheduledHardBlock {
   deepLink: string;
 }
 
+export interface NativeUnlockPass {
+  packageName: string;
+  appLabel: string;
+  expiresAtMs: number;
+}
+
+export interface InstalledAppInfo {
+  packageName: string;
+  label: string;
+}
+
 export interface NativeBlockerPolicy {
   hardBlockActive: boolean;
   hardBlockTitle: string | null;
   hardBlockDeepLink?: string | null;
   scheduledHardBlocks?: NativeScheduledHardBlock[];
+  fullPhoneLockdown?: boolean;
+  lockdownUntilMs?: number | null;
+  lockdownScheduleStartHHMM?: string | null;
+  lockdownScheduleEndHHMM?: string | null;
+  activeUnlockPasses?: NativeUnlockPass[];
+  availableXp?: number;
+  todayXp?: number;
+  level?: number;
+  rankTitle?: string;
   strictFocusActive: boolean;
   allowlistEnabled: boolean;
   allowedPackages: string[];
@@ -51,6 +71,7 @@ interface SpineBlockerNative {
   syncPolicy(policy: NativeBlockerPolicy): Promise<boolean>;
   getNativeReelsBlockedCount(): number;
   getAppUsageTodayMins(packageName: string): number;
+  getInstalledApps(): InstalledAppInfo[];
 }
 
 const DEFAULT_PERMISSIONS: BlockerPermissionsStatus = {
@@ -193,5 +214,16 @@ export function getAppUsageTodayMins(packageName: string): number {
     return mod.getAppUsageTodayMins(packageName);
   } catch {
     return 0;
+  }
+}
+
+export function getInstalledApps(): InstalledAppInfo[] {
+  const mod = getNativeModule();
+  if (!mod) return [];
+  try {
+    const res = mod.getInstalledApps();
+    return Array.isArray(res) ? res : [];
+  } catch {
+    return [];
   }
 }

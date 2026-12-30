@@ -20,11 +20,26 @@ data class NativeScheduledHardBlock(
   val deepLink: String,
 )
 
+data class NativeUnlockPass(
+  val packageName: String,
+  val appLabel: String,
+  val expiresAtMs: Long,
+)
+
 data class NativeBlockerPolicy(
   val hardBlockActive: Boolean = false,
   val hardBlockTitle: String? = null,
   val hardBlockDeepLink: String? = null,
   val scheduledHardBlocks: List<NativeScheduledHardBlock> = emptyList(),
+  val fullPhoneLockdown: Boolean = false,
+  val lockdownUntilMs: Long? = null,
+  val lockdownScheduleStartHHMM: String? = null,
+  val lockdownScheduleEndHHMM: String? = null,
+  val activeUnlockPasses: List<NativeUnlockPass> = emptyList(),
+  val availableXp: Int = 0,
+  val todayXp: Int = 0,
+  val level: Int = 1,
+  val rankTitle: String = "Initiate",
   val strictFocusActive: Boolean = false,
   val allowlistEnabled: Boolean = false,
   val allowedPackages: List<String> = emptyList(),
@@ -42,6 +57,7 @@ data class BlockDecision(
   val blocked: Boolean,
   val reason: String? = null,
   val deepLink: String? = null,
+  val isFullLockdown: Boolean = false,
 )
 
 object BlockerPolicyStore {
@@ -51,12 +67,12 @@ object BlockerPolicyStore {
   private const val ALARM_REQUEST_CODE = 41099
 
   /**
-   * Untouchable Safety Whitelist: Dialer, UPI/Banking, Maps, Camera, Emergency SOS,
-   * Spine itself, and System UI can NEVER be blocked by any rule or mode.
+   * Emergency Safety Whitelist: Dialer, UPI/Banking, Maps, Camera, Emergency SOS,
+   * Spine itself, and critical OS permission/VPN dialogs can NEVER be blocked,
+   * even in Full-Phone Lockdown.
    */
-  val SAFETY_WHITELIST_PACKAGES = setOf(
+  val EMERGENCY_SAFETY_PACKAGES = setOf(
     "com.spine.app",
-    "com.android.systemui",
     "com.google.android.dialer",
     "com.android.dialer",
     "com.android.incallui",
@@ -71,6 +87,19 @@ object BlockerPolicyStore {
     "net.one97.paytm",
     "in.org.npci.upiapp",
     "com.android.emergency",
+    "com.android.vpndialogs",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.oplus.securitypermission",
+    "com.coloros.securitypermission",
+  )
+
+  /**
+   * Launchers & System UI: Allowed during normal app-blocking, but BLOCKED
+   * during Full-Phone Lockdown or an active Hard Block.
+   */
+  val LAUNCHER_AND_SYSTEM_PACKAGES = setOf(
+    "com.android.systemui",
     "com.android.launcher",
     "com.android.launcher3",
     "com.google.android.apps.nexuslauncher",
@@ -81,17 +110,51 @@ object BlockerPolicyStore {
     "com.miui.home",
     "com.android.packageinstaller",
     "com.google.android.packageinstaller",
-    "com.android.vpndialogs",
-    "com.android.permissioncontroller",
-    "com.google.android.permissioncontroller",
-    "com.oplus.securitypermission",
-    "com.coloros.securitypermission",
   )
 
-  fun isSafetyWhitelisted(packageName: String?): Boolean {
+  fun isEmergencySafetyWhitelisted(packageName: String?): Boolean {
     val pkg = packageName?.trim()?.lowercase() ?: return true
     if (pkg.isEmpty()) return true
-    return SAFETY_WHITELIST_PACKAGES.contains(pkg)
+    return EMERGENCY_SAFETY_PACKAGES.contains(pkg)
+  }
+
+  fun isLauncherOrSystemPackage(packageName: String?): Boolean {
+    val pkg = packageName?.trim()?.lowercase() ?: return false
+    return LAUNCHER_AND_SYSTEM_PACKAGES.contains(pkg)
+  }
+
+  fun isSafetyWhitelisted(packageName: String?): Boolean {
+    return isEmergencySafetyWhitelisted(packageName) || isLauncherOrSystemPackage(packageName)
+  }
+
+  private fun parseHhmmMins(hhmm: String?): Int? {
+    val raw = hhmm?.trim() ?: return null
+    val parts = raw.split(":")
+    if (parts.size != 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h * 60 + m
+  }
+
+  fun isNowInScheduleWindow(
+    startHHMM: String?,
+    endHHMM: String?,
+    nowMs: Long = System.currentTimeMillis(),
+  ): Boolean {
+    val start = parseHhmmMins(startHHMM) ?: return false
+    val end = parseHhmmMins(endHHMM) ?: return false
+    if (start == end) return false
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+    val cur = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+    return if (start < end) cur in start until end else cur >= start || cur < end
+  }
+
+  fun isFullLockdownActive(policy: NativeBlockerPolicy, nowMs: Long = System.currentTimeMillis()): Boolean {
+    if (policy.fullPhoneLockdown) return true
+    val until = policy.lockdownUntilMs
+    if (until != null && nowMs < until) return true
+    return isNowInScheduleWindow(policy.lockdownScheduleStartHHMM, policy.lockdownScheduleEndHHMM, nowMs)
   }
 
   fun savePolicy(context: Context, map: Map<String, Any?>) {
@@ -176,11 +239,38 @@ object BlockerPolicyStore {
         }
       }
 
+      val lockdownUntilMs = if (obj.has("lockdownUntilMs") && !obj.isNull("lockdownUntilMs")) {
+        obj.optLong("lockdownUntilMs")
+      } else {
+        null
+      }
+      val activeUnlockPasses = mutableListOf<NativeUnlockPass>()
+      obj.optJSONArray("activeUnlockPasses")?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val item = arr.optJSONObject(i) ?: continue
+          val pkg = item.optString("packageName").trim().lowercase()
+          val label = item.optString("appLabel", pkg).trim().ifEmpty { pkg }
+          val expires = item.optLong("expiresAtMs", 0L)
+          if (pkg.isNotEmpty() && expires > 0L) {
+            activeUnlockPasses.add(NativeUnlockPass(pkg, label, expires))
+          }
+        }
+      }
+
       NativeBlockerPolicy(
         hardBlockActive = obj.optBoolean("hardBlockActive", false),
         hardBlockTitle = obj.optString("hardBlockTitle", "").takeIf { it.isNotBlank() },
         hardBlockDeepLink = obj.optString("hardBlockDeepLink", "").takeIf { it.isNotBlank() },
         scheduledHardBlocks = scheduledHardBlocks,
+        fullPhoneLockdown = obj.optBoolean("fullPhoneLockdown", false),
+        lockdownUntilMs = lockdownUntilMs,
+        lockdownScheduleStartHHMM = obj.optString("lockdownScheduleStartHHMM", "").takeIf { it.isNotBlank() },
+        lockdownScheduleEndHHMM = obj.optString("lockdownScheduleEndHHMM", "").takeIf { it.isNotBlank() },
+        activeUnlockPasses = activeUnlockPasses,
+        availableXp = obj.optInt("availableXp", 0),
+        todayXp = obj.optInt("todayXp", 0),
+        level = obj.optInt("level", 1).coerceAtLeast(1),
+        rankTitle = obj.optString("rankTitle", "Initiate").ifEmpty { "Initiate" },
         strictFocusActive = obj.optBoolean("strictFocusActive", false),
         allowlistEnabled = obj.optBoolean("allowlistEnabled", false),
         allowedPackages = allowed,
@@ -204,10 +294,11 @@ object BlockerPolicyStore {
     usedTodayMins: Int,
     nowMs: Long = System.currentTimeMillis(),
   ): BlockDecision {
-    if (isSafetyWhitelisted(packageName)) {
+    if (isEmergencySafetyWhitelisted(packageName)) {
       return BlockDecision(blocked = false)
     }
     val pkg = packageName.trim().lowercase()
+    val lockdownNow = isFullLockdownActive(policy, nowMs)
 
     if (policy.hardBlockActive) {
       val label = policy.hardBlockTitle ?: "Blocking Action Gate"
@@ -215,6 +306,7 @@ object BlockerPolicyStore {
         blocked = true,
         reason = "Action Gate Active: $label",
         deepLink = policy.hardBlockDeepLink ?: "spine://automations",
+        isFullLockdown = lockdownNow,
       )
     }
 
@@ -226,7 +318,29 @@ object BlockerPolicyStore {
         blocked = true,
         reason = "Action Gate Active: ${dueScheduled.title}",
         deepLink = dueScheduled.deepLink,
+        isFullLockdown = lockdownNow,
       )
+    }
+
+    // Active timed XP Unlock Pass overrides Lockdown / Allowlist / Strict Focus for that specific app
+    val hasActivePass = policy.activeUnlockPasses.any {
+      it.packageName == pkg && nowMs < it.expiresAtMs
+    }
+    if (hasActivePass) {
+      return BlockDecision(blocked = false)
+    }
+
+    if (lockdownNow) {
+      return BlockDecision(
+        blocked = true,
+        reason = "Phone Lockdown Active",
+        deepLink = "spine://modules/focus?tab=shop",
+        isFullLockdown = true,
+      )
+    }
+
+    if (isLauncherOrSystemPackage(pkg)) {
+      return BlockDecision(blocked = false)
     }
 
     val isExplicitlyAllowed = policy.allowedPackages.contains(pkg)
@@ -246,13 +360,11 @@ object BlockerPolicyStore {
           deepLink = "spine://modules/habits",
         )
       }
-      if (policy.graceExhausted) {
-        return BlockDecision(
-          blocked = true,
-          reason = "Weekly Grace Allowance exhausted",
-          deepLink = "spine://modules/focus",
-        )
-      }
+      return BlockDecision(
+        blocked = true,
+        reason = "App locked — spend XP in Spine to unlock",
+        deepLink = "spine://modules/focus?tab=shop",
+      )
     }
 
     val limit = policy.appLimits.firstOrNull { it.packageOrDomain == pkg }
@@ -260,7 +372,7 @@ object BlockerPolicyStore {
       return BlockDecision(
         blocked = true,
         reason = "Daily limit (${limit.dailyCapMins}m) reached",
-        deepLink = "spine://modules/focus",
+        deepLink = "spine://modules/focus?tab=shop",
       )
     }
 
@@ -284,8 +396,25 @@ object BlockerPolicyStore {
     )
     alarmManager.cancel(pending)
 
-    val nextTriggerMs = policy.scheduledHardBlocks
-      .map { it.triggerAtMs }
+    val candidateTriggers = buildList {
+      policy.scheduledHardBlocks.mapTo(this) { it.triggerAtMs }
+      policy.activeUnlockPasses.mapTo(this) { it.expiresAtMs }
+      policy.lockdownUntilMs?.let { add(it) }
+      parseHhmmMins(policy.lockdownScheduleStartHHMM)?.let { startMins ->
+        val cal = java.util.Calendar.getInstance().apply {
+          timeInMillis = nowMs
+          set(java.util.Calendar.HOUR_OF_DAY, startMins / 60)
+          set(java.util.Calendar.MINUTE, startMins % 60)
+          set(java.util.Calendar.SECOND, 0)
+          set(java.util.Calendar.MILLISECOND, 0)
+        }
+        if (cal.timeInMillis <= nowMs) {
+          cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        add(cal.timeInMillis)
+      }
+    }
+    val nextTriggerMs = candidateTriggers
       .filter { it > nowMs }
       .minOrNull() ?: return
 

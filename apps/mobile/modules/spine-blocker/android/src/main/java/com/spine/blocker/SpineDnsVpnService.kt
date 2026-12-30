@@ -13,13 +13,15 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
-import java.nio.ByteBuffer
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class SpineDnsVpnService : VpnService() {
   companion object {
     const val ACTION_STOP = "com.spine.blocker.STOP_DNS_VPN"
     private const val CHANNEL_ID = "spine_dns_vpn"
     private const val NOTIFICATION_ID = 41099
+    private const val POLICY_CACHE_TTL_MS = 5_000L
 
     @Volatile
     var isRunning: Boolean = false
@@ -28,6 +30,14 @@ class SpineDnsVpnService : VpnService() {
 
   private var tunInterface: ParcelFileDescriptor? = null
   private var workerThread: Thread? = null
+  private var dnsPool: ExecutorService? = null
+  private val writeLock = Any()
+
+  @Volatile
+  private var cachedPolicy: NativeBlockerPolicy = NativeBlockerPolicy()
+
+  @Volatile
+  private var cachedPolicyAtMs: Long = 0L
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_STOP) {
@@ -57,6 +67,7 @@ class SpineDnsVpnService : VpnService() {
         return
       }
       isRunning = true
+      dnsPool = Executors.newFixedThreadPool(4)
 
       workerThread = Thread {
         runDnsLoop()
@@ -110,6 +121,15 @@ class SpineDnsVpnService : VpnService() {
     }
   }
 
+  private fun getPolicyCached(): NativeBlockerPolicy {
+    val now = System.currentTimeMillis()
+    if (now - cachedPolicyAtMs >= POLICY_CACHE_TTL_MS) {
+      cachedPolicy = BlockerPolicyStore.loadPolicy(this)
+      cachedPolicyAtMs = now
+    }
+    return cachedPolicy
+  }
+
   private fun runDnsLoop() {
     val fd = tunInterface ?: return
     val input = FileInputStream(fd.fileDescriptor)
@@ -119,7 +139,6 @@ class SpineDnsVpnService : VpnService() {
     while (isRunning) {
       try {
         val len = input.read(packet)
-        if (len <= 0) continue
         if (len < 28) continue
 
         val version = (packet[0].toInt() ushr 4) and 0x0F
@@ -136,43 +155,63 @@ class SpineDnsVpnService : VpnService() {
         val dnsLen = len - dnsOffset
         if (dnsLen < 12) continue
 
-        val qname = parseQname(packet, dnsOffset + 12, len)
-        val policy = BlockerPolicyStore.loadPolicy(this)
-        val dnsResponse: ByteArray = if (qname != null && BlockerPolicyStore.matchesBlockedDomain(policy, qname)) {
-          buildNxDomainResponse(packet, dnsOffset, dnsLen)
-        } else {
-          forwardDnsQuery(packet, dnsOffset, dnsLen) ?: continue
-        }
+        val parsed = parseQnameAndEnd(packet, dnsOffset + 12, len)
+        val qname = parsed?.first
+        val qEndOffset = parsed?.second ?: len
+        val policy = getPolicyCached()
 
-        val ipReply = wrapUdpIpv4Reply(packet, ipHeaderLen, dnsResponse)
-        output.write(ipReply)
+        if (qname != null && BlockerPolicyStore.matchesBlockedDomain(policy, qname)) {
+          val nxLen = (qEndOffset - dnsOffset + 4).coerceAtMost(dnsLen)
+          val dnsResponse = buildNxDomainResponse(packet, dnsOffset, nxLen)
+          val ipReply = wrapUdpIpv4Reply(packet, ipHeaderLen, dnsResponse)
+          synchronized(writeLock) {
+            output.write(ipReply)
+          }
+        } else {
+          val reqCopy = packet.copyOfRange(0, len)
+          dnsPool?.execute {
+            if (!isRunning) return@execute
+            val dnsResponse = forwardDnsQuery(reqCopy, dnsOffset, dnsLen) ?: return@execute
+            val ipReply = wrapUdpIpv4Reply(reqCopy, ipHeaderLen, dnsResponse)
+            try {
+              synchronized(writeLock) {
+                output.write(ipReply)
+              }
+            } catch (_: Throwable) {
+              // TUN closed during shutdown
+            }
+          }
+        }
       } catch (_: Throwable) {
         if (!isRunning) break
       }
     }
   }
 
-  private fun parseQname(buf: ByteArray, start: Int, limit: Int): String? {
+  private fun parseQnameAndEnd(buf: ByteArray, start: Int, limit: Int): Pair<String, Int>? {
     val sb = StringBuilder()
     var idx = start
     while (idx < limit) {
       val labelLen = buf[idx].toInt() and 0xFF
-      if (labelLen == 0) break
+      if (labelLen == 0) {
+        return if (sb.isEmpty()) null else Pair(sb.toString(), idx + 1)
+      }
       if ((labelLen and 0xC0) != 0 || idx + 1 + labelLen > limit) return null
       if (sb.isNotEmpty()) sb.append('.')
       sb.append(String(buf, idx + 1, labelLen, Charsets.US_ASCII))
       idx += 1 + labelLen
     }
-    return if (sb.isEmpty()) null else sb.toString()
+    return null
   }
 
   private fun buildNxDomainResponse(packet: ByteArray, dnsOffset: Int, dnsLen: Int): ByteArray {
     val resp = packet.copyOfRange(dnsOffset, dnsOffset + dnsLen)
-    // Set QR=1 (response) and RCODE=3 (NXDOMAIN)
+    // Set QR=1 (response) and RCODE=3 (NXDOMAIN), zero ANCOUNT/NSCOUNT/ARCOUNT
     resp[2] = (resp[2].toInt() or 0x80).toByte()
     resp[3] = ((resp[3].toInt() and 0xF0) or 0x03).toByte()
-    resp[6] = 0
-    resp[7] = 0
+    for (i in 6 until 12.coerceAtMost(resp.size)) {
+      resp[i] = 0
+    }
     return resp
   }
 
@@ -198,7 +237,6 @@ class SpineDnsVpnService : VpnService() {
   private fun wrapUdpIpv4Reply(req: ByteArray, reqIpHeaderLen: Int, dnsPayload: ByteArray): ByteArray {
     val totalLen = 20 + 8 + dnsPayload.size
     val out = ByteArray(totalLen)
-    // IPv4 header
     out[0] = 0x45.toByte()
     out[1] = 0
     out[2] = ((totalLen ushr 8) and 0xFF).toByte()
@@ -206,14 +244,12 @@ class SpineDnsVpnService : VpnService() {
     out[6] = 0x40.toByte()
     out[8] = 64
     out[9] = 17
-    // Swap src/dst IP
     System.arraycopy(req, 16, out, 12, 4)
     System.arraycopy(req, 12, out, 16, 4)
     val ipChecksum = onesComplementChecksum(out, 0, 20)
     out[10] = ((ipChecksum ushr 8) and 0xFF).toByte()
     out[11] = (ipChecksum and 0xFF).toByte()
 
-    // Swap UDP ports
     out[20] = req[reqIpHeaderLen + 2]
     out[21] = req[reqIpHeaderLen + 3]
     out[22] = req[reqIpHeaderLen]
@@ -241,6 +277,8 @@ class SpineDnsVpnService : VpnService() {
 
   private fun stopVpn() {
     isRunning = false
+    dnsPool?.shutdownNow()
+    dnsPool = null
     try {
       tunInterface?.close()
     } catch (_: Throwable) {

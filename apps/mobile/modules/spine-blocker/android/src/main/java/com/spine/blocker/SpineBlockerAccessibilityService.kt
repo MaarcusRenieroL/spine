@@ -5,6 +5,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Calendar
@@ -52,11 +53,11 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
         }
       }
       AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-        if (pkg == packageName || BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
-        val typed = event.text?.joinToString(" ") ?: ""
+        if (pkg == packageName || BlockerPolicyStore.isEmergencySafetyWhitelisted(pkg)) return
+        val typed = event.text.joinToString(" ")
         if (BlockerPolicyStore.matchesNsfwKeyword(policy, typed)) {
           performGlobalAction(GLOBAL_ACTION_BACK)
-          launchBlockOverlay("NSFW keyword blocked", "spine://modules/focus")
+          launchBlockOverlay("NSFW keyword blocked", "spine://modules/focus", policy, false)
         }
       }
     }
@@ -80,21 +81,45 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
       return
     }
 
-    // Allow Settings unless anti-tamper lock is active and targeting Spine/Accessibility/Admin
+    val lockdownNow = BlockerPolicyStore.isFullLockdownActive(policy)
+
+    // Allow Settings unless full lockdown or anti-tamper lock is active
     if (pkg == "com.android.settings") {
+      if (lockdownNow || policy.hardBlockActive) {
+        lastForegroundPackage = pkg
+        enforcePackageIfBlocked(pkg, policy)
+        return
+      }
       systemOverlay.dismiss()
       val lockUntil = policy.antiTamperLockUntilMs
       if (lockUntil != null && System.currentTimeMillis() < lockUntil) {
         val windowText = event.text.joinToString(" ").lowercase()
         if (windowText.contains("spine") || windowText.contains("accessibility") || windowText.contains("device admin")) {
           performGlobalAction(GLOBAL_ACTION_BACK)
-          launchBlockOverlay("Anti-Tamper Lock Active", "spine://modules/focus")
+          launchBlockOverlay("Anti-Tamper Lock Active", "spine://modules/focus", policy, false)
         }
       }
       return
     }
 
-    if (BlockerPolicyStore.isSafetyWhitelisted(pkg)) {
+    if (pkg == "com.android.systemui" && (lockdownNow || policy.hardBlockActive)) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+      }
+      launchBlockOverlay(
+        if (policy.hardBlockActive) (policy.hardBlockTitle ?: "Action Gate Active") else "Phone Lockdown Active",
+        if (policy.hardBlockActive) (policy.hardBlockDeepLink ?: "spine://automations") else "spine://modules/focus?tab=shop",
+        policy,
+        lockdownNow,
+      )
+      return
+    }
+
+    if (BlockerPolicyStore.isEmergencySafetyWhitelisted(pkg)) {
+      systemOverlay.dismiss()
+      return
+    }
+    if (!lockdownNow && !policy.hardBlockActive && BlockerPolicyStore.isLauncherOrSystemPackage(pkg)) {
       if (pkg != "com.android.systemui") {
         systemOverlay.dismiss()
       }
@@ -106,7 +131,7 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
 
   fun onPolicyUpdated() {
     val activePkg = rootInActiveWindow?.packageName?.toString() ?: lastForegroundPackage
-    if (activePkg == null || activePkg.equals(packageName, ignoreCase = true) || BlockerPolicyStore.isSafetyWhitelisted(activePkg)) {
+    if (activePkg == null || activePkg.equals(packageName, ignoreCase = true) || BlockerPolicyStore.isEmergencySafetyWhitelisted(activePkg)) {
       systemOverlay.dismiss()
       return
     }
@@ -116,8 +141,13 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     if (!decision.blocked) {
       systemOverlay.dismiss()
     } else {
-      val fallbackLink = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus"
-      launchBlockOverlay(decision.reason ?: "Blocked by Spine", decision.deepLink ?: fallbackLink)
+      val fallbackLink = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus?tab=shop"
+      launchBlockOverlay(
+        decision.reason ?: "Blocked by Spine",
+        decision.deepLink ?: fallbackLink,
+        policy,
+        decision.isFullLockdown,
+      )
     }
   }
 
@@ -131,13 +161,18 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     // Never block while Spine's own activity is active (e.g., IME/keyboard events during Emergency Override)
     val rootPkg = rootInActiveWindow?.packageName?.toString()
     if (!systemOverlay.isShowing() && rootPkg != null && rootPkg.equals(packageName, ignoreCase = true)) return
-    if (BlockerPolicyStore.isSafetyWhitelisted(pkg)) return
+    if (BlockerPolicyStore.isEmergencySafetyWhitelisted(pkg)) return
 
     val usedMins = queryTodayUsageMins(this, pkg)
     val decision = BlockerPolicyStore.evaluatePackage(policy, pkg, usedMins)
     if (decision.blocked) {
-      val fallbackLink = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus"
-      launchBlockOverlay(decision.reason ?: "Blocked by Spine", decision.deepLink ?: fallbackLink)
+      val fallbackLink = if (policy.hardBlockActive) "spine://automations" else "spine://modules/focus?tab=shop"
+      launchBlockOverlay(
+        decision.reason ?: "Blocked by Spine",
+        decision.deepLink ?: fallbackLink,
+        policy,
+        decision.isFullLockdown,
+      )
     }
   }
 
@@ -174,15 +209,24 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     return false
   }
 
-  private fun launchBlockOverlay(reason: String, deepLink: String) {
+  private fun launchBlockOverlay(
+    reason: String,
+    deepLink: String,
+    policy: NativeBlockerPolicy,
+    isFullLockdown: Boolean,
+  ) {
     val now = System.currentTimeMillis()
     if (now - lastOverlayLaunchMs < 800L) return
     lastOverlayLaunchMs = now
+
+    val xpHudText = "LVL ${policy.level} ${policy.rankTitle.uppercase()} · ${policy.availableXp} XP BANK · ${policy.todayXp} XP TODAY"
 
     val shown = systemOverlay.show(
       context = this,
       reason = reason,
       deepLink = deepLink,
+      xpHudText = xpHudText,
+      isFullLockdown = isFullLockdown,
       onOpenSpine = { link ->
         systemOverlay.dismiss()
         val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
@@ -205,11 +249,15 @@ class SpineBlockerAccessibilityService : AccessibilityService() {
     )
     if (shown) return
 
-    performGlobalAction(GLOBAL_ACTION_HOME)
+    if (!isFullLockdown) {
+      performGlobalAction(GLOBAL_ACTION_HOME)
+    }
     val intent = Intent(this, SpineBlockingOverlayActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
       putExtra(SpineBlockingOverlayActivity.EXTRA_REASON, reason)
       putExtra(SpineBlockingOverlayActivity.EXTRA_DEEP_LINK, deepLink)
+      putExtra(SpineBlockingOverlayActivity.EXTRA_XP_HUD, xpHudText)
+      putExtra(SpineBlockingOverlayActivity.EXTRA_IS_LOCKDOWN, isFullLockdown)
     }
     try {
       startActivity(intent)

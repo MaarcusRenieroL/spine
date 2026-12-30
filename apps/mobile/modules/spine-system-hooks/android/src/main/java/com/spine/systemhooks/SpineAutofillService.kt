@@ -12,6 +12,7 @@ import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import android.text.InputType
 import android.view.View
@@ -121,6 +122,16 @@ class SpineAutofillService : AutofillService() {
       return
     }
 
+    val usernameId = fields.usernameId
+    val passwordId = fields.passwordId
+    if (usernameId != null && passwordId != null) {
+      val saveInfo = SaveInfo.Builder(
+        SaveInfo.SAVE_DATA_TYPE_PASSWORD,
+        arrayOf(usernameId, passwordId),
+      ).build()
+      responseBuilder.setSaveInfo(saveInfo)
+    }
+
     callback.onSuccess(responseBuilder.build())
   }
 
@@ -131,7 +142,8 @@ class SpineAutofillService : AutofillService() {
   private fun buildDataset(entry: AutofillEntry, fields: ParsedFields): Dataset? {
     val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
       val subtitle = entry.username ?: entry.identityEmail ?: entry.title
-      setTextViewText(android.R.id.text1, "${entry.title} ($subtitle)")
+      val totpHint = if (!entry.totpSecret.isNullOrEmpty()) " · 2FA" else ""
+      setTextViewText(android.R.id.text1, "${entry.title} ($subtitle)$totpHint")
     }
     val builder = Dataset.Builder(presentation)
     var hasValue = false

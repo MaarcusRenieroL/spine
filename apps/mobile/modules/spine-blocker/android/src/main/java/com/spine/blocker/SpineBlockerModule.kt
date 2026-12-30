@@ -167,6 +167,27 @@ class SpineBlockerModule : Module() {
       val context = appContext.reactContext ?: return@Function 0
       SpineBlockerAccessibilityService.queryTodayUsageMins(context, packageName)
     }
+
+    Function("getInstalledApps") {
+      val context = appContext.reactContext ?: return@Function emptyList<Map<String, String>>()
+      val pm = context.packageManager
+      val launchIntent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+      }
+      val resolved = pm.queryIntentActivities(launchIntent, 0)
+      val seen = HashSet<String>()
+      val items = mutableListOf<Map<String, String>>()
+      for (info in resolved) {
+        val pkg = info.activityInfo?.packageName?.trim()?.lowercase() ?: continue
+        if (pkg.isEmpty() || pkg == context.packageName.lowercase()) continue
+        if (BlockerPolicyStore.isEmergencySafetyWhitelisted(pkg)) continue
+        if (!seen.add(pkg)) continue
+        val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
+        items.add(mapOf("packageName" to pkg, "label" to label))
+      }
+      items.sortBy { (it["label"] ?: "").lowercase() }
+      items
+    }
   }
 
   private fun isAccessibilityEnabled(context: Context): Boolean {

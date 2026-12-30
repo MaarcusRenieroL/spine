@@ -28,6 +28,7 @@ function withSpineBlocker(config) {
     );
     ensurePermission(manifest["uses-permission"], "android.permission.RECEIVE_BOOT_COMPLETED");
     ensurePermission(manifest["uses-permission"], "android.permission.SCHEDULE_EXACT_ALARM");
+    ensurePermission(manifest["uses-permission"], "android.permission.QUERY_ALL_PACKAGES");
 
     const app = manifest.application?.[0];
     if (!app) return cfg;
