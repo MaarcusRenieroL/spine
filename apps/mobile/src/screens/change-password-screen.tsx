@@ -3,14 +3,18 @@ import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type ChangePasswordValues, changePasswordSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function ChangePasswordScreen() {
+  const palette = useThemePalette();
+  const settingsAccent = getModuleAccent("settings", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { loading, apiError, clearError, changePassword } = useAuthStore();
   const router = useRouter();
@@ -43,6 +47,7 @@ export function ChangePasswordScreen() {
       footer={
         <Button
           label={loading ? "Updating..." : "Update Password"}
+          variant="accent"
           loading={loading}
           disabled={!isValid}
           onPress={handleSubmit(
@@ -61,7 +66,7 @@ export function ChangePasswordScreen() {
 
       <ErrorBanner message={apiError} onDismiss={clearError} />
 
-      <Card>
+      <HudCard accent={settingsAccent}>
         <Controller
           control={control}
           name="currentPassword"
@@ -116,7 +121,7 @@ export function ChangePasswordScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

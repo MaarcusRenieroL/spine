@@ -3,8 +3,9 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen, SectionLabel, SwitchRow } from "../components/primitives";
-import { Badge, Button, Card, Input, PasswordStrengthInput, Select, Text } from "../components/ui";
+import { Badge, Button, Input, PasswordStrengthInput, Select, Text } from "../components/ui";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import {
   type VaultRecoverValues,
@@ -16,10 +17,12 @@ import {
 } from "../schemas/vault-schemas";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function VaultSecurityScreen() {
   const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
@@ -155,7 +158,7 @@ export function VaultSecurityScreen() {
       ) : null}
 
       {pendingRecoveryWords.length > 0 ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <View style={styles.rowBetween}>
             <Text variant="subtitle">Vault Recovery Key</Text>
             <Badge
@@ -208,16 +211,16 @@ export function VaultSecurityScreen() {
           ) : (
             <Button label="I Saved My Recovery Key" onPress={() => void acknowledgeRecoveryKey()} />
           )}
-        </Card>
+        </HudCard>
       ) : fetching && configurationStatus === "unknown" ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <View style={styles.loadingState}>
             <ActivityIndicator size="small" color={palette.fg} />
             <Text variant="muted">Loading vault security...</Text>
           </View>
-        </Card>
+        </HudCard>
       ) : configurationStatus === "unknown" ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <Text variant="subtitle">Vault Status Unknown</Text>
           <Text variant="muted">
             Spine could not determine whether this account already has a Vault. Setup stays disabled
@@ -228,9 +231,9 @@ export function VaultSecurityScreen() {
             loading={fetching}
             onPress={() => void fetchVaultKeys()}
           />
-        </Card>
+        </HudCard>
       ) : configurationStatus === "unconfigured" ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <Text variant="subtitle">Set Vault Master Password</Text>
           <Text variant="muted">
             Separate from your account password. Derives your local 256-bit Data Encryption Key
@@ -281,10 +284,10 @@ export function VaultSecurityScreen() {
             disabled={!setupForm.formState.isValid || loading}
             onPress={() => void handleSetup()}
           />
-        </Card>
+        </HudCard>
       ) : !unlocked ? (
         <>
-          <Card>
+          <HudCard accent={vaultAccent}>
             <View style={styles.rowBetween}>
               <Text variant="subtitle">Vault Locked</Text>
               <Badge label="Locked" />
@@ -325,7 +328,7 @@ export function VaultSecurityScreen() {
                 onPress={() => void handleBiometricUnlock()}
               />
             ) : null}
-          </Card>
+          </HudCard>
 
           <Button
             label={showRecovery ? "Hide Recovery" : "Forgot Master Password? Use 24-Word Key"}
@@ -334,7 +337,7 @@ export function VaultSecurityScreen() {
           />
 
           {showRecovery ? (
-            <Card>
+            <HudCard accent={vaultAccent}>
               <Text variant="subtitle">Recover with 24-Word Key</Text>
               <Controller
                 control={recoverForm.control}
@@ -401,12 +404,12 @@ export function VaultSecurityScreen() {
                 disabled={!recoverForm.formState.isValid || loading}
                 onPress={() => void handleRecover()}
               />
-            </Card>
+            </HudCard>
           ) : null}
         </>
       ) : (
         <>
-          <Card>
+          <HudCard accent={vaultAccent}>
             <View style={styles.rowBetween}>
               <Text variant="subtitle">Vault Unlocked</Text>
               <Badge label="DEK Active" inverted />
@@ -415,22 +418,22 @@ export function VaultSecurityScreen() {
               Your 256-bit DEK is unlocked in memory and wipes automatically when Spine backgrounds.
             </Text>
             <Button label="Lock Vault Now" variant="outline" onPress={lockVault} />
-          </Card>
+          </HudCard>
 
           <SectionLabel label="Biometrics" />
-          <Card>
+          <HudCard accent={vaultAccent}>
             <SwitchRow
               label="Biometric Vault Unlock"
               description="Store the DEK behind your device's biometric or passcode gate"
               value={biometricVaultEnabled}
               onValueChange={(val) => void setBiometricVaultEnabled(val)}
             />
-          </Card>
+          </HudCard>
         </>
       )}
 
       <SectionLabel label="Session & Screen Security" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Select
           label="Auto-Lock"
           value={String(autoLockTimeoutSec)}
@@ -464,7 +467,7 @@ export function VaultSecurityScreen() {
           value={preventScreenCapture}
           onValueChange={(value) => void setVaultPreferences({ preventScreenCapture: value })}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

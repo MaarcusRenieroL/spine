@@ -49,6 +49,7 @@ export function ModuleOnboardingScreen() {
                 ? "Save Modules"
                 : "Continue to Spine"
           }
+          variant="accent"
           loading={loading}
           disabled={enabledModules.length === 0}
           onPress={() =>

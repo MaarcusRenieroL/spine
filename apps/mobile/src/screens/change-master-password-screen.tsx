@@ -3,15 +3,18 @@ import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { Button, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type VaultChangeMasterValues, vaultChangeMasterSchema } from "../schemas/vault-schemas";
 import { useVaultKeyStore } from "../state/vault-key-store";
 import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function ChangeMasterPasswordScreen() {
   const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { configured, fetching, loading, error, clearError, fetchVaultKeys, changeMasterPassword } =
@@ -48,6 +51,7 @@ export function ChangeMasterPasswordScreen() {
         configured ? (
           <Button
             label={loading ? "Updating..." : "Update Master Password"}
+            variant="accent"
             loading={loading}
             disabled={!isValid}
             onPress={handleSubmit(async (vals) => {
@@ -63,14 +67,14 @@ export function ChangeMasterPasswordScreen() {
       }
     >
       {fetching && !configured ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <View style={styles.loadingState}>
             <ActivityIndicator size="small" color={palette.fg} />
             <Text variant="muted">Loading vault security...</Text>
           </View>
-        </Card>
+        </HudCard>
       ) : !configured ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <Text variant="subtitle">Vault Master Password Not Set</Text>
           <Text variant="muted">
             Set up your Vault Master Password first to derive your local 256-bit Data Encryption
@@ -80,7 +84,7 @@ export function ChangeMasterPasswordScreen() {
             label="Set Up Vault Master Password"
             onPress={() => router.push("/settings/vault")}
           />
-        </Card>
+        </HudCard>
       ) : (
         <>
           <View style={styles.intro}>
@@ -97,7 +101,7 @@ export function ChangeMasterPasswordScreen() {
             </View>
           ) : null}
 
-          <Card>
+          <HudCard accent={vaultAccent}>
             <Controller
               control={control}
               name="currentPassword"
@@ -154,7 +158,7 @@ export function ChangeMasterPasswordScreen() {
                 />
               )}
             />
-          </Card>
+          </HudCard>
         </>
       )}
     </Screen>

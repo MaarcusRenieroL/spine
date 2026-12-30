@@ -2,15 +2,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { Button, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type CreateAccountValues, createAccountSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function OwnerSetupScreen() {
+  const palette = useThemePalette();
+  const todayAccent = getModuleAccent("today", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { loading, apiError, createAccount } = useAuthStore();
   const router = useRouter();
@@ -44,6 +48,7 @@ export function OwnerSetupScreen() {
       footer={
         <Button
           label={loading ? "Creating Account..." : "Create Account"}
+          variant="accent"
           loading={loading}
           disabled={!isValid}
           onPress={handleSubmit(onSubmit)}
@@ -65,7 +70,7 @@ export function OwnerSetupScreen() {
       ) : null}
 
       <SectionLabel label="Account Details" />
-      <Card>
+      <HudCard accent={todayAccent}>
         <Controller
           control={control}
           name="name"
@@ -131,7 +136,7 @@ export function OwnerSetupScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

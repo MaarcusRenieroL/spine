@@ -3,15 +3,19 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { SpringScale } from "../components/motion";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Card, Input, PasswordStrengthInput, Text } from "../components/ui";
+import { Button, Input, PasswordStrengthInput, Text } from "../components/ui";
 import { type ResetPasswordValues, resetPasswordSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function ResetPasswordScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { resetEmail, loading, apiError, completePasswordReset, finishPasswordReset } =
     useAuthStore();
@@ -36,6 +40,7 @@ export function ResetPasswordScreen() {
         footer={
           <Button
             label="Back to Sign In"
+            variant="accent"
             onPress={() => {
               finishPasswordReset();
               router.replace("/sign-in");
@@ -72,6 +77,7 @@ export function ResetPasswordScreen() {
       footer={
         <Button
           label={loading ? "Updating..." : "Update Password"}
+          variant="accent"
           loading={loading}
           disabled={!isValid}
           onPress={handleSubmit(async (vals) => {
@@ -92,7 +98,7 @@ export function ResetPasswordScreen() {
         </View>
       ) : null}
 
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Controller
           control={control}
           name="newPassword"
@@ -128,7 +134,7 @@ export function ResetPasswordScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

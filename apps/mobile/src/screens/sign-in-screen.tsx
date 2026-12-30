@@ -2,14 +2,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { Keyboard, Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen } from "../components/primitives";
-import { Button, Card, Input, Text } from "../components/ui";
+import { Button, Input, Text } from "../components/ui";
 import { type SignInValues, signInSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function SignInScreen() {
+  const palette = useThemePalette();
+  const todayAccent = getModuleAccent("today", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { email: storedEmail, serverUrl, loading, apiError, signIn } = useAuthStore();
   const router = useRouter();
@@ -34,6 +38,7 @@ export function SignInScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Signing In..." : "Sign In"}
+            variant="accent"
             loading={loading}
             disabled={!isValid}
             onPress={handleSubmit((vals) => {
@@ -60,7 +65,7 @@ export function SignInScreen() {
         </View>
       ) : null}
 
-      <Card>
+      <HudCard accent={todayAccent}>
         <Controller
           control={control}
           name="email"
@@ -91,7 +96,7 @@ export function SignInScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

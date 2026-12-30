@@ -48,6 +48,7 @@ export function BiometricsSetupScreen() {
         <View style={styles.footerStack}>
           <Button
             label={activeAction === "enable" ? "Saving..." : `Enable ${biometricLabel}`}
+            variant="accent"
             loading={activeAction === "enable"}
             disabled={loading}
             onPress={async () => {

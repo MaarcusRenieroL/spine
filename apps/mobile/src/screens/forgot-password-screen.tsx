@@ -3,17 +3,21 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen, SegmentedControl } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, Text } from "../components/ui";
 import {
   forgotPasswordBackupCodeSchema,
   forgotPasswordRecoveryKeySchema,
 } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function ForgotPasswordScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { email: storedEmail, loading, apiError, clearError, startPasswordReset } = useAuthStore();
   const router = useRouter();
@@ -59,6 +63,7 @@ export function ForgotPasswordScreen() {
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify Identity"}
+          variant="accent"
           loading={loading}
           disabled={!isValid}
           onPress={handleVerify}
@@ -93,7 +98,7 @@ export function ForgotPasswordScreen() {
       />
 
       {method === "recovery" ? (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <Controller
             control={recoveryForm.control}
             name="email"
@@ -134,9 +139,9 @@ export function ForgotPasswordScreen() {
               />
             )}
           />
-        </Card>
+        </HudCard>
       ) : (
-        <Card>
+        <HudCard accent={vaultAccent}>
           <Controller
             control={backupForm.control}
             name="email"
@@ -175,7 +180,7 @@ export function ForgotPasswordScreen() {
               />
             )}
           />
-        </Card>
+        </HudCard>
       )}
     </Screen>
   );

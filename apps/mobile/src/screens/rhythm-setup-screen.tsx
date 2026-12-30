@@ -76,6 +76,7 @@ export function RhythmSetupScreen() {
       footer={
         <Button
           label={isReplay ? "Save & Choose Modules" : "Continue"}
+          variant="accent"
           disabled={goals.length === 0}
           onPress={() => void handleContinue()}
         />

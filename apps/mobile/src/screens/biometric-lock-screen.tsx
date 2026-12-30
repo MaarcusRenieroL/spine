@@ -43,6 +43,7 @@ export function BiometricLockScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Unlocking..." : unlockLabel}
+            variant="accent"
             loading={loading}
             onPress={() => void unlockBiometric()}
           />

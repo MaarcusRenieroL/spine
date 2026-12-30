@@ -5,8 +5,9 @@ import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen, SectionLabel } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, Text } from "../components/ui";
 import {
   buildEmergencyKitHtml,
   buildEmergencyKitText,
@@ -16,10 +17,13 @@ import {
 import { type EmergencyKitValues, emergencyKitSchema } from "../schemas/app-form-schemas";
 import { useAuthStore } from "../state/auth-store";
 import { useVaultKeyStore } from "../state/vault-key-store";
-import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function EmergencyKitScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { user, serverUrl } = useAuthStore();
@@ -73,7 +77,7 @@ export function EmergencyKitScreen() {
 
   return (
     <Screen scroll header={<NavHeader title="Emergency Kit" onBack={() => router.back()} />}>
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Text variant="subtitle">What this is</Text>
         <Text variant="muted">
           A printable PDF that records your server address, account email, and recovery steps. Add
@@ -83,10 +87,10 @@ export function EmergencyKitScreen() {
           Spine never stores the Recovery Key after you acknowledge it, and the Vault Master
           Password is never included.
         </Text>
-      </Card>
+      </HudCard>
 
       <SectionLabel label="Account" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <View style={styles.metaRow}>
           <Text variant="muted">Server</Text>
           <RNText style={styles.mono}>{serverUrl}</RNText>
@@ -95,10 +99,10 @@ export function EmergencyKitScreen() {
           <Text variant="muted">Account</Text>
           <RNText style={styles.mono}>{user?.email ?? "—"}</RNText>
         </View>
-      </Card>
+      </HudCard>
 
       <SectionLabel label="Recovery Key (optional)" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Text variant="muted">
           Paste the 24 words if you want them printed. Leave this empty to produce a kit without the
           key.
@@ -127,12 +131,13 @@ export function EmergencyKitScreen() {
         <Text variant="muted">
           {wordCount} word{wordCount === 1 ? "" : "s"}
         </Text>
-      </Card>
+      </HudCard>
 
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <Button
         label={busy === "share" ? "Preparing..." : "Create & Share PDF"}
+        variant="accent"
         loading={busy === "share"}
         disabled={!wordsValid || busy !== null}
         onPress={() => void handleExport("share")}
@@ -146,9 +151,9 @@ export function EmergencyKitScreen() {
       />
 
       <SectionLabel label="Preview" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <RNText style={styles.preview}>{buildEmergencyKitText(input)}</RNText>
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

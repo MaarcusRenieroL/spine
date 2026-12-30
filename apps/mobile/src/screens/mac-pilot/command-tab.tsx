@@ -12,13 +12,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Card, ListGroup, ListRow } from "../../components/primitives";
+import { HudCard } from "../../components/hud";
+import { ListGroup, ListRow } from "../../components/primitives";
 import { Button, LoadingState } from "../../components/ui";
 import { authenticateBiometric } from "../../lib/biometrics";
 import { macPilotApi } from "../../lib/mac-pilot/api";
 import type { AgentId } from "../../lib/mac-pilot/types";
 import { type MacPilotFeedItem, useMacPilotStore } from "../../state/mac-pilot-store";
 import { MONO_FONT, useThemePalette } from "../../theme/bw";
+import { getModuleAccent } from "../../theme/module-accents";
 import type { ThemePalette } from "../../theme/themes";
 import { ChatMessageView, DiffViewer } from "./chat-message-view";
 
@@ -66,6 +68,7 @@ export function CommandTab({
   onOpenAgentPicker: () => void;
 }) {
   const palette = useThemePalette();
+  const macAccent = getModuleAccent("mac-pilot", palette.isDark);
   const styles = useMemo(() => createStyles(palette), [palette]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -318,7 +321,7 @@ export function CommandTab({
 
     if (item.kind === "files" && item.files) {
       return (
-        <Card>
+        <HudCard accent={macAccent.fg}>
           <Text style={styles.cardTitle}>{item.text}</Text>
           {item.files.length === 0 ? (
             <Text style={styles.mutedText}>No matching files found.</Text>
@@ -355,7 +358,7 @@ export function CommandTab({
               ))}
             </ListGroup>
           )}
-        </Card>
+        </HudCard>
       );
     }
 
@@ -375,6 +378,7 @@ export function CommandTab({
             <View style={styles.flex1}>
               <Button
                 label="Approve with Biometrics"
+                variant="accent"
                 size="sm"
                 onPress={() => void handleApproval(a.id, true)}
               />
@@ -497,8 +501,17 @@ export function CommandTab({
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
                 <View style={styles.emptyCenter}>
-                  <View style={styles.emptyLogo}>
-                    <Ionicons name="terminal-outline" size={22} color={palette.invertedFg} />
+                  <View
+                    style={[
+                      styles.emptyLogo,
+                      {
+                        backgroundColor: macAccent.bg,
+                        borderColor: macAccent.border,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="terminal-outline" size={22} color={macAccent.fg} />
                   </View>
                   <Text style={styles.emptyTitle}>What can I help with?</Text>
                   {!wsConnected ? (
@@ -512,8 +525,9 @@ export function CommandTab({
 
                 <View style={styles.suggestionGrid}>
                   {SUGGESTION_CHIPS.map((sp) => (
-                    <Pressable
+                    <HudCard
                       key={sp.title}
+                      accent={macAccent.fg}
                       onPress={() => {
                         if (sp.fillOnly) {
                           setInput(sp.prompt);
@@ -521,16 +535,16 @@ export function CommandTab({
                           void submitCommand(sp.prompt);
                         }
                       }}
-                      style={({ pressed }) => [styles.suggestionCard, pressed && styles.pressed]}
+                      style={styles.suggestionCard}
                     >
-                      <Ionicons name={sp.icon} size={15} color={palette.fgMuted} />
+                      <Ionicons name={sp.icon} size={15} color={macAccent.fg} />
                       <Text style={styles.suggestionTitle} numberOfLines={1}>
                         {sp.title}
                       </Text>
                       <Text style={styles.suggestionSub} numberOfLines={1}>
                         {sp.subtitle}
                       </Text>
-                    </Pressable>
+                    </HudCard>
                   ))}
                 </View>
               </View>

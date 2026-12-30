@@ -3,12 +3,14 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { FadeSlideIn, SpringScale, animateLayout } from "../components/motion";
-import { Button, Card, Screen } from "../components/primitives";
-import { Input } from "../components/ui";
+import { Screen } from "../components/primitives";
+import { Button, Input } from "../components/ui";
 import { type ServerUrlValues, serverUrlSchema } from "../schemas/app-form-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 const VALUE_SLIDES = [
@@ -27,6 +29,8 @@ const VALUE_SLIDES = [
 ] as const;
 
 export function WelcomeScreen() {
+  const palette = useThemePalette();
+  const todayAccent = getModuleAccent("today", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const {
     serverUrl,
@@ -69,12 +73,16 @@ export function WelcomeScreen() {
         <View style={styles.footerStack}>
           {ownerExists ? (
             <>
-              <Button label="Sign In" onPress={() => router.push("/sign-in")} />
+              <Button label="Sign In" variant="accent" onPress={() => router.push("/sign-in")} />
               <Text style={styles.ownerHint}>An owner account already exists on this server.</Text>
             </>
           ) : (
             <>
-              <Button label="Get Started" onPress={() => router.push("/setup/owner")} />
+              <Button
+                label="Get Started"
+                variant="accent"
+                onPress={() => router.push("/setup/owner")}
+              />
               <Button label="Sign In" variant="secondary" onPress={() => router.push("/sign-in")} />
             </>
           )}
@@ -137,7 +145,7 @@ export function WelcomeScreen() {
         ) : null}
 
         {editingServer ? (
-          <Card style={styles.serverCard}>
+          <HudCard accent={todayAccent} style={styles.serverCard}>
             <Controller
               control={control}
               name="serverUrl"
@@ -159,11 +167,11 @@ export function WelcomeScreen() {
             <Button
               label={loading ? "Checking..." : serverReachable ? "Connected" : "Verify Connection"}
               variant="secondary"
-              compact
+              size="sm"
               loading={loading}
               onPress={() => void handleSubmit(onVerifyServer)()}
             />
-          </Card>
+          </HudCard>
         ) : null}
       </View>
     </Screen>

@@ -3,15 +3,19 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { NavHeader, Screen, SegmentedControl } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, Text } from "../components/ui";
 import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import { twoFactorBackupSchema, twoFactorTotpSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { loading, apiError, clearError, verifyTwoFactor, cancelTwoFactor } = useAuthStore();
   const router = useRouter();
@@ -56,6 +60,7 @@ export function TwoFactorScreen() {
       footer={
         <Button
           label={loading ? "Verifying..." : "Verify"}
+          variant="accent"
           loading={loading}
           disabled={!isValid}
           onPress={handleSubmit((vals) => void verifyTwoFactor(mode, vals.code))}
@@ -83,7 +88,7 @@ export function TwoFactorScreen() {
         ]}
       />
 
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Controller
           control={control}
           name="code"
@@ -104,7 +109,7 @@ export function TwoFactorScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

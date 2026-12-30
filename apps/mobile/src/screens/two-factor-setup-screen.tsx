@@ -2,17 +2,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
 import { NavHeader, Row, Screen } from "../components/primitives";
-import { Button, Card, ErrorBanner, Input, QrCode, Text } from "../components/ui";
+import { Button, ErrorBanner, Input, QrCode, Text } from "../components/ui";
 import { copyToClipboard } from "../lib/clipboard";
 import { useTotpAutoPaste } from "../lib/use-totp-auto-paste";
 import { twoFactorTotpSchema } from "../schemas/auth-schemas";
 import { useAuthStore } from "../state/auth-store";
-import { useThemedStyles } from "../theme/bw";
+import { useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function TwoFactorSetupScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const {
     totpSecret,
@@ -65,6 +69,7 @@ export function TwoFactorSetupScreen() {
         <View style={styles.footerStack}>
           <Button
             label={loading ? "Verifying..." : "Verify & Continue"}
+            variant="accent"
             loading={loading}
             disabled={!isValid}
             onPress={handleSubmit((vals) => void completeTwoFactorSetup(vals.code))}
@@ -83,7 +88,7 @@ export function TwoFactorSetupScreen() {
 
       <ErrorBanner message={apiError} onDismiss={clearError} />
 
-      <Card style={styles.qrCard}>
+      <HudCard accent={vaultAccent} style={styles.qrCard}>
         {qrValue ? (
           <QrCode value={qrValue} size={184} />
         ) : (
@@ -103,9 +108,9 @@ export function TwoFactorSetupScreen() {
             copyTimerRef.current = setTimeout(() => setCopiedSecret(false), 2000);
           }}
         />
-      </Card>
+      </HudCard>
 
-      <Card>
+      <HudCard accent={vaultAccent}>
         <Controller
           control={control}
           name="code"
@@ -126,7 +131,7 @@ export function TwoFactorSetupScreen() {
             />
           )}
         />
-      </Card>
+      </HudCard>
     </Screen>
   );
 }

@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { HudCard } from "../components/hud";
 import { SpringScale } from "../components/motion";
 import { OnboardingProgressBar } from "../components/onboarding/onboarding-progress-bar";
-import { Button, Card, NavHeader, Screen, SectionLabel } from "../components/primitives";
+import { Button, NavHeader, Screen, SectionLabel } from "../components/primitives";
 import { copySensitiveToClipboard } from "../lib/clipboard";
 import { useAuthStore } from "../state/auth-store";
-import { MONO_FONT, useThemedStyles } from "../theme/bw";
+import { MONO_FONT, useThemePalette, useThemedStyles } from "../theme/bw";
+import { getModuleAccent } from "../theme/module-accents";
 import type { ThemePalette } from "../theme/themes";
 
 export function RecoveryKeyScreen() {
+  const palette = useThemePalette();
+  const vaultAccent = getModuleAccent("vault", palette.isDark).fg;
   const styles = useThemedStyles(createStyles);
   const { recoveryWords, backupCodes, finishRecoveryKeyAck } = useAuthStore();
   const [copied, setCopied] = useState(false);
@@ -29,7 +33,7 @@ export function RecoveryKeyScreen() {
       </View>
 
       <SectionLabel label="8 Single-Use Backup Codes" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <View style={styles.grid}>
           {backupCodes.map((b) => (
             <View key={b.code} style={styles.codeCell}>
@@ -37,10 +41,10 @@ export function RecoveryKeyScreen() {
             </View>
           ))}
         </View>
-      </Card>
+      </HudCard>
 
       <SectionLabel label="24-Word Recovery Key" />
-      <Card>
+      <HudCard accent={vaultAccent}>
         <View style={styles.grid}>
           {recoveryWords.map((word, index) => (
             <View key={`${index}-${word}`} style={styles.wordCell}>
@@ -61,7 +65,7 @@ export function RecoveryKeyScreen() {
             setCopied(true);
           }}
         />
-      </Card>
+      </HudCard>
 
       <Pressable onPress={() => setAcknowledged((v) => !v)} style={styles.checkRow}>
         <View style={[styles.checkbox, acknowledged && styles.checkboxChecked]}>
