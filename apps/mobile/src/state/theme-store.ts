@@ -17,8 +17,8 @@ interface ThemeState {
 }
 
 export const useThemeStore = create<ThemeState>((set) => ({
-  themeId: "monochrome-light",
-  palette: THEME_PRESETS["monochrome-light"],
+  themeId: "cyber-system",
+  palette: THEME_PRESETS["cyber-system"],
   fontId: "system",
   hydrated: false,
 

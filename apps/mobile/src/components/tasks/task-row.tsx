@@ -3,7 +3,7 @@ import type { TaskViewItem } from "@spine/core";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { MONO_FONT, TABULAR_NUMS, useThemePalette, useThemedStyles } from "../../theme/bw";
 import type { ThemePalette } from "../../theme/themes";
-import { rarityForPriority } from "../hud";
+import { rarityForPriority, xpBountyForPriority } from "../hud";
 
 function MetaChip({
   icon,
@@ -102,6 +102,25 @@ export function TaskRow({
           <View style={[styles.tier, { backgroundColor: rarity.glow, borderColor: rarity.color }]}>
             <RNText style={[styles.tierText, { color: rarity.color }]}>
               {payload.priority} · {rarity.label}
+            </RNText>
+          </View>
+          <View
+            style={[
+              styles.tier,
+              {
+                backgroundColor: isDone ? palette.bgSecondary : "rgba(0, 240, 255, 0.12)",
+                borderColor: isDone ? palette.border : palette.accent,
+              },
+            ]}
+          >
+            <RNText
+              style={[
+                styles.tierText,
+                { color: isDone ? palette.fgMuted : palette.accent },
+                TABULAR_NUMS,
+              ]}
+            >
+              {isDone ? "✓ CLAIMED" : `+${xpBountyForPriority(payload.priority)} XP`}
             </RNText>
           </View>
           {due ? <MetaChip icon="calendar-outline" label={due} color={muted} /> : null}

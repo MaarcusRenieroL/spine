@@ -1,4 +1,5 @@
 export type ThemeId =
+  | "cyber-system"
   | "monochrome-light"
   | "monochrome-dark"
   | "gruvbox-dark"
@@ -63,6 +64,33 @@ const DARK_INVERTED = {
 } as const;
 
 export const THEMES: Record<ThemeId, ThemePalette> = {
+  "cyber-system": {
+    id: "cyber-system",
+    name: "Solo System",
+    subtitle: "Void obsidian & electric cyan HUD",
+    isDark: true,
+    previewColors: ["#04070E", "#0C1528", "#00F0FF"],
+    bg: "#04070E",
+    bgSecondary: "#080E1C",
+    surface: "#0C1528",
+    surfaceAlt: "#13203B",
+    card: "#0C1528",
+    elevated: "#13203B",
+    border: "#1A2E4C",
+    borderStrong: "#274775",
+    fg: "#F0F8FF",
+    fgMuted: "#7E9CC2",
+    fgSubtle: "#4A668A",
+    invertedBg: "#00F0FF",
+    invertedFg: "#020A12",
+    ...DARK_INVERTED,
+    accent: "#00F0FF",
+    accentFg: "#020A12",
+    danger: "#FF3B6B",
+    dangerSurface: "rgba(255, 59, 107, 0.16)",
+    success: "#00FFA3",
+    warning: "#FFB800",
+  },
   "monochrome-light": {
     id: "monochrome-light",
     name: "Monochrome Light",

@@ -10,8 +10,12 @@ import { THEME_LIST } from "../../theme/themes";
 import { useThemeStore } from "../theme-store";
 
 describe("useThemeStore", () => {
-  it("switches cleanly across all 20 open-source themes", async () => {
-    expect(THEME_LIST.length).toBe(20);
+  it("switches cleanly across all 21 open-source themes", async () => {
+    expect(THEME_LIST.length).toBe(21);
+    expect(useThemeStore.getState().themeId).toBe("cyber-system");
+    expect(useThemeStore.getState().palette.name).toBe("Solo System");
+    expect(useThemeStore.getState().palette.isDark).toBe(true);
+
     await useThemeStore.getState().setTheme("gruvbox-dark");
     expect(useThemeStore.getState().themeId).toBe("gruvbox-dark");
     expect(useThemeStore.getState().palette.isDark).toBe(true);

@@ -5,6 +5,7 @@ import {
   expandOccurrencesForRange,
   getAppUnlockPassPayload,
   getFocusSessionPayload,
+  getTaskPayload,
   toDateString,
 } from "@spine/core";
 import { useRouter } from "expo-router";
@@ -12,7 +13,13 @@ import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { z } from "zod";
-import { HudHero } from "../components/hud";
+import {
+  DailyBossCard,
+  HudHero,
+  RpgAttributesCard,
+  computeDailyBoss,
+  computeRpgAttributes,
+} from "../components/hud";
 import { ListGroup, ListRow, SectionLabel } from "../components/primitives";
 import { Badge, Button, Card, Input, Text } from "../components/ui";
 import { buildDayTimeline } from "../lib/day-timeline";
@@ -100,7 +107,7 @@ export function TodayView({
     setFullPhoneLockdown,
   } = useFocusStore();
   const { summary: xpSummary, loadXp } = useXpStore();
-  const { views: taskViews, loadTasks, quickAddTask, toggleTask } = useTasksStore();
+  const { views: taskViews, allTasks, loadTasks, quickAddTask, toggleTask } = useTasksStore();
   const { allEvents, loadEvents } = useCalendarStore();
   const { goals, loadGoals } = useGoalsStore();
   const {
@@ -252,6 +259,52 @@ export function TodayView({
     ? Math.max(0, Math.floor((firstActivePass.expires_at_ms - nowTickMs) / 1000))
     : 0;
   const isLockdownActive = Boolean(blocker?.isLockdownActiveNow);
+  const todayAccent = getModuleAccent("today", palette.isDark).fg;
+
+  const todayIso = toDateString(now);
+  const doneTasksCount = useMemo(
+    () =>
+      allTasks.filter((t) => {
+        const p = getTaskPayload(t);
+        return (
+          p.status === "DONE" &&
+          p.completed_at_ms !== null &&
+          toDateString(new Date(p.completed_at_ms)) === todayIso
+        );
+      }).length,
+    [allTasks, todayIso],
+  );
+  const openTasksCount = taskViews.today.length + taskViews.overdue.length;
+  const dailyBoss = useMemo(
+    () =>
+      computeDailyBoss({
+        dateIso: toDateString(now),
+        tasksDoneToday: doneTasksCount,
+        tasksOpenToday: openTasksCount,
+        habitCompletionPct: routineView.completionPct,
+        focusMinsToday: focusStats.todayFocusMins,
+      }),
+    [doneTasksCount, focusStats.todayFocusMins, now, openTasksCount, routineView.completionPct],
+  );
+  const rpgStatus = useMemo(
+    () =>
+      computeRpgAttributes({
+        level: xpSummary?.levelInfo.level ?? 1,
+        habitCompletionPct: routineView.completionPct,
+        focusMinsToday: focusStats.todayFocusMins,
+        tasksDoneToday: doneTasksCount,
+        activeGoalsCount: goals.length,
+        streakDays: xpSummary?.dailyStreakDays ?? 0,
+      }),
+    [
+      doneTasksCount,
+      focusStats.todayFocusMins,
+      goals.length,
+      routineView.completionPct,
+      xpSummary?.dailyStreakDays,
+      xpSummary?.levelInfo.level,
+    ],
+  );
 
   return (
     <View style={styles.container}>
@@ -259,14 +312,17 @@ export function TodayView({
         kicker={formatTodayDate(now)}
         title={`${greeting}, ${displayName || "Owner"}`}
         summary={xpSummary}
-        accent={getModuleAccent("today", palette.isDark).fg}
+        accent={todayAccent}
         stats={[
-          { label: "Open", value: `${taskViews.today.length + taskViews.overdue.length}` },
+          { label: "Open", value: `${openTasksCount}` },
           { label: "Habits", value: `${routineView.completionPct}%` },
           { label: "Focus", value: `${focusStats.todayFocusMins}m` },
           { label: "XP Today", value: `${xpSummary?.todayXp ?? 0}` },
         ]}
       />
+
+      <DailyBossCard boss={dailyBoss} />
+      <RpgAttributesCard status={rpgStatus} accent={todayAccent} />
 
       {/* 2x2 HUD Bento Grid */}
       <View style={styles.bentoGrid}>

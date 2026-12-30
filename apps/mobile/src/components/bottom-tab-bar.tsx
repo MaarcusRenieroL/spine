@@ -281,16 +281,14 @@ export function BottomTabBar() {
           onPress={() => setJarvisOpen(true)}
           accessibilityLabel="Open Cortex"
           style={({ pressed }) => [
-            styles.jarvisOrb,
-            {
-              backgroundColor: palette.invertedBg,
-              borderColor: palette.accent,
-              shadowColor: palette.accent,
-            },
+            styles.jarvisOrbOuter,
+            { borderColor: palette.accent, shadowColor: palette.accent },
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="sparkles" size={20} color={palette.invertedFg} />
+          <View style={[styles.jarvisOrb, { backgroundColor: palette.accent }]}>
+            <Ionicons name="sparkles" size={20} color={palette.accentFg} />
+          </View>
         </Pressable>
       </View>
     </View>
@@ -315,17 +313,25 @@ const styles = StyleSheet.create({
   pillBarFlex: {
     flex: 1,
   },
-  jarvisOrb: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+  jarvisOrbOuter: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     borderWidth: 1.5,
+    padding: 3,
     alignItems: "center",
     justifyContent: "center",
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
+    shadowOpacity: 0.42,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    elevation: 12,
+  },
+  jarvisOrb: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
   },
   pillBar: {
     width: "100%",

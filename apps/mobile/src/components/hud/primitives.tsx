@@ -28,10 +28,18 @@ export function HudCard({
   onLongPress?: () => void;
   style?: ViewStyle;
 }) {
+  const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
   const body = (
     <>
-      {accent ? <View style={[styles.rail, { backgroundColor: accent }]} /> : null}
+      {accent ? (
+        <>
+          <View style={[styles.railBleed, { backgroundColor: accent }]} />
+          <View style={[styles.rail, { backgroundColor: accent }]} />
+        </>
+      ) : null}
+      <View style={[styles.tickTR, { borderColor: accent ?? palette.borderStrong }]} />
+      <View style={[styles.tickBL, { borderColor: accent ?? palette.borderStrong }]} />
       {children}
     </>
   );
@@ -68,9 +76,11 @@ export function StatTile({
 }) {
   const palette = useThemePalette();
   const styles = useThemedStyles(createStyles);
+  const accent = color ?? palette.accent;
   return (
     <View style={styles.tile}>
-      {icon ? <Ionicons name={icon} size={15} color={color ?? palette.fgMuted} /> : null}
+      <View style={[styles.tileTopBar, { backgroundColor: accent }]} />
+      {icon ? <Ionicons name={icon} size={15} color={accent} /> : null}
       <RNText
         style={[styles.tileValue, { color: color ?? palette.fg }, TABULAR_NUMS]}
         numberOfLines={1}
@@ -84,38 +94,45 @@ export function StatTile({
   );
 }
 
-/** Glowing progress bar; `pct` is clamped to 0–100. */
+const BAR_SEGMENTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+
+/** Segmented cyber energy bar; `pct` is clamped to 0–100. */
 export function ProgressBar({
   pct,
   color,
-  height = 8,
+  height = 9,
 }: { pct: number; color?: string; height?: number }) {
   const palette = useThemePalette();
   const tone = color ?? palette.accent;
   const clamped = Math.min(100, Math.max(0, pct));
+  const filled = clamped === 0 ? 0 : Math.max(1, Math.round((clamped / 100) * BAR_SEGMENTS.length));
   return (
     <View
       style={{
-        height,
-        borderRadius: 999,
-        overflow: "hidden",
+        flexDirection: "row",
+        gap: 2.5,
+        padding: 2,
+        borderRadius: 8,
         backgroundColor: palette.bgSecondary,
         borderWidth: 1,
         borderColor: palette.border,
       }}
     >
-      <View
-        style={{
-          width: `${clamped}%`,
-          height: "100%",
-          borderRadius: 999,
-          backgroundColor: tone,
-          shadowColor: tone,
-          shadowOpacity: 0.8,
-          shadowRadius: 6,
-          shadowOffset: { width: 0, height: 0 },
-        }}
-      />
+      {BAR_SEGMENTS.map((seg) => {
+        const active = seg < filled;
+        const isLead = seg === filled - 1 && filled > 0;
+        return (
+          <View
+            key={`bar-${seg}`}
+            style={{
+              flex: 1,
+              height: Math.max(5, height - 3),
+              borderRadius: 2.5,
+              backgroundColor: active ? (isLead ? palette.fg : tone) : palette.surfaceAlt,
+            }}
+          />
+        );
+      })}
     </View>
   );
 }
@@ -199,16 +216,47 @@ const createStyles = (palette: ThemePalette) =>
     },
     cardRail: { paddingLeft: 20 },
     rail: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
+    railBleed: { position: "absolute", left: 0, top: 0, bottom: 0, width: 16, opacity: 0.14 },
+    tickTR: {
+      position: "absolute",
+      top: 7,
+      right: 7,
+      width: 8,
+      height: 8,
+      borderTopWidth: 1.5,
+      borderRightWidth: 1.5,
+      opacity: 0.55,
+    },
+    tickBL: {
+      position: "absolute",
+      bottom: 7,
+      left: 7,
+      width: 8,
+      height: 8,
+      borderBottomWidth: 1.5,
+      borderLeftWidth: 1.5,
+      opacity: 0.35,
+    },
     pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
     tile: {
       flex: 1,
       gap: 3,
-      borderRadius: 16,
-      paddingVertical: 10,
+      borderRadius: 14,
+      paddingTop: 11,
+      paddingBottom: 10,
       paddingHorizontal: 12,
       backgroundColor: palette.bgSecondary,
       borderWidth: 1,
       borderColor: palette.border,
+      overflow: "hidden",
+    },
+    tileTopBar: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 2,
+      opacity: 0.85,
     },
     tileValue: { fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
     tileLabel: {

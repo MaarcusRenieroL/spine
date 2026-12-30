@@ -130,6 +130,27 @@ export function HabitRow({
               <RNText style={[styles.typeBadgeText, { color: palette.danger }]}>QUIT</RNText>
             </View>
           ) : null}
+          <View
+            style={[
+              styles.typeBadge,
+              {
+                borderColor: isCompleted ? palette.success : palette.accent,
+                backgroundColor: isCompleted
+                  ? "rgba(0, 255, 163, 0.12)"
+                  : "rgba(0, 240, 255, 0.10)",
+              },
+            ]}
+          >
+            <RNText
+              style={[
+                styles.typeBadgeText,
+                { color: isCompleted ? palette.success : palette.accent },
+                TABULAR_NUMS,
+              ]}
+            >
+              {isCompleted ? "✓ +20 XP" : "+20 XP"}
+            </RNText>
+          </View>
           {payload.blocking_alert_enabled && payload.cutoff_time_hhmm ? (
             <View style={styles.cutoffBadge}>
               <Ionicons name="alarm-outline" size={11} color={palette.fgMuted} />
